@@ -78,7 +78,11 @@ class Command:
 class GetCommand(Command):
     """Holdings and sector weights of a fund."""
 
-    examples = ("anveshi get hdfc flexi cap", "anveshi get INF179K01UT0", "anveshi get hdfc flexi cap --month 2026-10")
+    examples = (
+        "anveshi get icici prudential multicap",
+        "anveshi get INF109K014O9",
+        "anveshi get icici prudential multicap --month 2026-10",
+    )
 
     def add_options(self, parser):
         """See base class."""
@@ -116,7 +120,7 @@ class GetCommand(Command):
 class AboutCommand(Command):
     """NAV, expense ratio, size, benchmark, returns and risk."""
 
-    examples = ("anveshi about hdfc flexi cap", "anveshi about hdfc flexi cap direct")
+    examples = ("anveshi about icici prudential multicap", "anveshi about icici prudential multicap direct")
 
     def add_options(self, parser):
         """See base class."""
@@ -210,7 +214,7 @@ class PriceCommand(Command):
 class ChangesCommand(Command):
     """What the fund manager bought and sold."""
 
-    examples = ("anveshi changes hdfc flexi cap",)
+    examples = ("anveshi changes icici prudential multicap",)
 
     def add_options(self, parser):
         """See base class."""
@@ -252,7 +256,7 @@ class CompareCommand(Command):
     """Overlap of 2 to 5 funds or ETFs, and their shared holdings."""
 
     examples = (
-        'anveshi compare "hdfc flexi cap" "jm flexi cap"',
+        'anveshi compare "icici multicap" "parag parikh flexi cap"',
         'anveshi compare NIFTYBEES "sbi large cap" "dsp large cap"',
     )
 
@@ -357,7 +361,7 @@ class CompareCommand(Command):
 class ScreenCommand(Command):
     """Full screen with windows and keys. The word anveshi alone also starts it."""
 
-    examples = ("anveshi", 'anveshi screen "hdfc flexi cap" "jm flexi cap"')
+    examples = ("anveshi", 'anveshi screen "icici multicap" "parag parikh flexi cap"')
 
     def add_options(self, parser):
         """See base class."""
@@ -689,8 +693,8 @@ class HelpCommand(Command):
         self.ui.facts(
             "Anveshi: Find your fund",
             [
-                ["Start here", "anveshi get hdfc flexi cap"],
-                ["Compare", 'anveshi compare "hdfc flexi cap" "jm flexi cap"'],
+                ["Start here", "anveshi get icici prudential multicap"],
+                ["Compare", 'anveshi compare "icici multicap" "parag parikh flexi cap"'],
                 ["Full screen", "anveshi"],
                 ["One command", "anveshi help compare"],
             ],
@@ -1200,7 +1204,9 @@ class Doctor:
     def _check_command(self):
         """Finds out which copy starts if the user types `anveshi`."""
         found = shutil.which("anveshi")
-        steps = "Do step 3 of the installation in README.md again. Then close the terminal and open a new one."
+        steps = "Do the step “Install Anveshi” in README.md again. Then close the terminal and open a new one."
+        if platform.system() == "Windows":
+            steps = "This is normal on Windows. Type py -m anveshi.cli in place of anveshi."
         if found is None:
             self._add("Command", "NOTE", "The terminal does not find anveshi.", steps)
             return
@@ -1835,7 +1841,7 @@ def _options(arguments, look):
     if options.command:
         return options
     if not ui.Screen(look).is_possible():
-        parser.error("give a command, for example: anveshi get hdfc flexi cap")
+        parser.error("give a command, for example: anveshi get icici prudential multicap")
     return parser.parse_args([*arguments, "screen"])
 
 

@@ -1307,7 +1307,7 @@ def test_selftest_reports_every_fault(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     result = cli.SelfTest(tool(tmp_path, hdfc_web()), ui.UI()).run([])
     assert result["FAIL"] and result["PASS"]
-    body = (tmp_path / "anveshi-report.txt").read_text()
+    body = (tmp_path / "anveshi-report.txt").read_text("utf-8")
     assert "[PASS  ] Holdings, HDFC Flexi Cap Fund" in body and "[MANUAL] Holdings, HSBC" not in body
     assert body.count("[") >= 17
 
@@ -1523,8 +1523,12 @@ def test_full_screen_gives_the_terminal_back(f, tmp_path):
             seen += os.read(ours, 9999)
     assert b"Example Flexi Cap" in seen
     os.write(ours, b"q")
-    assert process.wait(20) == 0
-    seen += os.read(ours, 9999)
+    while process.poll() is None:  # macOS waits until someone reads the last text.
+        if select.select([ours], [], [], 1)[0]:
+            seen += os.read(ours, 9999)
+    assert process.returncode == 0
+    while select.select([ours], [], [], 0)[0]:
+        seen += os.read(ours, 9999)
     assert b"\033[?1049l" in seen and termios.tcgetattr(theirs) == before
 
 
@@ -1919,6 +1923,22 @@ def test_the_tool_asks_before_it_installs(monkeypatch, capsys, tmp_path, answers
     out, err = capsys.readouterr()
     assert message in err and answers == [] and len(commands) == (message != "run this command")
     assert ("Nifty 50 TRI" in out) == (code == 0)  # After the installation, the command goes on.
+
+
+# -----------------------------------------------------------------------------
+# README
+# -----------------------------------------------------------------------------
+
+
+def test_each_link_and_command_in_the_readme_exists():
+    text = (pathlib.Path(__file__).parent.parent / "README.md").read_text("utf-8")
+    targets = set()
+    for heading in re.findall(r"^#+ (.+)$", text, re.M):
+        targets.add(re.sub(r"[^a-z0-9 -]", "", heading.lower()).replace(" ", "-"))
+    for link in re.findall(r"\]\(#([^)]+)\)", text):
+        assert link in targets, link
+    for command in re.findall(r"`anveshi (?:--json )?([a-z]+)", text):
+        assert command in cli.COMMANDS, command
 
 
 # -----------------------------------------------------------------------------
