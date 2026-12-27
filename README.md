@@ -32,7 +32,7 @@ anveshi get hdfc flexi cap
 
 For all commands, run `anveshi help`. If there is a problem, run `anveshi doctor`.
 
-## Status: version 0.12.0, prototype
+## Status: version 0.13.0, prototype
 
 | Information | Source | Tested on |
 |---|---|---|
@@ -60,12 +60,14 @@ answer differently in your country. Run `anveshi selftest` to test everything on
 
 You need Linux or macOS, Python 3.10 or newer, and an internet connection.
 
-**1. Unzip the package and go into the folder.**
+**1. Get the code and go into the folder.**
 
 ```bash
-unzip anveshi.zip
+git clone https://github.com/pavankubair/anveshi.git
 cd anveshi
 ```
+
+If you have `anveshi.zip` instead, run `unzip anveshi.zip && cd anveshi`.
 
 **2. Install it in its own environment.** This does not change your other Python programs.
 
@@ -99,11 +101,15 @@ not ask: it stops and shows the command.
 
 `selftest` writes `anveshi-report.txt` in the current folder. It does not contain personal data.
 
-**Update:** put the new `anveshi.zip` next to the `anveshi` folder, and run this. Your saved data stays in `~/.anveshi`.
+**Update:** the tool looks for a newer version only when you ask. Your saved data stays in `~/.anveshi`.
 
 ```bash
-unzip -o anveshi.zip && cd anveshi && .venv/bin/pip install .
+anveshi update --check   # is there a newer version, and what is new?
+anveshi update           # the same, then it asks [y/n] and installs it
 ```
+
+This works from the first public release on GitHub. Before that, run this in the `anveshi` folder:
+`git pull && .venv/bin/pip install .`
 
 **Remove:** delete the `anveshi` folder, `~/.anveshi`, `~/.local/bin/anveshi` and `~/.local/bin/anveshi-mcp`.
 
@@ -121,6 +127,7 @@ anveshi read factsheet.pdf                       # key facts from a factsheet or
 anveshi lookthrough statement.xlsx               # your combined exposure
 anveshi doctor                                   # find out why something does not work
 anveshi selftest                                 # test everything on the live websites
+anveshi update --check                           # is there a newer version of this tool?
 ```
 
 Put `--json` before the command for machine-readable output. If a name fits several funds, the tool lists them.
@@ -365,6 +372,9 @@ The tests do not use the internet. To try the real websites, run `anveshi selfte
 | `cli.py` | Commands, the full screen, the doctor and the self-test | `Command`, `FullScreen`, `Doctor` |
 | `ui.py` | The common look, without fund code | `UI`, `Screen` |
 | `mcp_server.py` | Tools for AI assistants | `get_fund` |
+
+To publish a version: change it in `__init__.py`, `pyproject.toml` and this file, merge that into `main`, then run
+`gh release create v0.13.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
 
 The text at the top of each file tells you how to add to it: a fund house, a file layout or a command. To correct the
 page of a fund house, change `amcs.json`.

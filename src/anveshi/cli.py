@@ -572,6 +572,66 @@ class DoctorCommand(Command):
         return result["faults"] == 0
 
 
+class UpdateCommand(Command):
+    """Get the newest version of this tool. It asks before it installs."""
+
+    examples = ("anveshi update --check", "anveshi update")
+    works_alone = True
+
+    def add_options(self, parser):
+        """See base class."""
+        parser.add_argument("--check", action="store_true", help="only show if there is a newer version")
+
+    def run(self, options):
+        """See base class."""
+        if core.missing_requirements():
+            raise ValueError("A package is missing. Run this command first: anveshi doctor")
+        result = core.newest_version(sources.WebClient())
+        result["check_only"] = options.check
+        result["failed"] = False
+        return result
+
+    def show(self, result):
+        """See base class."""
+        self.ui.facts(
+            "Version", [["You have", result["installed"]], ["Newest", result["newest"]], ["Page", result["page"]]]
+        )
+        if not result["is_newer"]:
+            self.ui.info("You have the newest version.")
+            return
+        if result["changes"]:
+            self.ui.text(f"\nWhat is new\n{result['changes']}\n")
+        if result["check_only"]:
+            self.ui.info("There is a newer version. To install it, run: anveshi update")
+        elif core.is_development_copy():
+            self.ui.warning("This copy runs from its source code. To update it, run this in its folder: git pull")
+        else:
+            self._install(result)
+
+    def _install(self, result):
+        """Installs the newest version, if the user agrees."""
+        version = result["newest"]
+        command = shlex.join(core.update_command(version))
+        if not self.ui.can_ask() or not self.ui.ask(f"Do you want to install version {version} now?"):
+            self.ui.info(f"To install it yourself, run this command:\n{command}")
+            return
+        if core.update(version):
+            self.ui.info(f"Version {version} is installed. If Claude Code is open, start it again.")
+            return
+        result["failed"] = True
+        self.ui.error(f"The update did not work. Read the text above, then run this command:\n{command}")
+
+    def succeeded(self, result):
+        """See base class."""
+        return not result["failed"]
+
+
+class UpgradeCommand(UpdateCommand):
+    """The same as anveshi update."""
+
+    examples = ("anveshi upgrade --check", "anveshi upgrade")
+
+
 class HelpCommand(Command):
     """Show the commands, or explain one command."""
 
@@ -584,7 +644,7 @@ class HelpCommand(Command):
             "One fund": ("get", "about", "changes", "price"),
             "Several funds": ("compare", "lookthrough", "screen"),
             "Files that you have": ("read", "import"),
-            "This tool": ("init", "doctor", "selftest", "help"),
+            "This tool": ("init", "doctor", "selftest", "update", "upgrade", "help"),
         }
 
     def add_options(self, parser):
@@ -1432,6 +1492,8 @@ COMMANDS = {
     "init": InitCommand,
     "doctor": DoctorCommand,
     "selftest": SelfTestCommand,
+    "update": UpdateCommand,
+    "upgrade": UpgradeCommand,
     "help": HelpCommand,
 }
 
