@@ -32,7 +32,7 @@ anveshi get hdfc flexi cap
 
 For all commands, run `anveshi help`. If there is a problem, run `anveshi doctor`.
 
-## Status: version 0.13.0, prototype
+## Status: version 0.14.0, prototype
 
 | Information | Source | Tested on |
 |---|---|---|
@@ -148,71 +148,76 @@ Put `--json` before the command for machine-readable output. If a name fits seve
 
 ### Overlap
 
-Give 2 to 5 funds, each name in quotation marks:
+Give 2 to 5 funds or ETFs, each name in quotation marks. You can compare a fund with an ETF:
 
 ```bash
+anveshi compare "icici prudential multicap" "icici prudential nifty 50 etf"
 anveshi compare "sbi flexicap" "jm flexi cap" "icici prudential multicap"
-anveshi compare "sbi nifty 50 etf" "icici prudential nifty 50 etf"  # ETFs
-anveshi compare NIFTYBEES "sbi large cap"                          # an ETF by its symbol
+anveshi compare NIFTYBEES "sbi large cap"  # an ETF by its symbol
 ```
 
 The result of the first command, with data of 31 August 2026 (`--month 2026-08 --top 5`):
 
 ```text
-╭─ Overlap % ──────────────────────────────────────────────────────────────────╮
-│    FUND                                         DATE           A     B     C │
-│ A  SBI Flexicap Fund                            2026-08-31     -  31.1  13.6 │
-│ B  JM Flexi cap Fund                            2026-08-31  31.1     -  12.6 │
-│ C  ICICI Prudential Multi Cap Fund              2026-08-31  13.6  12.6     - │
+╭─ What is compared ───────────────────────────────────────────────────────────╮
+│ SHORT NAME    FULL NAME                                          HOLDINGS OF │
+│ Multi Cap     ICICI Prudential Multi Cap Fund                    31 Aug 2026 │
+│ Nifty 50 ETF  ICICI Prudential Nifty 50 ETF                      31 Aug 2026 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ What does each fund add? ───────────────────────────────────────────────────╮
-│    FUND                                          NEW %  0% TO 100%           │
-│ C  ICICI Prudential Multi Cap Fund                75.8  ███████████████░░░░░ │
-│ B  JM Flexi cap Fund                              58.0  ████████████░░░░░░░░ │
-│ A  SBI Flexicap Fund                              57.2  ███████████░░░░░░░░░ │
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      ███░░░░░░░░░░░░░░░░░░░░░░░░░░░ 11%                          │
+│ Same industries  █████████░░░░░░░░░░░░░░░░░░░░░ 31%                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Same industries % ──────────────────────────────────────────────────────────╮
-│    FUND                                                        A     B     C │
-│ A  SBI Flexicap Fund                                           -  63.3  37.6 │
-│ B  JM Flexi cap Fund                                        63.3     -  50.7 │
-│ C  ICICI Prudential Multi Cap Fund                          37.6  50.7     - │
+╭─ How to read this ───────────────────────────────────────────────────────────╮
+│ 0%          The funds do not share stocks.                                   │
+│ 11%         Multi Cap and Nifty 50 ETF: if you put 100 rupees in each, 11    │
+│             rupees of each buy the same stocks.                              │
+│ 100%        The funds own the same stocks in the same amounts.               │
+│ Industries  The same scale, for the kind of business. Funds can own          │
+│             different banks, but both own banks.                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Why do they overlap? Industry % ────────────────────────────────────────────╮
-│ INDUSTRY                                                        A     B    C │
-│ Banks                                                        24.1  15.6  1.5 │
-│ Automobiles                                                   6.6   6.4  3.4 │
-│ Pharmaceuticals & Biotechnology                               9.5   4.2  2.2 │
-│ Auto Components                                               2.1   5.7  7.8 │
-│ Capital Markets                                               3.9   4.4  6.7 │
-│ Industrial Products                                           4.2   2.2  8.0 │
-│ Electrical Equipment                                                5.0  9.3 │
-│ Finance                                                       2.5   4.5  6.8 │
-│ Consumer Durables                                             2.9   3.7  4.8 │
+╭─ Multi Cap and Nifty 50 ETF: 15 shared stocks ───────────────────────────────╮
+│ STOCK                                 MULTI CAP %  NIFTY 50 ETF %  IN BOTH % │
+│ Ultratech Cement Ltd.                        2.45            1.23       1.23 │
+│ JSW Steel Ltd.                               1.51            1.11       1.11 │
+│ Grasim Industries Ltd.                       1.11            1.15       1.11 │
+│ Interglobe Aviation Ltd.                     2.21            1.07       1.07 │
+│ Mahindra & Mahindra Ltd.                     1.00            2.66       1.00 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Shared holdings: 55, in all: 7 ─────────────────────────────────────────────╮
-│ HOLDING                                                IN    A %   B %   C % │
-│ Samvardhana Motherson International Ltd.               3/3  0.99  1.95  2.17 │
-│ Multi Commodity Exchange of India Ltd.                 3/3  1.40  1.19  2.10 │
-│ Shriram Finance Ltd.                                   3/3  1.41  2.59  0.45 │
-│ Sona Blw Precision Forgings Ltd.                       3/3  1.11  1.60  0.88 │
-│ Eicher Motors Ltd.                                     3/3  2.60  0.68  0.27 │
-╰──────────────────────────────────────────────────────────────────────────────╯
+In both: the smaller of the two numbers, because only that part is the same.
+All the lines together make 11.4%.
 
-Highest overlap: SBI Flexicap Fund and JM Flexi cap Fund, 31.1%.
-If you put 100 rupees in each fund, about 31 rupees of each go to the same holdings.
-
-The same industries, but different holdings: JM Flexi cap Fund and ICICI Prudential Multi Cap Fund.
-Their holdings overlap 12.6%, and their industries 50.7%.
+╭─ Industries that both own ───────────────────────────────────────────────────╮
+│ INDUSTRY                                         MULTI CAP %  NIFTY 50 ETF % │
+│ Finance                                                  6.8             5.8 │
+│ Automobiles                                              3.4             7.1 │
+│ Consumer Durables                                        4.8             3.0 │
+│ Ferrous Metals                                           5.3             2.5 │
+│ Petroleum Products                                       2.4             7.8 │
+│ Cement & Cement Products                                 4.5             2.4 │
+│ Pharmaceuticals & Biotechnology                          2.2             3.3 │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-- **Overlap:** for each shared holding, take the smaller of the two weights, then add them. This is the method in
+For three funds or more, the tool shows each pair in one line, the highest overlap first:
+
+```text
+╭─ How much is the same? Highest first ────────────────────────────────────────╮
+│ THIS FUND     AND THIS FUND          STOCKS %  0% TO 100%       INDUSTRIES % │
+│ SBI Flexicap  JM Flexi cap                 31  █████░░░░░░░░░░            63 │
+│ SBI Flexicap  ICICI Multi Cap              14  ██░░░░░░░░░░░░░            38 │
+│ JM Flexi cap  ICICI Multi Cap              13  ██░░░░░░░░░░░░░            51 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+- **Short names:** the tool leaves out the words that all the names have. The first table shows the full names.
+- **Same stocks:** for each shared stock, take the smaller of the two weights, then add them. This is the method in
   [SEBI's circular of 26 February 2026](https://www.sebi.gov.in/legal/circulars/feb-2026/categorization-and-rationalization-of-mutual-fund-schemes_99983.html).
-  Find one fund in a line and the other fund in a column. A stronger blue means a higher percentage.
-- **What does each fund add?** The part of a fund that no other fund here has. A small number means that the other funds
+- **Same industries:** two funds can have different stocks and still make the same bet. This shows it.
+- **What only this fund has:** the part of a fund that no other fund here has. A small number means that the other funds
   already have most of it.
-- **Same industries:** two funds can have different shares and still make the same bet. This shows it.
-- **Shared holdings:** those that all the funds have come first. An empty cell means that the fund does not have it. For
-  two funds, the column "Counted" adds up to the overlap.
+- **Holdings in 2 funds or more:** those that all the funds have come first. An empty cell means that the fund does not
+  have it.
 - **No "good" or "bad":** what is usual depends on the category. Two large cap funds normally share more than two small
   cap funds.
 - **Funds of funds:** the tool opens the funds inside, so that a gold fund and its gold ETF have a high overlap.
@@ -228,22 +233,22 @@ anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
 ```
 
 ```text
- anveshi   1 Overlap   2 Industries   3 Holdings   4 Changes                                    3 funds | 31 Aug 2026
-╭─ Overlap % ─────────────────────────────────────────────╮ ╭─ B + C: 36 shared stocks make 66.9% (1 to 12 of 36) ───╮
-│    FUND                                   A     B     C │ │ STOCK                               B %   C %  COUNTED │
-│ A  SBI Large Cap                          -  47.4  52.5 │ │ ICICI Bank Ltd.                   10.15  9.34     9.34 │
-│ B  DSP Large Cap                       47.4     -  66.9 │ │ HDFC Bank Ltd.                     9.44  7.86     7.86 │
-│ C  ICICI Prudential Large Cap          52.5  66.9     - │ │ Larsen & Toubro Ltd.               4.77  4.11     4.11 │
-╰─────────────────────────────────────────────────────────╯ │ Reliance Industries Ltd.           4.08  5.59     4.08 │
-╭─ What does each fund add? ──────────────────────────────╮ │ Axis Bank Ltd.                     5.86  4.08     4.08 │
-│    FUND                           NEW %  0% TO 100%     │ │ Bharti Airtel Ltd.                 5.83  3.98     3.98 │
-│ A  SBI Large Cap                   41.8  ██████░░░░░░░░ │ │ Infosys Ltd.                       4.52  2.74     2.74 │
-│ B  DSP Large Cap                   27.4  ████░░░░░░░░░░ │ │ Ultratech Cement Ltd.              2.67  2.91     2.67 │
-│ C  ICICI Prudential Large Cap      20.1  ███░░░░░░░░░░░ │ │ Mahindra & Mahindra Limited        5.04  2.47     2.47 │
-╰─────────────────────────────────────────────────────────╯ │ Kotak Mahindra Bank Ltd.           2.42  2.47     2.42 │
-                                                            │ Maruti Suzuki India Limited        2.39  2.93     2.39 │
-                                                            │ NTPC Limited                       2.92  2.00     2.00 │
-                                                            ╰────────────────────────────────────────────────────────╯
+ anveshi   1 Overlap   2 Industries   3 Holdings   4 Changes                                     3 funds | 31 Aug 2026
+╭─ Same stocks % ─────────────────────────────────────────╮ ╭─ DSP and ICICI: 36 shared stocks (1 to 12 of 36) ───────╮
+│ FUND                                   SBI   DSP  ICICI │ │ STOCK                         DSP %  ICICI %  IN BOTH % │
+│ SBI Large Cap                            -  47.4   52.5 │ │ ICICI Bank Ltd.               10.15     9.34       9.34 │
+│ DSP Large Cap                         47.4     -   66.9 │ │ HDFC Bank Ltd.                 9.44     7.86       7.86 │
+│ ICICI Prudential Large Cap            52.5  66.9      - │ │ Larsen & Toubro Ltd.           4.77     4.11       4.11 │
+╰─────────────────────────────────────────────────────────╯ │ Reliance Industries Ltd.       4.08     5.59       4.08 │
+╭─ What does each fund add? ──────────────────────────────╮ │ Axis Bank Ltd.                 5.86     4.08       4.08 │
+│ FUND                              NEW %  0% TO 100%     │ │ Bharti Airtel Ltd.             5.83     3.98       3.98 │
+│ SBI Large Cap                      41.8  ██████░░░░░░░░ │ │ Infosys Ltd.                   4.52     2.74       2.74 │
+│ DSP Large Cap                      27.4  ████░░░░░░░░░░ │ │ Ultratech Cement Ltd.          2.67     2.91       2.67 │
+│ ICICI Prudential Large Cap         20.1  ███░░░░░░░░░░░ │ │ Mahindra & Mahindra Limited    5.04     2.47       2.47 │
+╰─────────────────────────────────────────────────────────╯ │ Kotak Mahindra Bank Ltd.       2.42     2.47       2.42 │
+                                                            │ Maruti Suzuki India Limited    2.39     2.93       2.39 │
+                                                            │ NTPC Limited                   2.92     2.00       2.00 │
+                                                            ╰─────────────────────────────────────────────────────────╯
  Arrows: select a pair   Enter: all stocks   a: add a fund   d: remove a fund   ?: help   q: quit
 ```
 

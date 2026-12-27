@@ -792,7 +792,41 @@ def test_funds_with_nothing_in_common(f, capsys):
     f.import_bytes("o.xlsx", book(sheet("Example Unlisted Fund", "November 30, 2026", lines)))
     result = f.compare(["example flexi", "example unlisted"])
     cli.CompareCommand(f, ui.UI()).show(result)
-    assert result["shared"] == [] and "0.0%" in capsys.readouterr().out
+    assert result["shared"] == [] and "░ 0% " in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "schemes, expected",
+    [
+        (["SBI Large Cap Fund", "DSP Large Cap Fund"], ["SBI", "DSP"]),
+        (["ICICI Prudential Multi Cap Fund", "ICICI Prudential Nifty 50 ETF"], ["Multi Cap", "Nifty 50 ETF"]),
+        (["SBI Flexicap Fund", "ICICI Prudential Multi Cap Fund"], ["SBI Flexicap", "ICICI Multi Cap"]),
+        (["DSP Gold ETF Fund of Fund", "DSP Large Cap Fund"], ["Gold ETF Fund of Fund", "Large Cap"]),
+        (["Example Fund", "Example Fund Two"], ["Example", "Example Fund Two"]),
+        (["SBI Gold ETF", "SBI Gold"], ["Gold ETF", "Gold"]),
+    ],
+)
+def test_short_names_show_the_difference(schemes, expected):
+    result = {"funds": [{"letter": letter, "scheme": name} for letter, name in zip("AB", schemes, strict=True)]}
+    assert list(cli._short_names(result).values()) == expected
+
+
+def test_column_names_are_never_the_same(monkeypatch):
+    names = ["HDFC Balanced Advantage One Fund", "HDFC Balanced Advantage Two Growth"]
+    result = {"funds": [{"letter": letter, "scheme": name} for letter, name in zip("AB", names, strict=True)]}
+    monkeypatch.setattr(cli, "_short_names", lambda result: dict(zip("AB", names, strict=True)))
+    assert cli._column_names(result, ui.UI(), 60, 2) == {"A": "Fund 1", "B": "Fund 2"}
+
+
+def test_comparison_uses_names_and_explains_itself(f, capsys, monkeypatch):
+    monkeypatch.setattr(ui.UI, "can_draw", lambda self: True)
+    cli.CompareCommand(f, ui.UI()).show(f.compare(["example flexi", "example large"]))
+    out = capsys.readouterr().out
+    assert "FLEXI" in out and "LARGE" in out and "IN BOTH %" in out and " A %" not in out
+    assert "How to read this" in out and "if you put 100 rupees in each, 30" in out
+    cli.CompareCommand(f, ui.UI()).show(f.compare(THREE))
+    out = capsys.readouterr().out
+    assert "AND THIS FUND" in out and "What only this fund has" in out and " A %" not in out
 
 
 def test_changes_use_quantity_and_spot_splits(f):
@@ -1399,7 +1433,7 @@ THREE = ["example flexi", "example large", "example fund of funds"]
 
 def test_full_screen_shows_the_selected_pair(play):
     _, shots = play(THREE, ["left", "2", "3", "q"])
-    assert "A + C: 2 shared stocks make 81.0%" in shots[-4] and "What does each fund add?" in shots[-4]
+    assert "Flexi Cap and Fund of Funds: 2 shared stocks" in shots[-4] and "What does each fund add?" in shots[-4]
     assert "1 Overlap" in shots[-4] and "3 funds | 30 Nov 2026" in shots[-4]
     assert "Why do they overlap?" in shots[-2] and "shared industries" in shots[-2]
     assert "Example Bank Ltd" in shots[-1] and "INDUSTRY" in shots[-1]

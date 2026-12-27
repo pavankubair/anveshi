@@ -278,7 +278,7 @@ class UI:
         left, right, flat = "╭", "╮", "─"
         if not self.can_draw():
             left, right, flat = "+", "+", "-"
-        title = self._cut(self._cell(title), inside - 1)
+        title = self.cut(self._cell(title), inside - 1)
         start = self.paint(left + flat, self.grey)
         end = self.paint(flat * (inside - len(title) - 1) + right, self.grey)
         return f"{start} {self.paint(title, self.blue)} {end}"
@@ -327,7 +327,7 @@ class UI:
         text = " ".join(str(value).split())
         return "".join(letter for letter in text if letter.isprintable())
 
-    def _cut(self, text, width):
+    def cut(self, text, width):
         """Returns a text that is not longer than the width. A mark shows that it was cut."""
         if len(text) <= width:
             return text
@@ -337,7 +337,7 @@ class UI:
         return text[: width - 1] + mark
 
     def _pad(self, text, width, is_number=False):
-        text = self._cut(text, width)
+        text = self.cut(text, width)
         if is_number:
             return text.rjust(width)
         return text.ljust(width)

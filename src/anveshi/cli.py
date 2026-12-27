@@ -267,68 +267,91 @@ class CompareCommand(Command):
 
     def show(self, result):
         """See base class."""
-        letters = [fund["letter"] for fund in result["funds"]]
-        rows = _percentage_rows(result, "overlap_pct", with_date=True)
-        self.ui.table("Overlap %", ["", "Fund", "Date", *letters], rows, shaded=letters)
-        if len(letters) == 2:
+        names = _short_names(result)
+        rows = []
+        for fund in result["funds"]:
+            rows.append([names[fund["letter"]], fund["scheme"], _day(fund["as_of"])])
+        self.ui.table("What is compared", ["Short name", "Full name", "Holdings of"], rows)
+        if len(names) == 2:
             self._show_two(result)
         else:
-            self._show_several(result, letters)
-        self._show_sentences(result)
+            self._show_several(result, names)
         for warning in result["warnings"]:
             self.ui.warning(warning)
 
     def _show_two(self, result):
-        """Prints the industries and the shared holdings of two funds."""
-        self.ui.facts(_pair_title(result["pairs"][0]), _pair_facts(self.ui, result["pairs"][0]))
-        rows = _industry_rows(result, "A", "B")
-        if rows:
-            headings = ["Industry", "A %", "B %", "Largest in A", "Largest in B"]
-            self.ui.table("The same industries, with different stocks", headings, rows[:7])
+        """Prints the overlap, the shared holdings and the industries of two funds."""
+        names = _column_names(result, self.ui, self.ui.width(), 2)
+        pair = result["pairs"][0]
+        self.ui.facts("How much is the same?", _pair_facts(self.ui, pair))
+        self._explain(result, pair, names)
         rows = _counted_rows(result, "A", "B")
         if rows:
-            title, heading = _counted_title(result, result["pairs"][0], len(rows))
-            self.ui.table(title, [heading, "A %", "B %", "Counted"], rows[: self.max_rows])
+            title, heading = _counted_title(result, pair, len(rows), names)
+            headings = [heading, f"{names['A']} %", f"{names['B']} %", "In both %"]
+            self.ui.table(title, headings, rows[: self.max_rows])
             _show_not_shown(self.ui, len(rows), self.max_rows)
+            self.ui.text(
+                "In both: the smaller of the two numbers, because only that part is the same."
+                f"\nAll the lines together make {pair['overlap_pct']:.1f}%.\n"
+            )
+        rows = [row[:3] for row in _industry_rows(result, "A", "B")]
+        if rows:
+            headings = ["Industry", f"{names['A']} %", f"{names['B']} %"]
+            self.ui.table("Industries that both own", headings, rows[:7])
 
-    def _show_several(self, result, letters):
-        """Prints the industries, the new part of each fund and the shared holdings."""
-        rows = _new_rows(result, self.ui)
-        self.ui.table("What does each fund add?", ["", "Fund", "New %", "0% to 100%"], rows)
-        if result["industries"]:
-            rows = _percentage_rows(result, "same_industries_pct")
-            self.ui.table("Same industries %", ["", "Fund", *letters], rows, shaded=letters)
-            rows = _all_industry_rows(result)
-            self.ui.table("Why do they overlap? Industry %", ["Industry", *letters], rows[:9], shaded=letters, step=6)
+    def _show_several(self, result, names):
+        """Prints each pair, the part that only one fund has, and the shared holdings."""
+        rows = []
+        for pair in result["pairs"]:
+            first, second = pair["pair"].split(" + ")
+            same = pair["same_industries_pct"]
+            if same is None:
+                same = "-"
+            else:
+                same = f"{same:.0f}"
+            overlap = pair["overlap_pct"]
+            rows.append([names[first], names[second], f"{overlap:.0f}", self.ui.bar(overlap, 15), same])
+        headings = ["This fund", "and this fund", "Stocks %", "0% to 100%", "Industries %"]
+        self.ui.table("How much is the same? Highest first", headings, rows)
+        self._explain(result, result["pairs"][0], names)
+        rows = []
+        for fund in sorted(result["funds"], key=lambda fund: -fund["new_pct"]):
+            rows.append([names[fund["letter"]], f"{fund['new_pct']:.0f}", self.ui.bar(fund["new_pct"], 30)])
+        self.ui.table("What only this fund has", ["Fund", "Only here %", "0% to 100%"], rows)
         if not result["shared"]:
             return
+        names = _column_names(result, self.ui, self.ui.width(), len(names))
         rows = []
         for holding in result["shared"][: self.max_rows]:
-            row = [holding["name"], f"{holding['fund_count']}/{len(letters)}"]
-            for letter in letters:
+            row = [holding["name"], f"{holding['fund_count']} of {len(names)}"]
+            for letter in names:
                 row.append(holding["weights_pct"].get(letter))
             rows.append(row)
-        title = f"Shared holdings: {len(result['shared'])}, in all: {result['in_all_count']}"
-        self.ui.table(title, ["Holding", "In", *[f"{letter} %" for letter in letters]], rows)
+        title = f"Holdings in 2 funds or more: {len(result['shared'])}. In all: {result['in_all_count']}"
+        self.ui.table(title, ["Holding", "Funds", *[f"{name} %" for name in names.values()]], rows)
         _show_not_shown(self.ui, len(result["shared"]), self.max_rows)
 
-    def _show_sentences(self, result):
-        """Prints what the tables mean, in words."""
-        highest = result["pairs"][0]
-        self.ui.text(
-            f"\nHighest overlap: {highest['first']} and {highest['second']}, {highest['overlap_pct']:.1f}%."
-            f"\nIf you put 100 rupees in each fund, about {highest['overlap_pct']:.0f} rupees of each go to the same"
-            " holdings."
-        )
-        with_shares = [pair for pair in result["pairs"] if pair["same_industries_pct"] is not None]
-        if not with_shares:
-            return
-        hidden = max(with_shares, key=lambda pair: pair["same_industries_pct"] - pair["overlap_pct"])
-        self.ui.text(
-            f"\nThe same industries, but different holdings: {hidden['first']} and {hidden['second']}."
-            f"\nTheir holdings overlap {hidden['overlap_pct']:.1f}%, and their industries"
-            f" {hidden['same_industries_pct']:.1f}%."
-        )
+    def _explain(self, result, pair, names):
+        """Prints how to read the percentages, with one pair as the example."""
+        first, second = pair["pair"].split(" + ")
+        both = f"{names[first]} and {names[second]}"
+        _, word = _counted_title(result, pair, 2, names)
+        word = f"{word.lower()}s"
+        overlap = f"{pair['overlap_pct']:.0f}"
+        rows = [["0%", f"The funds do not share {word}."]]
+        if overlap not in ("0", "100"):
+            rows.append([
+                f"{overlap}%",
+                f"{both}: if you put 100 rupees in each, {overlap} rupees of each buy the same {word}.",
+            ])
+        rows.append(["100%", f"The funds own the same {word} in the same amounts."])
+        if pair["same_industries_pct"] is not None:
+            rows.append([
+                "Industries",
+                "The same scale, for the kind of business. Funds can own different banks, but both own banks.",
+            ])
+        self.ui.facts("How to read this", rows)
 
 
 class ScreenCommand(Command):
@@ -982,7 +1005,8 @@ class FullScreen:
                 ["Escape", "Go back."],
                 ["a, d", "Add or remove a fund."],
                 ["q", "Close the screen."],
-                ["Counted", "The smaller of the two weights. All of them together are the overlap."],
+                ["Same stocks %", "If you put 100 rupees in each fund, this many of each buy the same stocks."],
+                ["In both %", "The smaller of the two weights. All of them together are the overlap."],
                 ["New %", "The part of a fund that no other fund here has."],
                 ["Same industries", "Different shares can still be the same bet. This shows it."],
                 ["Data", anveshi.PERSONAL_USE],
@@ -1010,17 +1034,21 @@ class FullScreen:
             "Compare", [["Fund", self.funds[0]["scheme"]], ["Next", "Press a to add one more fund."]], width
         )
 
+    def _names(self, width):
+        """Returns the short names for a window with one column for each fund."""
+        return list(_column_names(self.result, self.ui, width, len(self.funds)).values())
+
     def _percentages(self, title, field, width):
-        letters = [fund["letter"] for fund in self.result["funds"]]
+        names = self._names(width)
         rows = _percentage_rows(self.result, field)
-        cell = (self.row, self.column + 2)  # Two columns come first: the letter and the name.
-        return self.ui.table_lines(title, ["", "Fund", *letters], rows, letters, selected=cell, width=width)
+        cell = (self.row, self.column + 1)  # One column comes first: the name of the fund.
+        return self.ui.table_lines(title, ["Fund", *names], rows, names, selected=cell, width=width)
 
     def _overlap_window(self, width):
         if self.result is None:
             return self._one_more_fund(width)
-        lines = self._percentages("Overlap %", "overlap_pct", width)
-        headings = ["", "Fund", "New %", "0% to 100%"]
+        lines = self._percentages("Same stocks %", "overlap_pct", width)
+        headings = ["Fund", "New %", "0% to 100%"]
         lines += self.ui.table_lines(
             "What does each fund add?", headings, _new_rows(self.result, self.ui, 14), width=width
         )
@@ -1034,11 +1062,11 @@ class FullScreen:
             return self._one_more_fund(width)
         lines = self._percentages("Same industries %", "same_industries_pct", width)
         pair = self._pair()
-        lines += self.ui.facts_lines(_pair_title(pair), _pair_facts(self.ui, pair), width)
-        letters = [fund["letter"] for fund in self.result["funds"]]
+        lines += self.ui.facts_lines(f"{pair['first']} and {pair['second']}", _pair_facts(self.ui, pair), width)
+        names = self._names(width)
         rows = _all_industry_rows(self.result)[:9]
         title = "Why do they overlap? Industry %"
-        return lines + self.ui.table_lines(title, ["Industry", *letters], rows, letters, step=6, width=width)
+        return lines + self.ui.table_lines(title, ["Industry", *names], rows, names, step=6, width=width)
 
     def _fund_window(self, width):
         rows = []
@@ -1063,18 +1091,20 @@ class FullScreen:
             return self._holding_window(width)
         pair = self._pair()
         first, second = pair["pair"].split(" + ")
+        names = _column_names(self.result, self.ui, width, 2)
         rows = _counted_rows(self.result, first, second)
-        title, heading = _counted_title(self.result, pair, len(rows))
-        return self._list(title, [heading, f"{first} %", f"{second} %", "Counted"], rows, width)
+        title, heading = _counted_title(self.result, pair, len(rows), names)
+        return self._list(title, [heading, f"{names[first]} %", f"{names[second]} %", "In both %"], rows, width)
 
     def _industry_window(self, width):
         if self.result is None:
             return self._holding_window(width)
-        pair = self._pair()
-        first, second = pair["pair"].split(" + ")
+        first, second = self._pair()["pair"].split(" + ")
+        names = _column_names(self.result, self.ui, width, 4)
         rows = _industry_rows(self.result, first, second)
-        headings = ["Industry", f"{first} %", f"{second} %", f"Largest in {first}", f"Largest in {second}"]
-        return self._list(f"{pair['pair']}: {len(rows)} shared industries", headings, rows, width)
+        headings = ["Industry", f"{names[first]} %", f"{names[second]} %"]
+        headings += [f"Largest in {names[first]}", f"Largest in {names[second]}"]
+        return self._list(f"{names[first]} and {names[second]}: {len(rows)} shared industries", headings, rows, width)
 
     def _holding_window(self, width):
         fund = self.funds[self.fund]
@@ -1536,13 +1566,12 @@ def _show_sectors(look, sectors):
     look.table("Industries", ["Industry", "Weight %", "0% to 100%"], rows)
 
 
-def _percentage_rows(result, field, with_date=False):
+def _percentage_rows(result, field):
     """Returns one line and one column for each fund, with the percentage of the pair where they cross.
 
     Args:
         result: See `core.Comparison.result`.
         field: The percentage of a pair, for example overlap_pct.
-        with_date: True to add the date of the data.
     """
     percent_of = {}
     for pair in result["pairs"]:
@@ -1551,9 +1580,7 @@ def _percentage_rows(result, field, with_date=False):
         percent_of[second, first] = pair[field]
     rows = []
     for fund in result["funds"]:
-        row = [fund["letter"], fund["scheme"]]
-        if with_date:
-            row.append(fund["as_of"])
+        row = [fund["scheme"]]
         for other in result["funds"]:
             percent = percent_of.get((fund["letter"], other["letter"]))
             if percent is None:  # The fund itself, or a fund without shares.
@@ -1566,7 +1593,7 @@ def _percentage_rows(result, field, with_date=False):
 
 def _short(name):
     """Returns a name without its last word, if that word says nothing: Fund, Ltd or Limited."""
-    return re.sub(r"\s+(fund|ltd\.?|limited\.?)$", "", name, flags=re.I)
+    return re.sub(r"(?<!of)\s+(fund|ltd\.?|limited\.?)$", "", name, flags=re.I)
 
 
 def _with_short_names(result):
@@ -1576,10 +1603,56 @@ def _with_short_names(result):
     return {**result, "funds": funds, "pairs": pairs}
 
 
-def _pair_title(pair):
-    """Returns the names of a pair with their letters."""
-    first, second = pair["pair"].split(" + ")
-    return f"{_short(pair['first'])} ({first}) and {_short(pair['second'])} ({second})"
+# Long names of fund houses, for places without space.
+SHORT_HOUSES = {
+    "Aditya Birla Sun Life": "Aditya Birla",
+    "Baroda BNP Paribas": "Baroda BNP",
+    "Canara Robeco": "Canara",
+    "Franklin India": "Franklin",
+    "ICICI Prudential": "ICICI",
+    "Mirae Asset": "Mirae",
+    "Motilal Oswal": "Motilal",
+    "Nippon India": "Nippon",
+}
+
+
+def _short_names(result):
+    """Returns a short name of each fund, by its letter.
+
+    Words that all names have at the start or at the end do not help to see the
+    difference: "SBI Large Cap" and "DSP Large Cap" become "SBI" and "DSP".
+    """
+    names = [_short(fund["scheme"]).split() for fund in result["funds"]]
+    for place in (0, -1):  # The first word, then the last word.
+        while min(len(words) for words in names) > 1 and len({words[place].lower() for words in names}) == 1:
+            for words in names:
+                words.pop(place)
+    short_names = {}
+    for fund, words in zip(result["funds"], names, strict=True):
+        name = " ".join(words)
+        for house, short_house in SHORT_HOUSES.items():
+            name = name.replace(house, short_house)
+        short_names[fund["letter"]] = name
+    return short_names
+
+
+def _column_names(result, look, width, columns):
+    """Returns the short names, cut so that they fit in the headings of a table.
+
+    Args:
+        result: See `core.Comparison.result`.
+        look: The `ui.UI` that shows the table.
+        width: Number of characters in the frame.
+        columns: How many columns have a name in the heading.
+    """
+    names = _short_names(result)
+    longest = max(6, min(18, (width - 24) // columns - 4))
+    for letter, name in names.items():
+        names[letter] = look.cut(name, longest)
+    if len(set(names.values())) < len(names):  # For example, two long names with the same start.
+        for number, letter in enumerate(names, start=1):
+            names[letter] = f"Fund {number}"
+    return names
 
 
 def _pair_facts(look, pair):
@@ -1593,7 +1666,7 @@ def _pair_facts(look, pair):
     return rows
 
 
-def _counted_title(result, pair, count):
+def _counted_title(result, pair, count, names):
     """Returns the title and the first heading of the shared holdings of a pair.
 
     They say "stock" if all are shares. A bond or a fund is not a stock.
@@ -1605,11 +1678,9 @@ def _counted_title(result, pair, count):
         if first in weights and second in weights and holding["type"] != "equity":
             word = "holding"
     many = f"{word}s"
-    verb = "make"
     if count == 1:
         many = word
-        verb = "makes"
-    return f"{pair['pair']}: {count} shared {many} {verb} {pair['overlap_pct']:.1f}%", word.capitalize()
+    return f"{names[first]} and {names[second]}: {count} shared {many}", word.capitalize()
 
 
 def _all_industry_rows(result):
@@ -1630,7 +1701,7 @@ def _new_rows(result, look, length=20):
     """Returns the new part of each fund, largest first."""
     rows = []
     for fund in sorted(result["funds"], key=lambda fund: -fund["new_pct"]):
-        rows.append([fund["letter"], fund["scheme"], f"{fund['new_pct']:.1f}", look.bar(fund["new_pct"], length)])
+        rows.append([fund["scheme"], f"{fund['new_pct']:.1f}", look.bar(fund["new_pct"], length)])
     return rows
 
 
