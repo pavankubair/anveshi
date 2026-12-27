@@ -35,3 +35,12 @@ jobs:
           sudo apt install -y python3-venv
           bash -e steps.txt
           bash -ic "anveshi help && anveshi doctor"
+      - name: Open the page in the browser from the menu
+        run: |
+          bash -ic "anveshi web --add-to-menu"
+          sudo apt install -y desktop-file-utils
+          desktop-file-validate ~/.local/share/applications/anveshi.desktop
+          ~/.local/bin/anveshi web --no-browser > page.txt 2>&1 &
+          sleep 5
+          cat page.txt
+          curl --silent --fail "$(grep -o 'http://127[^ ]*' page.txt)" | grep "Anveshi: Find your fund"

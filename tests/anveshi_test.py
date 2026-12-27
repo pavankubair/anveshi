@@ -16,6 +16,7 @@ import select
 import shlex
 import subprocess
 import sys
+import threading
 import zipfile
 
 import openpyxl
@@ -27,6 +28,7 @@ from anveshi import core
 from anveshi import readers
 from anveshi import sources
 from anveshi import ui
+from anveshi import web
 
 # -----------------------------------------------------------------------------
 # Made-up files and websites. They copy real layouts, never real files.
@@ -935,8 +937,7 @@ def test_funds_with_nothing_in_common(f, capsys):
     ],
 )
 def test_short_names_show_the_difference(schemes, expected):
-    result = {"funds": [{"letter": letter, "scheme": name} for letter, name in zip("AB", schemes, strict=True)]}
-    assert list(cli._short_names(result).values()) == expected
+    assert core.short_names(schemes) == expected
 
 
 def test_column_names_are_never_the_same(monkeypatch):
@@ -2148,3 +2149,135 @@ def test_update_before_the_first_public_version(monkeypatch, capsys):
     monkeypatch.setattr(sources.WebClient, "json", refuse)
     assert cli.main(["update", "--check"]) == 1
     assert "no release of Anveshi yet" in capsys.readouterr().err
+
+
+# -----------------------------------------------------------------------------
+# The page in the browser
+# -----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def server(f):
+    """The real server, with the three saved funds."""
+    server = web.WebServer(web.WebApp(f))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    yield server
+    server.shutdown()
+    thread.join(10)
+
+
+def post(server, question, data=None, **headers):
+    headers = {"X-Anveshi-Key": server.key, **headers}
+    body = data
+    if not isinstance(data, bytes):
+        body = json.dumps(data or {}).encode()
+    return requests.post(f"http://{server.host}/api/{question}", data=body, headers=headers, timeout=10)
+
+
+def test_the_page_opens_only_with_its_key(server):
+    answer = requests.get(server.address, timeout=10)
+    assert answer.status_code == 200 and "Anveshi: Find your fund" in answer.text and "{{" not in answer.text
+    policy = answer.headers["Content-Security-Policy"]
+    assert "default-src 'none'" in policy and "unsafe" not in policy
+    assert server.server_address[0] == "127.0.0.1"  # Other computers cannot reach it.
+    base = f"http://{server.host}"
+    for address in (base, f"{base}/?key=wrong", f"{base}/other?key={server.key}", f"{base}/../../etc/passwd"):
+        assert requests.get(address, timeout=10).status_code == 403
+
+
+def test_other_websites_cannot_ask_questions(server):
+    assert post(server, "suggest", {"text": "example"}).status_code == 200
+    for headers in ({"X-Anveshi-Key": "wrong"}, {"X-Anveshi-Key": ""}, {"Host": "evil.test"}):
+        answer = post(server, "suggest", {"text": "example"}, **headers)
+        assert answer.status_code == 403 and "Example" not in answer.text
+    assert requests.get(server.address, headers={"Host": "evil.test"}, timeout=10).status_code == 403
+
+
+def test_the_page_gets_the_same_answers_as_the_command(server, f):
+    assert "Example Flexi Cap Fund" in post(server, "suggest", {"text": "CAP flexi"}).json()["names"]
+    assert post(server, "suggest", {"text": " "}).json()["names"] == []
+    fund = post(server, "fund", {"name": "example flexi"}).json()
+    names = [fund["scheme"], "Example Large Fund"]
+    result = post(server, "compare", {"names": names}).json()
+    notes = result.pop("notes")
+    assert result == json.loads(json.dumps(f.compare(names))) and notes == []
+    assert [fund["short_name"] for fund in result["funds"]] == ["Flexi", "Large"]
+
+
+def test_the_page_gets_clear_problems(server):
+    unknown = post(server, "fund", {"name": "example"})
+    assert unknown.status_code == 404 and len(unknown.json()["options"]) > 1
+    assert post(server, "compare", {"names": "x"}).status_code == 400
+    assert post(server, "nothing").status_code == 404
+    assert post(server, "fund", b"not json").status_code == 404
+    assert post(server, "import", b"rubbish", **{"X-File-Name": "a.xlsx"}).status_code == 400
+    assert requests.post(
+        f"http://{server.host}/api/fund", headers={"X-Anveshi-Key": server.key, "Content-Length": "x"}, timeout=10
+    ).status_code in (400, 413)
+
+
+def test_the_page_tells_how_to_get_a_missing_file(tmp_path):
+    app = web.WebApp(tool(tmp_path, Web({"https://portal.amfiindia.com/spages/NAVAll.txt": NAV})))
+    status, answer = app.answer("fund", {"name": "hdfc flexi cap"})
+    assert status == 409 and answer["step"]["amc"] == "HDFC Mutual Fund" and answer["step"]["month"] == "2026-11"
+    assert answer["step"]["page"].startswith("https://www.hdfcfund.com/")
+    status, answer = app.add_file("../x.xlsx", book(sheet("HDFC Flexi Cap Fund", "November 30, 2026")))
+    assert status == 200 and answer["saved"] == [{"scheme": "HDFC Flexi Cap Fund", "as_of": "2026-11-30"}]
+    assert app.answer("fund", {"name": "hdfc flexi cap"})[0] == 200
+
+
+def test_a_fault_does_not_stop_the_page(f, monkeypatch):
+    def fail(*values):
+        raise KeyError("oops")
+
+    monkeypatch.setattr(f, "compare", fail)
+    status, answer = web.WebApp(f).answer("compare", {"names": []})
+    assert status == 500 and "KeyError" in answer["error"] and "anveshi_test.py" in answer["error"]
+
+
+def test_the_page_can_stop_the_server(f):
+    server = web.WebServer(web.WebApp(f))
+    thread = threading.Thread(target=server.run)
+    thread.start()
+    assert post(server, "stop").status_code == 200
+    thread.join(10)
+    assert not thread.is_alive()
+
+
+def test_the_server_stops_if_no_page_is_open(f, monkeypatch):
+    monkeypatch.setattr(web, "IDLE_SECONDS", 0)
+    web.WebServer(web.WebApp(f)).run()  # Returns by itself.
+
+
+def test_two_servers_use_two_ports(f):
+    first = web.WebServer(web.WebApp(f))
+    second = web.WebServer(web.WebApp(f))
+    assert first.host != second.host and first.key != second.key
+    with pytest.raises(OSError):
+        web.WebServer(web.WebApp(f), second.server_address[1])
+    first.server_close()
+    second.server_close()
+
+
+def test_the_menu_entry_starts_the_page(tmp_path):
+    file = web.add_to_menu('/home/a b/100%"/anveshi', tmp_path)
+    text = file.read_text("utf-8")
+    assert file == tmp_path / ".local/share/applications/anveshi.desktop"
+    assert 'Exec="/home/a b/100%%\\"/anveshi" web' in text and "Terminal=false" in text
+
+
+def test_the_page_and_the_screen_have_the_same_words():
+    page = pathlib.Path(web.__file__).with_name("page.html").read_text("utf-8")
+    screen = pathlib.Path(cli.__file__).read_text("utf-8")
+    for words in (
+        "Same stocks %",
+        "What does each fund add?",
+        "New %",
+        "0% to 100%",
+        "Same industries %",
+        "Look at this",
+    ):
+        assert words in page and words in screen
+    for words in ("Why do they overlap? Industry %", "In both %", "shared industries", "Split or bonus?", "Quantity %"):
+        assert words in page and words in screen

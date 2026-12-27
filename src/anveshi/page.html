@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<!-- Copyright 2026 The Anveshi contributors. SPDX-License-Identifier: MIT
+
+The page of `anveshi web`. It looks and works like `anveshi screen` (class FullScreen in cli.py): the same four
+pages, windows, colours and keys. A mouse or a finger works too. If you change one of them, change the other.
+
+All numbers come from web.py. This file only draws them. Text goes to the page with textContent, never as HTML,
+because names come from files of other people.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anveshi: Find your fund</title>
+<style nonce="{{NONCE}}">
+:root {
+  color-scheme: dark;
+  --back: #0f1419; --text: #d5dade; --white: #ffffff; --grey: #8a8f94; --frame: #808080;
+  --blue: #5fafff; --green: #3fcf6b; --orange: #ff8700; --red: #ff6b6b; --empty: #2b333b;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; padding: 14px 18px 10px; background: var(--back); color: var(--text);
+  font: 15px/1.5 "DejaVu Sans Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+button, input { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+a { color: var(--blue); }
+[hidden] { display: none !important; }
+
+/* The first line: the pages on the left, the state on the right. */
+#top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-bottom: 8px; }
+#top h1 { font: inherit; color: var(--blue); margin: 0 10px 0 0; }
+#top .page { padding: 1px 10px; }
+#top .page:hover { color: var(--blue); }
+#top .page[aria-current] { background: var(--blue); color: #000; }
+#state { margin-left: auto; color: var(--green); }
+
+/* Windows: a thin frame, with the title in its top line. */
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; }
+main > div { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+main.large { grid-template-columns: minmax(0, 1fr); }
+main.large #left { display: none; }
+fieldset { min-width: 0; margin: 0 0 8px; padding: 0 12px 6px; border: 1px solid var(--frame); border-radius: 7px; }
+legend { color: var(--blue); padding: 0 8px; }
+#right fieldset.list { display: flex; flex-direction: column; min-height: 0; }
+.scroll { overflow: auto; min-height: 0; }
+
+table { width: 100%; border-collapse: collapse; }
+th { color: var(--white); text-align: left; text-transform: uppercase; font-weight: 700; }
+#right .list th { position: sticky; top: 0; background: var(--back); box-shadow: 0 2px 0 var(--back); }
+th, td { padding: 0 0 0 16px; vertical-align: top; }
+th:first-child, td:first-child { padding-left: 0; }
+.number, .word { white-space: nowrap; width: 1%; }
+.number { text-align: right; }
+.name { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* Point at a name to see all of it. */
+.cell { display: block; width: 100%; min-width: 3.6em; padding: 0 5px; text-align: right; }
+button.cell:hover { outline: 1px solid var(--orange); }
+.shade1 { background: #444444; color: #fff; }
+.shade2 { background: #005f87; color: #fff; }
+.shade3 { background: #005faf; color: #fff; }
+.shade4 { background: #005fff; color: #fff; }
+.selected, .selected:hover { background: var(--orange); color: #000; }
+.fund { text-align: left; width: 100%; padding: 0 5px; margin-left: -5px; }
+.fund:hover { color: var(--blue); }
+.fund.selected { color: #000; }
+.bar { display: inline-block; width: 100%; min-width: 70px; max-width: 300px; height: 1em; background: var(--empty); vertical-align: -0.12em; }
+.bar span { display: block; height: 100%; background: var(--blue); }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 18px; margin: 0; }
+.facts dt { color: var(--grey); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.warning { color: var(--orange); }
+
+/* The last line: the keys. Each one is a button too. */
+#keys { display: flex; flex-wrap: wrap; gap: 0 20px; padding-top: 6px; color: var(--grey); }
+#keys button:hover { color: var(--white); }
+#keys b { font-weight: 400; color: var(--text); }
+
+/* A window on top of the others: add a fund, help, a message. */
+dialog {
+  width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 40px); padding: 4px 6px; overflow: auto; border: 0;
+  background: var(--back); color: var(--text);
+}
+dialog::backdrop { background: rgba(0, 0, 0, .65); }
+dialog fieldset { padding-bottom: 12px; margin: 0; }
+dialog p, dialog ol { margin: 6px 0; }
+dialog li { margin: 4px 0; }
+#name { width: 100%; padding: 6px 10px; margin: 6px 0; border: 1px solid var(--frame); border-radius: 5px; font-size: 17px; }
+.choice { display: block; width: 100%; padding: 3px 10px; text-align: left; }
+.choice:hover, .choice:focus-visible, .choice.on { background: var(--orange); color: #000; outline: 0; }
+.action { margin: 8px 12px 4px 0; padding: 4px 16px; border: 1px solid var(--blue); border-radius: 5px; color: var(--blue); }
+.action:hover { background: var(--blue); color: #000; }
+.drop { margin: 10px 0; padding: 18px; border: 2px dashed var(--frame); border-radius: 7px; text-align: center; }
+.drop.over { border-color: var(--orange); }
+.start { max-width: 760px; margin: 4vh auto 0; width: 100%; }
+
+@media (max-width: 900px) {  /* One window under the other. */
+  html, body { height: auto; }
+  body { padding: 10px; font-size: 14px; }
+  main { display: block; }
+  main > div { overflow: visible; }
+  #state { margin-left: 0; width: 100%; }
+  #right .list th { position: static; }
+  #top .page { padding: 5px 8px; }
+  #keys button { padding: 6px 0; }
+  #keys .arrows { display: none; }
+  .cell, .fund { padding-top: 4px; padding-bottom: 4px; }
+  .name { max-width: none; min-width: 8em; white-space: normal; }
+  th.number { white-space: normal; }
+  th, td { padding-left: 10px; }
+}
+</style>
+</head>
+<body>
+<header id="top"><h1>anveshi</h1><nav id="pages" aria-label="Pages"></nav><span id="state" role="status"></span></header>
+<main id="windows"><div id="left"></div><div id="right"></div></main>
+<footer id="keys"></footer>
+<dialog id="dialog"></dialog>
+
+<script nonce="{{NONCE}}">
+"use strict";
+
+const KEY = "{{KEY}}";
+const VERSION = "{{VERSION}}";
+const USE = "{{USE}}";
+const PAGES = ["Overlap", "Industries", "Holdings", "Changes"];
+const MAX_FUNDS = 5;
+
+// What the page shows now. `draw` makes the page from this.
+const state = {
+  funds: [],       // Portfolios, as `anveshi --json get` gives them.
+  result: null,    // The comparison, if there are two funds or more.
+  changes: {},     // What each fund manager did.
+  page: 0,
+  row: 0,          // The selected pair.
+  column: 1,
+  fund: 0,         // The selected fund.
+  isLarge: false,  // True if the right window uses the full width.
+};
+
+const dialog = document.getElementById("dialog");
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Makes an element. Text is always text, never HTML.
+function make(tag, settings, ...inside) {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(settings || {})) {
+    if (name === "click") {
+      element.addEventListener("click", value);
+    } else if (value !== null && value !== false) {
+      element.setAttribute(name, value);
+    }
+  }
+  element.append(...inside.filter((part) => part !== null && part !== undefined).map((part) => {
+    return part instanceof Node ? part : String(part);
+  }));
+  return element;
+}
+
+function frame(title, ...inside) {
+  return make("fieldset", {}, make("legend", {}, title), ...inside);
+}
+
+// A window with names and values.
+function facts(title, rows) {
+  const list = make("dl", { class: "facts" });
+  for (const [name, value] of rows) {
+    list.append(make("dt", {}, name), make("dd", {}, value));
+  }
+  return frame(title, list);
+}
+
+// A table. Each column is a "number", a "name" or a "word". Names share the space that numbers and words do not need.
+function table(headings, kinds, rows) {
+  const share = `${Math.floor(96 / kinds.filter((kind) => kind === "name").length)}%`;
+  const top = make("tr", {}, ...headings.map((heading, i) => {
+    const cell = make("th", { scope: "col", class: kinds[i], title: heading }, heading);
+    if (kinds[i] === "name") {
+      cell.style.width = share;
+    }
+    return cell;
+  }));
+  const body = rows.map((row) => make("tr", {}, ...row.map((cell, i) => {
+    const title = typeof cell === "string" && kinds[i] === "name" ? cell : null;
+    return make("td", { class: kinds[i], title }, cell === null ? "" : cell);
+  })));
+  return make("table", {}, make("thead", {}, top), make("tbody", {}, ...body));
+}
+
+// A window with a list that can be long.
+function list(title, headings, kinds, rows) {
+  const box = frame(title, make("div", { class: "scroll", tabindex: "0" }, table(headings, kinds, rows)));
+  box.classList.add("list");
+  return box;
+}
+
+function bar(percent) {
+  const inside = make("span");
+  inside.style.width = `${Math.max(percent > 0 ? 2 : 0, Math.min(100, percent))}%`;
+  return make("span", { class: "bar", "aria-hidden": "true" }, inside);
+}
+
+function fixed(number, digits) {
+  return number === null || number === undefined ? "" : number.toFixed(digits);
+}
+
+// A name without its last word, if that word says nothing.
+function short(name) {
+  return name.replace(/(?<!of)\s+(fund|ltd\.?|limited\.?)$/i, "");
+}
+
+function day(date) {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const [year, month, number] = date.split("-");
+  return `${Number(number)} ${months[month - 1]} ${year}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Questions to the tool
+// ---------------------------------------------------------------------------------------------------------------------
+
+async function send(question, body, headers) {
+  let answer;
+  try {
+    answer = await fetch(`/api/${question}`, { method: "POST", headers: { "X-Anveshi-Key": KEY, ...headers }, body });
+  } catch {
+    return { error: "Anveshi does not run any more. Start it again, and use the new page that opens." };
+  }
+  return answer.json();
+}
+
+function ask(question, data) {
+  return send(question, JSON.stringify(data), { "Content-Type": "application/json" });
+}
+
+function pleaseWait(name, work) {
+  openDialog(facts("Please wait", [["Fund", name], ["Work", work], ["Time", "The first time can take a minute."]]));
+}
+
+async function addFund(name) {
+  if (state.funds.length === MAX_FUNDS) {
+    tell("Add a fund", `The screen has space for ${MAX_FUNDS} funds. Press d to remove one.`);
+    return;
+  }
+  pleaseWait(name, "The tool gets the data.");
+  const fund = await ask("fund", { name });
+  if (fund.error) {
+    showProblem(name, fund);
+    return;
+  }
+  if (state.funds.some((other) => other.scheme === fund.scheme)) {
+    tell(name, `${fund.scheme} is already on the screen.`);
+    return;
+  }
+  state.funds.push(fund);
+  const isOk = await compare();
+  if (!isOk) {
+    state.funds.pop();
+    await compare();
+    return;
+  }
+  dialog.close();
+  draw();
+  if (fund.notes.length) {
+    tell(fund.scheme, fund.notes.join("\n"));
+  }
+}
+
+// Compares the funds again, and selects the pair with the highest overlap. Returns false if this did not work.
+async function compare() {
+  state.isLarge = false;
+  state.fund = Math.max(0, Math.min(state.fund, state.funds.length - 1));
+  state.result = null;
+  rememberFunds();
+  if (state.funds.length < 2) {
+    return true;
+  }
+  const names = state.funds.map((fund) => fund.scheme);
+  const result = await ask("compare", { names });
+  if (result.error) {
+    showProblem(names[names.length - 1], result);
+    return false;
+  }
+  state.result = result;
+  const letters = result.funds.map((fund) => fund.letter);
+  const [first, second] = result.pairs[0].pair.split(" + ");
+  state.row = letters.indexOf(first);
+  state.column = letters.indexOf(second);
+  return true;
+}
+
+async function removeFund(name) {
+  state.funds = state.funds.filter((fund) => fund.scheme !== name);
+  dialog.close();
+  await compare();
+  draw();
+}
+
+async function getChanges() {
+  const name = state.funds[state.fund].scheme;
+  pleaseWait(name, "The tool gets two months.");
+  const result = await ask("changes", { name });
+  if (result.error) {
+    showProblem(name, result);
+    return;
+  }
+  state.changes[name] = result;
+  dialog.close();
+  draw();
+}
+
+async function importFile(file, name, month) {
+  pleaseWait(file.name, "The tool reads the file.");
+  const result = await send("import", file, { "X-File-Name": encodeURIComponent(file.name) });
+  if (result.error) {
+    showProblem(file.name, result);
+    return;
+  }
+  const dates = [...new Set(result.saved.map((fund) => fund.as_of))].sort();
+  if (!dates.some((date) => date.startsWith(month))) {
+    tell(file.name, `The file has data of ${day(dates[dates.length - 1])}. Download the file for ${month}, then try again.`);
+    return;
+  }
+  await addFund(name);
+}
+
+async function stop() {
+  await ask("stop", {});
+  dialog.close();
+  document.getElementById("pages").replaceChildren();
+  document.getElementById("state").textContent = "";
+  document.getElementById("keys").replaceChildren();
+  document.getElementById("right").replaceChildren();
+  document.getElementById("windows").className = "large";
+  const text = "Anveshi has stopped. You can close this page.";
+  document.getElementById("right").append(make("div", { class: "start" }, facts("Goodbye", [["Message", text]])));
+  document.removeEventListener("keydown", pressKey);
+}
+
+// If the user loads the page again, the same funds come back. The browser forgets them when the page closes.
+function rememberFunds() {
+  try {
+    sessionStorage.setItem("funds", JSON.stringify(state.funds.map((fund) => fund.scheme)));
+  } catch {
+    // Some browsers do not permit this. The page works without it.
+  }
+}
+
+async function restoreFunds() {
+  let names = [];
+  try {
+    names = JSON.parse(sessionStorage.getItem("funds")) || [];
+  } catch {
+    names = [];
+  }
+  for (const name of names) {
+    await addFund(name);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Windows on top
+// ---------------------------------------------------------------------------------------------------------------------
+
+function openDialog(...inside) {
+  dialog.replaceChildren(...inside);
+  if (!dialog.open) {
+    dialog.showModal();
+  }
+}
+
+function closeButton(text) {
+  return make("button", { class: "action", type: "button", click: () => dialog.close() }, text);
+}
+
+function tell(title, message) {
+  const lines = message.split("\n").map((line) => make("p", {}, line));
+  openDialog(frame(title, ...lines, closeButton("Continue")));
+}
+
+function showProblem(name, answer) {
+  if (answer.options && answer.options.length) {
+    openDialog(frame(`${name}: select one, or go back and give more words`, ...choices(answer.options, addFund), closeButton("Back")));
+  } else if (answer.step) {
+    showStep(name, answer.step);
+  } else {
+    tell(name, answer.error);
+  }
+}
+
+// The tool did not get the file. The user can get it, and drop it here.
+function showStep(name, step) {
+  let page = `Open the website of ${step.amc}.`;
+  if (step.page && step.page.startsWith("https://")) {
+    page = make("a", { href: step.page, target: "_blank", rel: "noopener noreferrer" }, "Open this page. It opens in a new tab.");
+  }
+  const choose = make("input", { type: "file", id: "file", hidden: "", accept: ".xls,.xlsx,.xlsm,.csv,.zip" });
+  choose.addEventListener("change", () => importFile(choose.files[0], name, step.month));
+  const drop = make("div", { class: "drop" }, "Drop the file here, or ",
+    make("button", { type: "button", class: "action", click: () => choose.click() }, "select it"), choose);
+  drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (event) => {
+    event.preventDefault();
+    if (event.dataTransfer.files.length) {
+      importFile(event.dataTransfer.files[0], name, step.month);
+    }
+  });
+  openDialog(frame(`${name}: you must get this file yourself`,
+    make("p", {}, `The tool did not get the file from ${step.amc}.`),
+    make("p", { class: "warning" }, `Reason: ${step.reason}.`),
+    make("ol", {}, make("li", {}, page),
+      make("li", {}, `Download the monthly portfolio file for ${step.month}.`),
+      make("li", {}, "Bring the file here:")),
+    drop, closeButton("Back")));
+}
+
+function choices(names, action) {
+  return names.map((name) => make("button", { class: "choice", type: "button", click: () => action(name) }, name));
+}
+
+function showAdd() {
+  const input = make("input", { id: "name", type: "text", autocomplete: "off", spellcheck: "false",
+    "aria-label": "Name, ISIN or ETF symbol", placeholder: "for example: icici multicap" });
+  const found = make("div", { "aria-live": "polite" });
+  let timer = 0;
+  let selected = -1;
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    selected = -1;
+    timer = setTimeout(async () => {
+      const text = input.value;
+      const answer = text.trim().length > 1 ? await ask("suggest", { text }) : { names: [] };
+      if (text === input.value) {  // The user did not type more in the meantime.
+        found.replaceChildren(...choices(answer.names || [], addFund));
+      }
+    }, 200);
+  });
+  input.addEventListener("keydown", (event) => {
+    const names = [...found.children];
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      selected = Math.max(-1, Math.min(names.length - 1, selected + (event.key === "ArrowDown" ? 1 : -1)));
+      names.forEach((name, i) => name.classList.toggle("on", i === selected));
+    } else if (event.key === "Enter" && input.value.trim()) {
+      event.preventDefault();
+      addFund(selected >= 0 ? names[selected].textContent : input.value.trim());
+    }
+  });
+  const add = () => { if (input.value.trim()) { addFund(input.value.trim()); } };
+  openDialog(frame("Add a fund", make("p", {}, "Name, ISIN or ETF symbol"), input, found,
+    make("button", { class: "action", type: "button", click: add }, "Add"), closeButton("Back")));
+  input.focus();
+}
+
+function showRemove() {
+  if (state.funds.length) {
+    openDialog(frame("Remove a fund", ...choices(state.funds.map((fund) => fund.scheme), removeFund), closeButton("Back")));
+  }
+}
+
+function showStop() {
+  openDialog(frame("Stop Anveshi?", make("p", {}, "The portfolios that it got stay on your computer."),
+    make("button", { class: "action", type: "button", click: stop }, "Stop"), closeButton("Back")));
+}
+
+function showHelp() {
+  openDialog(facts("Help", [
+    ["1, 2, 3, 4", "Go to a page: overlap, industries, holdings, changes."],
+    ["Arrows", "Select a pair of funds or one fund on the left. You can also click it."],
+    ["Enter", "Make the right window large, or get the changes."],
+    ["Escape", "Go back."],
+    ["a, d", "Add or remove a fund."],
+    ["q", "Stop Anveshi."],
+    ["Same stocks %", "If you put 100 rupees in each fund, this many of each buy the same stocks."],
+    ["In both %", "The smaller of the two weights. All of them together are the overlap."],
+    ["New %", "The part of a fund that no other fund here has."],
+    ["Same industries", "Different shares can still be the same bet. This shows it."],
+    ["Data", USE],
+    ["Version", VERSION],
+  ]), closeButton("Continue"));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The four pages. Each function returns windows.
+// ---------------------------------------------------------------------------------------------------------------------
+
+function pair() {
+  const letters = state.result.funds.map((fund) => fund.letter);
+  const [first, second] = [state.row, state.column].sort();
+  return state.result.pairs.find((item) => item.pair === `${letters[first]} + ${letters[second]}`);
+}
+
+function pairNames() {
+  const names = Object.fromEntries(state.result.funds.map((fund) => [fund.letter, fund.short_name]));
+  return pair().pair.split(" + ").map((letter) => ({ letter, name: names[letter] }));
+}
+
+function shade(percent, step) {
+  return `shade${Math.max(0, Math.min(4, Math.floor(percent / step)))}`;
+}
+
+function oneMoreFund() {
+  const next = make("button", { class: "action", type: "button", click: showAdd }, "Add one more fund");
+  return [facts("Compare", [["Fund", state.funds[0].scheme], ["Next", next]])];
+}
+
+// One line and one column for each fund, with the percentage where they cross.
+function percentages(title, field) {
+  const funds = state.result.funds;
+  const rows = funds.map((fund, row) => {
+    const cells = funds.map((other, column) => {
+      const key = [fund.letter, other.letter].sort().join(" + ");
+      const found = state.result.pairs.find((item) => item.pair === key);
+      if (row === column) {
+        return make("span", { class: "cell" }, "-");
+      }
+      const percent = found[field];
+      const isSelected = row === state.row && column === state.column;
+      const look = isSelected ? "selected" : shade(percent || 0, 20);
+      const select = () => { state.row = row; state.column = column; draw(); };
+      const label = `${fund.short_name} and ${other.short_name}`;
+      return make("button", { type: "button", class: `cell ${look}`, "aria-label": `${label}: ${fixed(percent, 1)}%`,
+        "aria-pressed": String(isSelected), click: select }, percent === null ? "-" : fixed(percent, 1));
+    });
+    return [short(fund.scheme), ...cells];
+  });
+  return frame(title, make("div", { class: "scroll" },
+    table(["Fund", ...funds.map((fund) => fund.short_name)], ["name", ...funds.map(() => "number")], rows)));
+}
+
+function overlapWindow() {
+  if (!state.result) {
+    return oneMoreFund();
+  }
+  const funds = [...state.result.funds].sort((a, b) => b.new_pct - a.new_pct);
+  const rows = funds.map((fund) => [short(fund.scheme), fixed(fund.new_pct, 1), bar(fund.new_pct)]);
+  const windows = [
+    percentages("Same stocks %", "overlap_pct"),
+    frame("What does each fund add?", table(["Fund", "New %", "0% to 100%"], ["name", "number", "name"], rows)),
+  ];
+  if (state.result.warnings.length) {
+    windows.push(facts("Look at this", state.result.warnings.map((warning) => ["Warning", warning])));
+  }
+  return windows;
+}
+
+function sameWindow() {
+  if (!state.result) {
+    return oneMoreFund();
+  }
+  const selected = pair();
+  const same = selected.same_industries_pct;
+  const withBar = (percent) => make("span", {}, bar(percent), ` ${fixed(percent, 0)}%`);
+  const funds = state.result.funds;
+  const rows = state.result.industries.slice(0, 9).map((industry) => {
+    const cells = funds.map((fund) => {
+      const weight = industry.weights_pct[fund.letter];
+      return weight === undefined ? "" : make("span", { class: `cell ${shade(weight, 6)}` }, fixed(weight, 1));
+    });
+    return [industry.industry, ...cells];
+  });
+  return [
+    percentages("Same industries %", "same_industries_pct"),
+    facts(`${short(selected.first)} and ${short(selected.second)}`, [
+      ["Same stocks", withBar(selected.overlap_pct)],
+      ["Same industries", same === null ? "not known, because a fund has no shares" : withBar(same)],
+    ]),
+    frame("Why do they overlap? Industry %", make("div", { class: "scroll" },
+      table(["Industry", ...funds.map((fund) => fund.short_name)], ["name", ...funds.map(() => "number")], rows))),
+  ];
+}
+
+function fundWindow() {
+  const rows = state.funds.map((fund, i) => {
+    const look = i === state.fund ? "fund selected" : "fund";
+    const select = () => { state.fund = i; draw(); };
+    const button = make("button", { type: "button", class: look, "aria-pressed": String(i === state.fund), click: select }, fund.scheme);
+    return [button, fund.as_of, fund.holdings.length];
+  });
+  return [frame("Funds", table(["Fund", "Date", "Holdings"], ["name", "number", "number"], rows))];
+}
+
+function sharedWindow() {
+  if (!state.result) {
+    return holdingWindow();
+  }
+  const [first, second] = pairNames();
+  const rows = [];
+  let word = "stock";
+  for (const holding of state.result.shared) {
+    const a = holding.weights_pct[first.letter];
+    const b = holding.weights_pct[second.letter];
+    if (a !== undefined && b !== undefined) {
+      rows.push([holding.name, a, b, Math.max(0, Math.min(a, b))]);
+      if (holding.type !== "equity") {
+        word = "holding";
+      }
+    }
+  }
+  rows.sort((a, b) => b[3] - a[3]);
+  const title = `${first.name} and ${second.name}: ${rows.length} shared ${word}${rows.length === 1 ? "" : "s"}`;
+  const cells = rows.map((row) => [row[0], fixed(row[1], 2), fixed(row[2], 2), fixed(row[3], 2)]);
+  return [list(title, [word, `${first.name} %`, `${second.name} %`, "In both %"], ["name", "number", "number", "number"], cells)];
+}
+
+function industryWindow() {
+  if (!state.result) {
+    return holdingWindow();
+  }
+  const [first, second] = pairNames();
+  const both = state.result.industries.filter((industry) => {
+    return first.letter in industry.weights_pct && second.letter in industry.weights_pct;
+  });
+  const smaller = (industry) => Math.min(industry.weights_pct[first.letter], industry.weights_pct[second.letter]);
+  both.sort((a, b) => smaller(b) - smaller(a));
+  const rows = both.map((industry) => [
+    industry.industry,
+    fixed(industry.weights_pct[first.letter], 1),
+    fixed(industry.weights_pct[second.letter], 1),
+    short(industry.largest[first.letter]),
+    short(industry.largest[second.letter]),
+  ]);
+  return [list(`${first.name} and ${second.name}: ${rows.length} shared industries`,
+    ["Industry", `${first.name} %`, `${second.name} %`, `Largest in ${first.name}`, `Largest in ${second.name}`],
+    ["name", "number", "number", "name", "name"], rows)];
+}
+
+function holdingWindow() {
+  const fund = state.funds[state.fund];
+  const rows = fund.holdings.map((holding) => [holding.name, holding.industry, fixed(holding.weight_pct, 2)]);
+  return [list(fund.scheme, ["Holding", "Industry", "Weight %"], ["name", "name", "number"], rows)];
+}
+
+function changeWindow() {
+  const name = state.funds[state.fund].scheme;
+  const result = state.changes[name];
+  if (!result) {
+    const get = make("button", { class: "action", type: "button", click: getChanges }, "Show what the manager bought and sold");
+    return [facts(name, [["Next", get], ["", "This gets one more month. You can also press Enter."]])];
+  }
+  const kinds = [["new", "New"], ["exited", "Exited"], ["added", "Added"], ["cut", "Cut"], ["possible_split_or_bonus", "Split or bonus?"]];
+  const rows = [];
+  for (const [field, kind] of kinds) {
+    for (const holding of result[field]) {
+      rows.push([kind, holding.name, fixed(holding.weight_pct, 2), fixed(holding.quantity_change_pct, 2)]);
+    }
+  }
+  return [list(`${result.from} to ${result.to}`, ["What", "Holding", "Weight %", "Quantity %"], ["word", "name", "number", "number"], rows)];
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Drawing and keys
+// ---------------------------------------------------------------------------------------------------------------------
+
+const LEFT = [overlapWindow, sameWindow, fundWindow, fundWindow];
+const RIGHT = [sharedWindow, industryWindow, holdingWindow, changeWindow];
+
+function draw() {
+  document.getElementById("pages").replaceChildren(...PAGES.map((name, i) => {
+    return make("button", { type: "button", class: "page", "aria-current": i === state.page ? "page" : null, click: () => goTo(i) }, `${i + 1} ${name}`);
+  }));
+  drawState();
+  drawKeys();
+  const windows = document.getElementById("windows");
+  const left = document.getElementById("left");
+  const right = document.getElementById("right");
+  windows.className = state.isLarge || !state.funds.length ? "large" : "";
+  if (!state.funds.length) {
+    const add = make("button", { class: "action", type: "button", click: showAdd }, "Add a fund");
+    left.replaceChildren();
+    right.replaceChildren(make("div", { class: "start" }, facts("Anveshi: Find your fund", [
+      ["Start", add], ["", "Then type the name of a fund or an ETF. Add a second one to compare them."],
+      ["Help", "Press ?"], ["Stop", "Press q"], ["Data", USE],
+    ])));
+    return;
+  }
+  left.replaceChildren(...LEFT[state.page]());
+  right.replaceChildren(...RIGHT[state.page]());
+}
+
+function drawState() {
+  const count = state.funds.length;
+  const dates = [...new Set(state.funds.map((fund) => fund.as_of))].sort();
+  let text = count === 1 ? "1 fund" : `${count} funds`;
+  if (dates.length) {
+    text += ` | ${day(dates[dates.length - 1])}`;
+  }
+  if (dates.length > 1) {
+    text += " and older";
+  }
+  document.getElementById("state").textContent = text;
+}
+
+function drawKeys() {
+  const keys = [["a", "add a fund", showAdd]];
+  if (state.funds.length) {
+    keys.push(["d", "remove a fund", showRemove]);
+    keys.push(state.isLarge ? ["Escape", "back", toggleLarge] : ["Enter", "large window", toggleLarge]);
+  }
+  keys.push(["?", "help", showHelp], ["q", "quit", showStop]);
+  const buttons = keys.map(([key, text, action]) => {
+    return make("button", { type: "button", click: action }, make("b", {}, `${key}: `), text);
+  });
+  if (state.funds.length > 1 && !state.isLarge) {
+    const text = state.page > 1 ? "select a fund" : "select a pair";
+    buttons.unshift(make("span", { class: "arrows" }, make("b", {}, "Arrows: "), text));
+  }
+  document.getElementById("keys").replaceChildren(...buttons);
+}
+
+function goTo(page) {
+  state.page = page;
+  state.isLarge = false;
+  draw();
+}
+
+function toggleLarge() {
+  state.isLarge = !state.isLarge;
+  draw();
+}
+
+function pressArrow(key) {
+  const last = state.funds.length - 1;
+  const step = key === "ArrowUp" || key === "ArrowLeft" ? -1 : 1;
+  const isUpDown = key === "ArrowUp" || key === "ArrowDown";
+  if (state.page > 1) {  // These pages have a list of funds.
+    if (isUpDown) {
+      state.fund = Math.max(0, Math.min(last, state.fund + step));
+    }
+    return;
+  }
+  let { row, column } = state;
+  for (let i = 0; i < 2; i += 1) {  // Two steps jump over the cell where a fund meets itself.
+    if (isUpDown) {
+      row += step;
+    } else {
+      column += step;
+    }
+    if (row !== column) {
+      break;
+    }
+  }
+  if (row >= 0 && row <= last && column >= 0 && column <= last) {
+    state.row = row;
+    state.column = column;
+  }
+}
+
+function pressKey(event) {
+  if (dialog.open || event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+  const isButton = event.target instanceof HTMLButtonElement;
+  if (event.key === "a") {
+    showAdd();
+  } else if (event.key === "?") {
+    showHelp();
+  } else if (event.key === "q") {
+    showStop();
+  } else if (!state.funds.length) {
+    return;
+  } else if (event.key === "d") {
+    showRemove();
+  } else if (["1", "2", "3", "4"].includes(event.key)) {
+    goTo(Number(event.key) - 1);
+  } else if (event.key === "Enter" && !isButton) {
+    if (state.page === 3 && !state.changes[state.funds[state.fund].scheme]) {
+      getChanges();
+    } else {
+      toggleLarge();
+    }
+  } else if (event.key === "Escape" && state.isLarge) {
+    toggleLarge();
+  } else if (event.key.startsWith("Arrow") && !state.isLarge) {
+    pressArrow(event.key);
+    draw();
+  } else {
+    return;
+  }
+  event.preventDefault();
+}
+
+document.addEventListener("keydown", pressKey);
+setInterval(() => ask("open", {}), 30000);  // The tool stops by itself if no page is open for a long time.
+draw();
+restoreFunds();
+</script>
+</body>
+</html>

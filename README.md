@@ -119,6 +119,7 @@ have almost the same name, Anveshi shows a list. Type the question again with a 
 | What did the fund manager buy and sell? | `anveshi changes icici prudential multicap` |
 | Are my two funds almost the same? | `anveshi compare "icici prudential multicap" "parag parikh flexi cap"` |
 | What is the price of an ETF? | `anveshi price niftybees` |
+| Can I use the mouse? | `anveshi web` |
 | What else can it do? | `anveshi help` |
 
 For `compare`, put each name between `"` marks, as in the example.
@@ -138,6 +139,35 @@ For `compare`, put each name between `"` marks, as in the example.
 Still no success? [Tell us here](https://github.com/pavankubair/anveshi/issues/new). Copy the text from the terminal into
 your message. Do not write passwords, folio numbers or your PAN: everyone can read that page.
 
+## Use Anveshi without the terminal
+
+Anveshi can also open as a page in your internet browser. There you use the mouse, and you do not type commands.
+
+**Step 1. Put Anveshi in your menu.** You do this only one time. Copy this box, paste it into the terminal, and press
+**Enter**:
+
+```bash
+anveshi web --add-to-menu
+```
+
+You can close the terminal now.
+
+**Step 2. Open it.** Press the **Windows key** on your keyboard, type `anveshi`, and click **Anveshi**. A dark page
+opens in your browser. If you do not see it in the menu, log out of your computer, log in, and try again.
+
+**Step 3. Add a fund.** Click **Add a fund**. Type a part of its name, and click the right name in the list. The first
+time, this can take a minute.
+
+**Step 4. Add a second fund** in the same way. The page then shows what is the same in both funds. An orange box is the
+pair that you look at. Click another box to see another pair.
+
+**Step 5. Stop.** Click **q: quit**, then **Stop**. If you only close the page, Anveshi stops by itself after 30 minutes.
+
+If a fund house does not give its file, the page shows you a link. Click it, download the file, and drop the file on the
+page.
+
+The page is on your computer only. Other people cannot open it, and it does not send your funds to anyone.
+
 ### If a fund house does not give its file
 
 Some fund houses permit only people to download the file, not programs. HDFC, HSBC, Invesco and Nippon India can do
@@ -149,6 +179,8 @@ this. Anveshi then shows you a web address. You can get the file yourself:
 3. Open your Downloads folder. Hold the file with the mouse, move it onto the terminal window, and let go. The terminal
    writes the name of the file for you.
 4. Press **Enter**. Then ask your question again.
+
+It is easier in the [browser page](#use-anveshi-without-the-terminal): you drop the file on it.
 
 ## Which fund houses work?
 
@@ -189,19 +221,24 @@ Anveshi shows facts. It does not tell you what to buy or sell. For that, speak t
 **Newest version:** type `anveshi update`, and press **Enter**. It shows what is new, and asks before it installs.
 Press **Y**, then **Enter**. If this does not work, do step 3 again.
 
-**Remove it:** open your home folder, and delete the folder **anveshi-app**.
+**Remove it:** open your home folder, and delete the folder **anveshi-app**. If you put Anveshi in your
+menu, copy this box into the terminal too, and press **Enter**:
+
+```bash
+rm ~/.local/share/applications/anveshi.desktop
+```
 
 ---
 
 # Part 2: More details
 
 Anveshi finds the fund in AMFI's scheme list, goes to the fund house (AMC), gets the newest monthly portfolio file and
-shows every stock and sector. Use it as a **command line tool**, an **MCP server** or an **agent skill**. All three run
+shows every stock and sector. Use it as a **command line tool**, a **page in your browser**, an **MCP server** or an **agent skill**. All of them run
 the same code.
 
 **For personal, non-commercial use.** See [Personal use](#personal-use).
 
-## Status: version 0.15.2, prototype
+## Status: version 0.16.0, prototype
 
 | Information | Source | Tested on |
 |---|---|---|
@@ -267,6 +304,7 @@ anveshi about icici prudential multicap                               # NAV, exp
 anveshi changes icici prudential multicap                             # bought, added, cut, sold
 anveshi compare "icici prudential multicap" "parag parikh flexi cap"  # overlap of 2 to 5 funds or ETFs
 anveshi                                                               # full screen with windows and keys
+anveshi web                                                           # the same windows as a page in your browser
 anveshi price niftybees                                               # last closing price of an ETF or a share
 anveshi read factsheet.pdf                                            # key facts from a factsheet or SID that you have
 anveshi lookthrough statement.xlsx                                    # your combined exposure
@@ -398,6 +436,22 @@ anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
 
 The two windows need a terminal with 110 columns. In a smaller one, `Enter` goes to the second window.
 
+### Page in the browser
+
+`anveshi web` shows the same four pages as the full screen, with the same colours and keys, and with the mouse. It uses
+the same code and the same saved data as the commands, so the numbers are the same.
+
+| Option | What it does |
+|---|---|
+| `--add-to-menu` | Adds Anveshi to the menu of applications |
+| `--no-browser` | Shows the address, but does not open the browser |
+| `--port 9000` | Uses this port. Without it, the tool uses 8765, or a free one |
+
+- **Only your computer can open the page.** The tool listens on `127.0.0.1`. The address has a new key each time, and
+  the tool refuses a question without this key. Other websites in your browser cannot use it.
+- **Do not put it on the internet.** It is made for one person on one computer. The data is for personal use.
+- **It stops** when you click Stop, when you press `Ctrl` and `C` in the terminal, or 30 minutes after you close the page.
+
 ### Messages
 
 | Message | Colour | Meaning |
@@ -524,10 +578,12 @@ The tests do not use the internet. To try the real websites, run `anveshi selfte
 | `readers.py` | Reads portfolios, factsheets and statements | `PortfolioReader`, `FundDocument` |
 | `cli.py` | Commands, the full screen, the doctor and the self-test | `Command`, `FullScreen`, `Doctor` |
 | `ui.py` | The common look, without fund code | `UI`, `Screen` |
+| `web.py` | Gives the answers of `core.py` to the page in the browser | `WebApp`, `WebServer` |
+| `page.html` | The page in the browser. It looks like `FullScreen` in `cli.py`: change both | `draw`, `LEFT`, `RIGHT` |
 | `mcp_server.py` | Tools for AI assistants | `get_fund` |
 
 To publish a version: change it in `__init__.py`, `pyproject.toml` and this file, merge that into `main`, then run
-`gh release create v0.15.2 --generate-notes` with the same version. `anveshi update` finds only such releases.
+`gh release create v0.16.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
 
 The text at the top of each file tells you how to add to it: a fund house, a file layout or a command. To correct the
 page of a fund house, change `amcs.json`.

@@ -945,6 +945,44 @@ def sectors(holdings=()):
     return result
 
 
+# Long names of fund houses, for places without space.
+SHORT_HOUSES = {
+    "Aditya Birla Sun Life": "Aditya Birla",
+    "Baroda BNP Paribas": "Baroda BNP",
+    "Canara Robeco": "Canara",
+    "Franklin India": "Franklin",
+    "ICICI Prudential": "ICICI",
+    "Mirae Asset": "Mirae",
+    "Motilal Oswal": "Motilal",
+    "Nippon India": "Nippon",
+}
+
+
+def short_name(name=""):
+    """Returns a name without its last word, if that word says nothing: Fund, Ltd or Limited."""
+    return re.sub(r"(?<!of)\s+(fund|ltd\.?|limited\.?)$", "", name, flags=re.I)
+
+
+def short_names(schemes=()):
+    """Returns a short name for each of these funds, for tables that show them together.
+
+    Words that all names have at the start or at the end do not help to see the
+    difference: "SBI Large Cap" and "DSP Large Cap" become "SBI" and "DSP".
+    """
+    names = [short_name(scheme).split() for scheme in schemes]
+    for place in (0, -1):  # The first word, then the last word.
+        while min(len(words) for words in names) > 1 and len({words[place].lower() for words in names}) == 1:
+            for words in names:
+                words.pop(place)
+    result = []
+    for words in names:
+        name = " ".join(words)
+        for house, short_house in SHORT_HOUSES.items():
+            name = name.replace(house, short_house)
+        result.append(name)
+    return result
+
+
 class Comparison:
     """What two to five funds have in common.
 
@@ -981,10 +1019,12 @@ class Comparison:
 
     def _funds(self):
         rows = []
-        for letter, fund in zip(self.letters, self.funds, strict=True):
+        names = short_names([fund["scheme"] for fund in self.funds])
+        for letter, name, fund in zip(self.letters, names, self.funds, strict=True):
             rows.append({
                 "letter": letter,
                 "scheme": fund["scheme"],
+                "short_name": name,
                 "as_of": fund["as_of"],
                 "holdings_count": len(fund["holdings"]),
                 "new_pct": self._new_pct(fund),
