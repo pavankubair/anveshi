@@ -480,7 +480,9 @@ def test_robots_txt_can_name_this_tool():
     assert sources.robots_permit(sources.read_robots(""), "/a")
 
 
-@pytest.mark.parametrize("code, words", [(403, "does not permit"), (404, "does not have this file"), (500, "HTTP 500")])
+@pytest.mark.parametrize(
+    "code, words", [(403, "does not permit"), (404, "does not have this file"), (500, "has a problem at this moment")]
+)
 def test_the_message_for_each_answer(code, words):
     c = sources.WebClient(delay=0)
     c.robots["https://x.test"] = []
@@ -494,6 +496,27 @@ def test_the_message_for_each_answer(code, words):
 # -----------------------------------------------------------------------------
 # Core
 # -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("codes, works", [([502, 200, 200], True), ([502, 502], False)])
+def test_a_busy_server_gets_one_more_try(codes, works):
+    c = sources.WebClient(delay=0)
+    left = list(codes)
+
+    def answer(method, url, **kwargs):
+        code = left.pop(0)
+        values = {"status_code": code, "ok": code == 200, "text": "", "url": url, "content": b"", "headers": {}}
+        return type("R", (), values)
+
+    c.session.request = answer
+    if works:
+        assert c.request("GET", "https://x.test/a.xls").status_code == 200
+    else:
+        with pytest.raises(
+            sources.RefusedError, match="x.test has a problem at this moment .HTTP 502.. Try again later"
+        ):
+            c.request("GET", "https://x.test/a.xls")
+    assert left == []
 
 
 def test_no_second_question_after_a_refusal(tmp_path):

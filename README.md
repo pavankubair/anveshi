@@ -208,6 +208,7 @@ On Windows, type `py -m anveshi.cli` in place of `anveshi`.
 | `externally-managed-environment` | You are on Linux and used the Windows box. Use the box under [Linux](#linux). |
 | Nothing happens for a long time | Wait 2 minutes. To stop, press **Ctrl** and **C** together. This is safe. |
 | `The tool did not get the file from …` | That fund house does not give its file to programs. See the next section. |
+| `has a problem at this moment` | The website of the fund house has a fault. Try again tomorrow, or get the file yourself: see the next section. |
 | Something else | Type `anveshi doctor`, and press **Enter**. It looks for the problem and tells you what to do. |
 
 Still no success? [Tell us here](https://github.com/pavankubair/anveshi/issues/new). Copy the text from the terminal into
@@ -264,7 +265,7 @@ the same code.
 
 **For personal, non-commercial use.** See [Personal use](#personal-use).
 
-## Status: version 0.15.0, prototype
+## Status: version 0.15.1, prototype
 
 | Information | Source | Tested on |
 |---|---|---|
@@ -595,7 +596,7 @@ The tests do not use the internet. To try the real websites, run `anveshi selfte
 | `mcp_server.py` | Tools for AI assistants | `get_fund` |
 
 To publish a version: change it in `__init__.py`, `pyproject.toml` and this file, merge that into `main`, then run
-`gh release create v0.15.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
+`gh release create v0.15.1 --generate-notes` with the same version. `anveshi update` finds only such releases.
 
 The text at the top of each file tells you how to add to it: a fund house, a file layout or a command. To correct the
 page of a fund house, change `amcs.json`.
