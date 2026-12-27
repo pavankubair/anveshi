@@ -143,13 +143,17 @@ This is what happened on one computer in Sweden in December 2026. It can be diff
 
 | Fund house | Does Anveshi get the file itself? |
 |---|---|
-| ICICI Prudential, Motilal Oswal, Parag Parikh (PPFAS) | Yes |
-| JM Financial, quant, Zerodha | It should. This part is new, and not tested on the real websites yet |
-| SBI | Its website had a fault (HTTP 502). Try it. If it does not work, get the file yourself |
+| ICICI Prudential, JM Financial, Motilal Oswal, Parag Parikh (PPFAS), quant | Yes |
+| Zerodha | It should. The last repair is not tested on the real website yet |
+| SBI | Its website answered with an error (HTTP 502). Try it. If it does not work, get the file yourself |
 | HDFC, HSBC, Invesco, Nippon India (also NIFTYBEES) | No. Get the file yourself |
 | All others | Anveshi tries. If it does not work, it shows you the steps |
 
 If you get the file yourself, you do this one time for each month. SBI and Nippon India have one file for all their funds.
+
+`anveshi about` gets the expense ratio, the size and the risk of a fund from the website of AMFI, the association of the
+fund houses. That website did not answer on this computer. The price (NAV) and the returns come from another address, and
+they worked.
 
 ## Words on the screen
 
@@ -184,7 +188,7 @@ the same code.
 
 **For personal, non-commercial use.** See [Personal use](#personal-use).
 
-## Status: version 0.15.1, prototype
+## Status: version 0.15.2, prototype
 
 | Information | Source | Tested on |
 |---|---|---|
@@ -510,7 +514,7 @@ The tests do not use the internet. To try the real websites, run `anveshi selfte
 | `mcp_server.py` | Tools for AI assistants | `get_fund` |
 
 To publish a version: change it in `__init__.py`, `pyproject.toml` and this file, merge that into `main`, then run
-`gh release create v0.15.1 --generate-notes` with the same version. `anveshi update` finds only such releases.
+`gh release create v0.15.2 --generate-notes` with the same version. `anveshi update` finds only such releases.
 
 The text at the top of each file tells you how to add to it: a fund house, a file layout or a command. To correct the
 page of a fund house, change `amcs.json`.

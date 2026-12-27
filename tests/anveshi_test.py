@@ -572,20 +572,47 @@ def test_sbi_gives_addresses_that_robots_txt_permits():
     assert not sources.robots_permit(rules, "/docs/large.xlsx?sfvrsn=2")
 
 
-@pytest.mark.parametrize("amc", ["Zerodha CASE Mutual Fund", "Zerodha Mutual Fund"])
-def test_zerodha_starts_with_the_most_probable_file(amc):
+def zerodha_web(*names):
     cdn = "https://assets.zerodhafundhouse.com/statutory-reports"
-    names = ["portfolio/ZGOLD - Monthly Portfolio November 2026", "portfolio/ZLIQD - Monthly Portfolio November 2026"]
-    names += [
+    script = ",".join(f'{{\\"url\\":\\"{cdn}/{name}.xlsx\\"}}' for name in names)
+    page = f'<script>self.__next_f.push([1,"{script}"])</script>'
+    return Web({"https://www.zerodhacasefunds.com/": page, cdn: b""})
+
+
+@pytest.mark.parametrize("amc", ["Zerodha CASE Mutual Fund", "Zerodha Mutual Fund"])
+@pytest.mark.parametrize("fund", ["Zerodha CASE Nifty 1D Rate Liquid ETF", "Zerodha Nifty 1D Rate Liquid ETF - Growth"])
+def test_zerodha_gets_only_the_file_of_the_fund(amc, fund):
+    web = zerodha_web(
+        "portfolio/ZGOLD - Monthly Portfolio November 2026",
         "portfolio/ZLIQD - Monthly Portfolio October 2026",
         "portfolio/ZLIQD - Fortnightly Portfolio 30 November 2026",
-    ]
-    names += ["other/Scheme Performance - November 2026"]
-    script = ",".join(f'{{\\"url\\":\\"{cdn}/{name}.xlsx\\"}}' for name in names)
-    web = Web({"https://www.zerodhacasefunds.com/": f'<script>self.__next_f.push([1,"{script}"])</script>'})
-    files = sources.source_for(web, amc, "Zerodha CASE Nifty 1D Rate Liquid ETF").files(2026, 11)
-    assert [title.split()[0] for _, title in files] == ["ZLIQD", "ZGOLD"]
-    assert files[0][0].startswith(f"{cdn}/portfolio/ZLIQD")
+        "portfolio/ZLIQD - Monthly Portfolio November 2026",
+        "other/Scheme Performance - November 2026",
+    )
+    source = sources.source_for(web, amc, fund)
+    assert [title for _, title in source.files(2026, 11)] == ["ZLIQD - Monthly Portfolio November 2026.xlsx"]
+    assert source.is_exact
+    new_fund = sources.source_for(web, amc, "Zerodha CASE New Idea Fund")
+    assert len(new_fund.files(2026, 11)) == 2 and not new_fund.is_exact
+
+
+def test_a_zerodha_file_can_have_a_code_as_its_name(tmp_path):
+    web = zerodha_web("portfolio/ZLIQD - Monthly Portfolio November 2026")
+    rows = [["ZLIQD"], *CASH[1:]]
+    web.pages["https://assets.zerodhafundhouse.com/statutory-reports"] = book(rows)
+    web.pages["https://portal.amfiindia.com/spages/NAVAll.txt"] = NAV.replace(
+        "HDFC Mutual Fund", "Zerodha CASE Mutual Fund"
+    ).replace("HDFC Flexi Cap Fund", "Zerodha CASE Nifty 1D Rate Liquid ETF")
+    found = tool(tmp_path, web).get("zerodha case nifty 1d rate liquid etf")
+    assert found["scheme"] == "Zerodha CASE Nifty 1D Rate Liquid ETF" and found["as_of"] == "2026-11-30"
+
+
+def test_the_warning_names_the_rows_that_do_not_count():
+    rows = [list(row) for row in CASH]
+    rows[5] = ["Example Bank Ltd", BANK, "Banks", 10, 9500, 0.95]
+    rows[6] = ["Strange Money", None, None, None, 500, 0.05]
+    found = next(iter(readers.PortfolioReader().read("a.xlsx", book(rows))))
+    assert "rows that the tool did not count: Strange Money 5.00%" in found["warnings"][0]
 
 
 def test_quant_names_have_many_styles():

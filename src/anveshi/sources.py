@@ -551,6 +551,8 @@ class AmcSource:
         amc: Name of the fund house, as in AMFI's list.
         fund: Name of the fund. Only a source with one file for each fund needs it.
         max_files: The tool does not get more files than this for one question.
+        is_exact: True if `files` gave the one file of this fund. The name in
+            the file is then not important.
     """
 
     def __init__(self, client, amc=""):
@@ -558,6 +560,7 @@ class AmcSource:
         self.amc = amc
         self.fund = ""
         self.max_files = 12
+        self.is_exact = False
 
     def files(self, year=2026, month=1):
         """Finds the files for one month.
@@ -864,31 +867,56 @@ class SbiSource(AmcSource):
 
 
 class ZerodhaSource(PageSource):
-    """Zerodha has one file for each fund. The names have a short code: ZLIQD - Monthly Portfolio November 2026.xlsx."""
+    """Zerodha has one file for each fund, and the file can have a code instead of the name of the fund.
+
+    For example: ZLIQD - Monthly Portfolio November 2026.xlsx.
+
+    Attributes:
+        codes: The fund of each code, without "Zerodha" and "CASE". Add a new fund here.
+    """
 
     def __init__(self, client, amc=""):
         super().__init__(client, amc)
-        self.max_files = 40  # Small files. The next question about a Zerodha fund then needs no download.
+        self.codes = {
+            "ZBSEN": "BSE SENSEX Index Fund",
+            "ZE100": "Nifty 100 ETF",
+            "ZE150": "Nifty Midcap 150 ETF",
+            "ZELSS": "ELSS Tax Saver Nifty LargeMidcap 250 Index Fund",
+            "ZEN50": "Nifty 50 ETF",
+            "ZESML": "Nifty Smallcap 100 ETF",
+            "ZGFOF": "Gold ETF FoF",
+            "ZGOLD": "Gold ETF",
+            "ZLC36": "Life Cycle Fund 2036",
+            "ZLC41": "Life Cycle Fund 2041",
+            "ZLIQD": "Nifty 1D Rate Liquid ETF",
+            "ZLTGC": "Nifty 8-13 Yr G-Sec ETF",
+            "ZMIDS": "Nifty MidSmallcap400 50:50 Index Fund",
+            "ZMLTI": "Multi Asset Passive FoF",
+            "ZN250": "Nifty LargeMidcap 250 Index Fund",
+            "ZNFTY": "Nifty 50 Index Fund",
+            "ZNH73": "Nifty LargeMidcap250 Plus 8-13 Yr G-Sec 70:30 Index Fund",
+            "ZNSDG": "Nifty Short Duration G-Sec Index Fund",
+            "ZOVER": "Overnight Fund",
+            "ZSFOF": "Silver ETF FoF",
+            "ZSLVR": "Silver ETF",
+        }
 
     def files(self, year=2026, month=1):
-        """See base class. The most probable file comes first."""
+        """See base class."""
+        name = re.sub(r"^zerodha\s+(case\s+)?", "", self.fund, flags=re.I)
+        code = ""
+        for known_code, known_name in self.codes.items():
+            if readers.key(known_name) == readers.key(name):
+                code = known_code
         found = []
         for url, title in super().files(year, month):
-            if "portfolio" in title.lower():  # The page also has the NAV, the largest holdings and so on.
-                found.append((url, title))
-        found.sort(key=lambda file: not self._is_probable(file[1]))
+            if "portfolio" not in title.lower():  # The page also has the NAV, the largest holdings and so on.
+                continue
+            if code and re.search(rf"\b{code}\b", title):
+                self.is_exact = True
+                return [(url, title)]
+            found.append((url, title))
         return found
-
-    def _is_probable(self, title):
-        """Returns True if the fund has the letters of the code in the same order: ZLIQD, Zerodha ... Liquid."""
-        code = title.split()[0].lower()
-        name = readers.key(self.fund)
-        for letter in code:
-            place = name.find(letter)
-            if place < 0:
-                return False
-            name = name[place + 1 :]
-        return True
 
 
 class ManualSource(AmcSource):
