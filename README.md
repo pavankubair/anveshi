@@ -137,6 +137,20 @@ this. Anveshi then shows you a web address. You can get the file yourself:
    writes the name of the file for you.
 4. Press **Enter**. Then ask your question again.
 
+## Which fund houses work?
+
+This is what happened on one computer in Sweden in December 2026. It can be different on your computer.
+
+| Fund house | Does Anveshi get the file itself? |
+|---|---|
+| ICICI Prudential, Motilal Oswal, Parag Parikh (PPFAS) | Yes |
+| JM Financial, quant, Zerodha | It should. This part is new, and not tested on the real websites yet |
+| SBI | Its website had a fault (HTTP 502). Try it. If it does not work, get the file yourself |
+| HDFC, HSBC, Invesco, Nippon India (also NIFTYBEES) | No. Get the file yourself |
+| All others | Anveshi tries. If it does not work, it shows you the steps |
+
+If you get the file yourself, you do this one time for each month. SBI and Nippon India have one file for all their funds.
+
 ## Words on the screen
 
 | Word | Meaning |
@@ -155,8 +169,8 @@ Anveshi shows facts. It does not tell you what to buy or sell. For that, speak t
 
 ## Get the newest version, or remove Anveshi
 
-**Newest version:** type `anveshi update`, and press **Enter**. It asks before it installs. If it says that there is no
-public version yet, do step 3 again.
+**Newest version:** type `anveshi update`, and press **Enter**. It shows what is new, and asks before it installs.
+Press **Y**, then **Enter**. If this does not work, do step 3 again.
 
 **Remove it:** open your home folder, and delete the folder **anveshi-app**.
 
@@ -182,14 +196,9 @@ the same code.
 | Fund manager, load, objective, ratios | A factsheet or SID that you have | Made-up PDFs in the usual layouts |
 | Holding statements (CSV, Excel, PDF, JSON) | Your file | Sample statements |
 
-**First live test, 27 December 2026, on one computer in Sweden with version 0.11.0:** the list of funds, ICICI
-Prudential, Motilal Oswal, Parag Parikh and the prices of NSE and BSE worked. HDFC and Invesco refused (HTTP 403).
-Later versions repair quant, JM Financial, SBI, Zerodha and the list of splits, but these are not tested live yet. A website can
-answer differently in your country. Run `anveshi selftest` to test everything on your computer.
+For the state of each fund house, see [Which fund houses work?](#which-fund-houses-work)
 
 - **Fund manager:** only from a factsheet or SID that you give. AMFI does not publish it.
-- **Nine AMCs have their own source:** HDFC, ICICI Prudential, Invesco, JM Financial, Motilal Oswal,
-  Nippon India, quant, SBI, Zerodha. HDFC, Invesco and Nippon India can refuse. The tool then shows how to do it by hand.
 - **Other AMCs:** the tool reads the links on the AMC's official disclosure page. This does not work if the
   page builds its links with JavaScript. The tool then tells you what to do.
 - **India only** for now.
@@ -235,18 +244,18 @@ with the program, `~/.local/bin/anveshi` and `~/.local/bin/anveshi-mcp`.
 ## Commands
 
 ```bash
-anveshi help                                     # all commands; anveshi help compare explains one
-anveshi get icici prudential multicap                       # holdings and sectors, newest month
-anveshi about icici prudential multicap                     # NAV, expense ratio, size, benchmark, returns, risk
-anveshi changes icici prudential multicap                   # bought, added, cut, sold
+anveshi help                                                          # all commands; anveshi help compare explains one
+anveshi get icici prudential multicap                                 # holdings and sectors, newest month
+anveshi about icici prudential multicap                               # NAV, expense ratio, size, benchmark, returns, risk
+anveshi changes icici prudential multicap                             # bought, added, cut, sold
 anveshi compare "icici prudential multicap" "parag parikh flexi cap"  # overlap of 2 to 5 funds or ETFs
-anveshi                                          # full screen with windows and keys
-anveshi price niftybees                          # last closing price of an ETF or a share
-anveshi read factsheet.pdf                       # key facts from a factsheet or SID that you have
-anveshi lookthrough statement.xlsx               # your combined exposure
-anveshi doctor                                   # find out why something does not work
-anveshi selftest                                 # test everything on the live websites
-anveshi update --check                           # is there a newer version of this tool?
+anveshi                                                               # full screen with windows and keys
+anveshi price niftybees                                               # last closing price of an ETF or a share
+anveshi read factsheet.pdf                                            # key facts from a factsheet or SID that you have
+anveshi lookthrough statement.xlsx                                    # your combined exposure
+anveshi doctor                                                        # find out why something does not work
+anveshi selftest                                                      # test everything on the live websites
+anveshi update --check                                                # is there a newer version of this tool?
 ```
 
 Put `--json` before the command for machine-readable output. If a name fits several funds, the tool lists them.
