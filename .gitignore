@@ -1,0 +1,11 @@
+__pycache__/
+*.egg-info/
+.venv/
+dist/
+.pytest_cache/
+# personal data and downloaded filings stay out of the public repo
+/data/
+/positions*.csv
+/positions*.json
+anveshi-report.txt
+.ruff_cache/

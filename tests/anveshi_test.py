@@ -1,0 +1,1882 @@
+# Copyright 2026 The Anveshi contributors
+# SPDX-License-Identifier: MIT
+"""Tests of Anveshi. They do not use the internet or files of others."""
+
+import ast
+import asyncio
+import datetime
+import inspect
+import io
+import itertools
+import json
+import os
+import pathlib
+import re
+import select
+import shlex
+import subprocess
+import sys
+import zipfile
+
+import openpyxl
+import pytest
+import requests
+
+from anveshi import cli
+from anveshi import core
+from anveshi import readers
+from anveshi import sources
+from anveshi import ui
+
+# -----------------------------------------------------------------------------
+# Made-up files and websites. They copy real layouts, never real files.
+# -----------------------------------------------------------------------------
+
+
+BANK, AUTO, SOFT, TINY = ("INE000A01019", "INE000B01017", "INE000C01015", "INE000D01013")
+ETF = "INF000X01011"
+TODAY = datetime.date(2026, 12, 26)
+
+
+def book(*sheets):
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for i, rows in enumerate(sheets):
+        ws = wb.create_sheet(f"S{i}")
+        for r in rows:
+            ws.append(r)
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+def sheet(name="Example Flexi Cap Fund", when="August 31, 2026", lines=(), scale=1, cash=10, qty=100):
+    lines = lines or ((BANK, "Example Bank Ltd", "Banks", 50), (AUTO, "Example Auto Ltd", "Automobiles", 40))
+    total = sum(x[3] for x in lines)
+    return [
+        ["EXAMPLE MUTUAL FUND"],
+        [f"{name} (An open ended scheme)"],
+        [f"Monthly Portfolio Statement as on {when}"],
+        [
+            "Code",
+            "Name of the Instrument",
+            "ISIN",
+            "Industry / Rating",
+            "Quantity",
+            "Market/Fair Value (Rs. in Lakhs)",
+            "% to Net Assets",
+        ],
+        [None, "Equity & Equity related"],
+        *[["X", n, i, ind, qty * w, w * 10, w / scale] for i, n, ind, w in lines],
+        [None, "Sub Total", None, None, None, total * 10, total / scale],
+        [None, "TREPS", None, None, None, cash * 10, cash / scale],
+        [None, "GRAND TOTAL", None, None, None, (total + cash) * 10, (total + cash) / scale],
+        [None, "Derivative annexure", BANK, None, 5, 5, 99],
+    ]
+
+
+def weights(p):
+    return {h["isin"]: h["weight_pct"] for h in p["holdings"]}
+
+
+def zipped(name, body):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr(name, body)
+    return b.getvalue()
+
+
+class Web:
+    """A pretend internet: address prefix -> bytes, text or JSON. Anything else refuses."""
+
+    def __init__(self, pages):
+        self.pages, self.asked = pages, []
+
+    def request(self, method, url, **kw):
+        self.asked.append(url)
+        for k, v in self.pages.items():
+            if url.startswith(k):
+                return type(
+                    "R", (), {"content": v if isinstance(v, bytes) else b"", "text": v if isinstance(v, str) else ""}
+                )
+        raise sources.RefusedError("the website refused the request")
+
+    def json(self, method, url, **kw):
+        self.asked.append(url)
+        for k, v in self.pages.items():
+            if url.startswith(k):
+                return v
+        raise sources.RefusedError("the website refused the request")
+
+
+NAV = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+
+Open Ended Schemes(Equity Scheme - Flexi Cap Fund)
+
+HDFC Mutual Fund
+
+1;INF179K01UT0;-;HDFC Flexi Cap Fund;Direct Plan;Growth Option;1;24-Dec-2026
+2;INF179K01001;-;HDFC Flexi Cap Fund;Regular Plan;Growth Option;1;24-Dec-2026
+3;INF179K01002;-;HDFC Mid Cap Fund;Direct Plan;Growth Option;1;24-Dec-2026
+
+ICICI Prudential Mutual Fund
+
+4;INF109K014O9;-;ICICI Prudential Multicap Fund - Direct Plan - Growth;;;1;24-Dec-2026
+
+Nippon India Mutual Fund
+
+5;INF204K01XI3;-;Nippon India Large Cap Fund;Direct Plan;Growth;1;24-Dec-2026
+6;INF204K01XX2;-;Nippon India Large & Mid Cap Fund;Direct Plan;Growth;1;24-Dec-2026
+
+JM Financial Mutual Fund
+
+7;INF192K01CC7;-;JM Flexi Cap Fund;Direct Plan;Growth;1;24-Dec-2026
+
+PPFAS Mutual Fund
+
+8;INF879O01027;-;Parag Parikh Flexi Cap Fund;Direct Plan;Growth;1;24-Dec-2026
+"""
+
+
+NIPPON_NAV = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+
+Open Ended Schemes(Equity Scheme - Large Cap Fund)
+
+Nippon India Mutual Fund
+
+1;INF204K01562;-;Nippon India Large Cap Fund;Regular Plan;Growth Option;94.0000;24-Dec-2026
+2;INF204K01XI3;-;Nippon India Large Cap Fund;Direct Plan;Growth Option;110.2500;24-Dec-2026
+3;INF204K01XG7;INF204K01XH5;Nippon India Large Cap Fund;Direct Plan;IDCW Option;43.9438;24-Dec-2026
+
+Open Ended Schemes(Other Scheme - Other  ETFs)
+
+Nippon India Mutual Fund
+
+4;INF204KB14I2;-;Nippon India ETF Nifty 50 BeES;;;280.0000;24-Dec-2026
+"""
+
+
+def hdfc_web(month="November", when="November 30, 2026"):
+    files = [
+        {"title": f"Monthly HDFC {n} Fund - 30 {month} 2026", "file": {"url": f"https://files.hdfcfund.com/{i}.xlsx"}}
+        for i, n in enumerate(["Mid Cap", "Flexi Cap"])
+    ]
+    return Web({
+        sources.NAV_FILE: NAV,
+        "https://cms.hdfcfund.com": {"data": {"files": files}},
+        "https://files.hdfcfund.com/1.xlsx": book(sheet("HDFC Flexi Cap Fund", when)),
+    })
+
+
+def tool(tmp_path, web):
+    return core.Anveshi(core.Store(tmp_path / "data"), web, TODAY)
+
+
+UDIFF = (
+    "TradDt,BizDt,Sgmt,Src,FinInstrmTp,FinInstrmId,ISIN,TckrSymb,SctySrs,FinInstrmNm,ClsPric,LastPric,PrvsClsgPric\n"
+)
+
+
+def nse_web():
+    prices = UDIFF + (
+        "2026-12-24,,CM,NSE,STK,1,INF204KB14I2,NIFTYBEES,EQ,NIFTY BEES,281.40,281.40,280.00\n"
+        f"2026-12-24,,CM,NSE,STK,2,{BANK},EXBANK,EQ,EXAMPLE BANK,100,100,0\n"
+        f"2026-12-24,,CM,NSE,STK,2,{BANK},EXBANK,BL,EXAMPLE BANK,90,90,0\n"
+    )
+    actions = (
+        "SERIES,SYMBOL,SECURITY,RECORD_DT,BC_STRT_DT,BC_END_DT,EX_DT,ND_STRT_DT,ND_END_DT,PURPOSE\n"
+        "EQ,EXBANK,Example,12/11/2026,,,12/11/2026,,,BONUS 1:1\nEQ,EXBANK,Example,,,,13/11/2026,,,DIVIDEND RS 2\n"
+    )
+    return Web({
+        f"{sources.NSE}/content/cm/BhavCopy_NSE_CM_0_0_0_20261224": zipped("x.csv", prices),
+        f"{sources.NSE}/archives/equities/bhavcopy/pr/PR061126": zipped("bc06112026.csv", actions),
+    })
+
+
+@pytest.fixture
+def f(tmp_path):
+    """Anveshi without internet, with three saved funds."""
+    f = tool(tmp_path, Web({}))
+    f.fund_list = sources.SchemeRegistry([
+        sources.Scheme(n, "Example Mutual Fund", None, [i])
+        for n, i in (
+            ("Example Flexi Cap Fund", "INF000A01011"),
+            ("Example Large Cap Fund", "INF000B01019"),
+            ("Example Fund of Funds", "INF000C01017"),
+            ("Example Unlisted Fund", "INF000D01015"),
+        )
+    ])
+    f.import_bytes(
+        "a.xlsx",
+        book(
+            sheet(when="November 30, 2026"),
+            sheet(
+                "Example Large Cap Fund", "November 30, 2026", ((BANK, "Bank", "Banks", 30), (SOFT, "Soft", "IT", 60))
+            ),
+            sheet("Example Fund of Funds", "November 30, 2026", ((ETF, "Example Flexi Cap Fund", None, 90),)),
+        ),
+    )
+    return f
+
+
+# -----------------------------------------------------------------------------
+# Portfolio
+# -----------------------------------------------------------------------------
+
+
+def one(rows, name="f.xlsx"):
+    return next(readers.PortfolioReader().read(name, book(rows)))
+
+
+@pytest.mark.parametrize("scale", [1, 100])
+def test_percent_and_fraction_weights(scale):
+    p = one(sheet(scale=scale))
+    assert p["scheme"] == "Example Flexi Cap Fund" and p["as_of"] == "2026-08-31"
+    assert weights(p) == {BANK: 50, AUTO: 40}  # and the annexure after the total is ignored
+    assert p["residual_pct"] == 10 and p["warnings"] == []
+
+
+def test_symbol_for_tiny_weight_is_recovered_from_value():
+    rows = sheet()
+    rows.insert(6, ["X", "Tiny Ltd", TINY, "Banks", 1, 0.1, "#"])
+    p = one(rows)
+    assert weights(p)[TINY] == pytest.approx(0.01) and p["warnings"] == []
+
+
+def test_future_with_underlying_isin_is_not_a_holding():
+    rows = sheet()
+    rows[7:7] = [[None, "DERIVATIVES"], ["X", "Example Bank Aug Future", BANK, "Stock Futures", -5, -50, -5]]
+    p = one(rows)
+    assert weights(p)[BANK] == 50
+    assert [o["weight_pct"] for o in p["other"] if o["kind"] == "derivative"] == [-5]
+
+
+def test_same_isin_twice_is_merged():
+    p = one(sheet(lines=((BANK, "Bank", "Banks", 50), (BANK, "Bank", "Banks", 40))))
+    assert weights(p) == {BANK: 90}
+
+
+def test_misread_file_is_flagged():
+    rows = sheet()
+    rows[-2][-1] = 60
+    assert any("total is 60" in w for w in one(rows)["warnings"])
+    rows = sheet(cash=0)
+    rows[-2][-1] = 100
+    assert any("neither" in w for w in one(rows)["warnings"])
+
+
+def test_several_schemes_on_one_sheet():
+    got = list(readers.PortfolioReader().read("f.xlsx", book(sheet("First Fund") + sheet("Second Fund"))))
+    assert [p["scheme"] for p in got] == ["First Fund", "Second Fund"]
+    assert all(weights(p) == {BANK: 50, AUTO: 40} for p in got)
+
+
+def test_zip_csv_and_junk():
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("../../evil.xlsx", book(sheet()))
+        f.writestr("notes.txt", "x")
+    assert len(list(readers.PortfolioReader().read("all.zip", z.getvalue()))) == 1
+    csv = f"Name,ISIN,Sector,Weight (%)\nExample Bank,{BANK},Banks,60\nExample Auto,{AUTO},Autos,40\n"
+    p = next(readers.PortfolioReader().read("My ETF 31-08-2026.csv", csv.encode()))
+    assert weights(p) == {BANK: 60, AUTO: 40} and p["as_of"] == "2026-08-31"
+    with pytest.raises(readers.ParseError):
+        list(readers.PortfolioReader().read("x.xlsx", b"<html>blocked</html>"))
+
+
+@pytest.mark.parametrize(
+    "s", ["as on Aug 31,2026", "31-Aug-2026", "31.08.2026", "31st August 2026", "month of August 2026"]
+)
+def test_dates(s):
+    assert readers.find_date([s]) == datetime.date(2026, 8, 31)
+
+
+def test_scheme_names():
+    assert (
+        readers.find_scheme_name(["ABC Mutual Fund", "PORTFOLIO STATEMENT OF ABC ARBITRAGE FUND FOR THE MONTH OF MAY"])
+        == "ABC ARBITRAGE FUND"
+    )
+    assert readers.find_scheme_name(["SCHEME: UTI - Insurance Plan"]) == "UTI - Insurance Plan"
+    assert readers.key("ICICI PRUDENTIAL MULTI CAP FUND - DIRECT PLAN") == readers.key(
+        "ICICI Prudential Multicap Fund - Direct Plan - Growth"
+    )
+    assert readers.key("Example Growth Fund") != readers.key("Example Fund")
+
+
+@pytest.mark.parametrize(
+    "plan", ["- Dividend", "Dividend Option", "- Direct Plan - Dividend Payout", "Dividend", "- Dividend - Regular"]
+)
+def test_dividend_is_a_plan_only_at_the_end(plan):
+    assert readers.key(f"Example Fund {plan}") == "examplefund"
+    assert readers.key(f"Example Dividend Yield Fund {plan}") == "exampledividendyieldfund"
+    assert readers.key("Example BSE 500 Dividend Leaders 50 ETF") == "examplebse500dividendleaders50etf"
+
+
+# -----------------------------------------------------------------------------
+# Funds
+# -----------------------------------------------------------------------------
+
+
+LIST = sources.read_nav_file(NAV)
+LARGE = sources.read_nav_file(NIPPON_NAV).schemes[0]
+
+
+def test_nav_file():
+    assert len(LIST.schemes) == 7 and LIST.schemes[0].amc == "HDFC Mutual Fund"
+    assert LIST.schemes[0].category == "Equity Scheme - Flexi Cap Fund" and len(LIST.schemes[0].isins) == 2
+
+
+@pytest.mark.parametrize(
+    "typed, name",
+    [
+        ("HDFC FLEXI CAP FUND - DIRECT PLAN", "HDFC Flexi Cap Fund"),
+        ("hdfc flexicap", "HDFC Flexi Cap Fund"),
+        ("icici multi cap", "ICICI Prudential Multicap Fund"),
+        ("nippon large cap", "Nippon India Large Cap Fund"),
+        ("parag parikh", "Parag Parikh Flexi Cap Fund"),
+        ("INF192K01CC7", "JM Flexi Cap Fund"),
+    ],
+)
+def test_ordinary_names_find_the_fund(typed, name):
+    assert LIST.find(typed).name == name
+
+
+def test_unclear_names_give_choices():
+    with pytest.raises(sources.NotFoundError) as e:
+        LIST.find("hdfc")
+    assert set(e.value.options) == {"HDFC Flexi Cap Fund", "HDFC Mid Cap Fund"}
+    with pytest.raises(sources.NotFoundError) as e:
+        LIST.find("Parag Parihk Flexi Cap")
+    assert e.value.options[0] == "Parag Parikh Flexi Cap Fund"
+
+
+def test_amc_from_name_without_amfi():
+    assert sources.amc_from_name("Nippon India Large Cap Fund") == "Nippon India Mutual Fund"
+    assert sources.amc_from_name("quant Infrastructure Fund") == "quant Mutual Fund"
+    assert sources.amc_from_name("Quantum Value Fund") == "Quantum Mutual Fund"
+    assert sources.amc_from_name("Unknown Fund") is None
+    assert set(sources.SOURCES) <= set(sources.AMC_PAGES)
+
+
+@pytest.mark.parametrize(
+    "query, want",
+    [
+        ("Nippon India Large Cap Fund", {("Regular", "Growth"), ("Direct", "Growth")}),
+        ("nippon large cap direct", {("Direct", "Growth")}),
+        ("Nippon Large Cap - Regular Plan", {("Regular", "Growth")}),
+        ("nippon large cap direct idcw", {("Direct", "IDCW")}),
+        ("INF204K01XH5", {("Direct", "IDCW")}),
+    ],
+)
+def test_direct_or_regular(query, want):
+    assert sources.SchemeRegistry([LARGE]).find(query).name == LARGE.name
+    assert {(p["plan"], p["option"]) for p in LARGE.plans_for(query)} == want
+
+
+def test_growth_in_a_fund_name_is_not_an_option():
+    assert sources.plan_and_option("Nippon India Growth Mid Cap Fund; Direct Plan; IDCW Option") == ("Direct", "IDCW")
+    assert sources.plan_and_option("Nippon India Growth Mid Cap Fund") == (None, None)
+
+
+# -----------------------------------------------------------------------------
+# Sources
+# -----------------------------------------------------------------------------
+
+
+def find_files(web, amc, month):
+    return sources.source_for(web, amc).files(*map(int, month.split("-")))
+
+
+CASES = {
+    "HDFC Mutual Fund": {
+        "data": {
+            "files": [{"title": "Monthly HDFC Flexi Cap Fund - 31 August 2026", "file": {"url": "https://x/a.xlsx"}}]
+        }
+    },
+    "ICICI Prudential Mutual Fund": {
+        "success": {
+            "data": {
+                "files": [
+                    {"title": {"text": "Monthly Portfolio Disclosure August 2026"}, "url": "/downloads/a.zip"},
+                    {"title": {"text": "Monthly Portfolio Disclosure July 2026"}, "url": "/downloads/b.zip"},
+                ]
+            }
+        }
+    },
+    "Nippon India Mutual Fund": '<a class="xls" href="/F/NIMF-MONTHLY-PORTFOLIO-31-Aug-26.xls"><a href="/F/NIMF-MONTHLY-PORTFOLIO-31-July-26.xls">',
+    "Motilal Oswal Mutual Fund": {
+        "results": [
+            {"path": "/d/a.xlsx", "title": "scheme portfolio details august 2026"},
+            {"path": "/d/b.xlsx", "title": "Fortnightly Portfolio Report 31st Aug 2026"},
+            {"path": "/d/c.xlsx", "title": "scheme portfolio details july 2026"},
+        ]
+    },
+    "quant Mutual Fund": {
+        "d": "<a href='/Admin/Monthly_Portfolio_August26.xlsx'></a><a href='/Admin/Monthly_Portfolio_July26.xlsx'></a>"
+    },
+    "DSP Mutual Fund": r'{"url":"https:\/\/www.dspim.com\/media\/portfolio-31-aug-2026.zip","b":"\/media\/portfolio-31-jul-2026.zip"}',
+}
+
+
+@pytest.mark.parametrize("amc", CASES)
+def test_each_source_picks_the_right_month(amc):
+    files = find_files(Web({"https://": CASES[amc]}), amc, "2026-08")
+    assert len(files) == 1 and files[0][0].startswith("https://")
+
+
+def test_no_download_where_the_terms_need_consent():
+    web = Web({"https://": "anything"})
+    for amc in filter(sources.is_manual, sources.AMC_PAGES):
+        with pytest.raises(sources.RefusedError, match="written consent"):
+            find_files(web, amc, "2026-08")
+    assert web.asked == [] and sources.is_manual("HSBC Mutual Fund")
+
+
+def test_invesco_source():
+    web = Web({
+        "https://invescomutualfund.com/api/Classification": [{"FunClassificationValue": "equity"}],
+        "https://invescomutualfund.com/api/Complete": [
+            {"Name": "Invesco India Small Cap Fund", "AugUrl": "https://x/s.xlsx", "SepUrl": ""}
+        ],
+    })
+    assert find_files(web, "Invesco Mutual Fund", "2026-08") == [("https://x/s.xlsx", "Invesco India Small Cap Fund")]
+    assert find_files(web, "Invesco Mutual Fund", "2026-09") == []
+
+
+def test_robots_txt_is_obeyed():
+    c = sources.WebClient(delay=0)
+    c.session.request = lambda *a, **k: type(
+        "R", (), {"status_code": 200, "ok": True, "text": "User-agent: *\nDisallow: /private"}
+    )
+    assert c.is_allowed("https://x.test/open") and not c.is_allowed("https://x.test/private/a.xls")
+    for bad in ("https://x.test/private/a.xls", "http://x.test/a.xls"):
+        with pytest.raises(sources.RefusedError):
+            c.request("GET", bad)
+
+
+@pytest.mark.parametrize(
+    "path, permitted",
+    [
+        ("/InvestorServices/FactsheetsDocuments/a.xls", False),  # Only the second group forbids it.
+        ("/investor-service/downloads", True),
+        ("/a.pdf", False),
+        ("/a.pdf?page=2", True),
+        ("/open/private/a.xls", True),
+        ("/my%20files/a.xls", False),
+    ],
+)
+def test_robots_txt_with_two_groups_and_signs(path, permitted):
+    rules = sources.read_robots(
+        "User-agent: *  # all\nAllow: /\nDisallow:\n\nUser-agent: Other\nDisallow: /investor-service\n\n"
+        "User-agent: *\nDisallow: /InvestorServices/Factsheets\nDisallow: /*.pdf$\nDisallow: /my files/\n"
+        "Disallow: /open/\nAllow: /open/private/\nnot a rule\n"
+    )
+    assert sources.robots_permit(rules, path) is permitted
+
+
+def test_robots_txt_can_name_this_tool():
+    text = "User-agent: Anveshi\nUser-agent: Other\nDisallow: /\n\nUser-agent: *\nAllow: /\n"
+    assert not sources.robots_permit(sources.read_robots(text), "/a")
+    assert sources.robots_permit(sources.read_robots(""), "/a")
+
+
+@pytest.mark.parametrize("code, words", [(403, "does not permit"), (404, "does not have this file"), (500, "HTTP 500")])
+def test_the_message_for_each_answer(code, words):
+    c = sources.WebClient(delay=0)
+    c.robots["https://x.test"] = []
+    c.session.request = lambda *a, **k: type(
+        "R", (), {"status_code": code, "ok": False, "text": "", "url": "https://x.test/a.xls"}
+    )
+    with pytest.raises(sources.RefusedError, match=words):
+        c.request("GET", "https://x.test/a.xls")
+
+
+# -----------------------------------------------------------------------------
+# Core
+# -----------------------------------------------------------------------------
+
+
+def test_no_second_question_after_a_refusal(tmp_path):
+    """If the site says no for the newest month, the tool does not ask for older months."""
+    web = Web({})
+    web.json = lambda method, url, **kw: web.request(method, url)
+
+    def refuse(method, url, **kw):
+        web.asked.append(url)
+        raise sources.RefusedError("cms.hdfcfund.com does not permit this automatic download (HTTP 403)")
+
+    web.request = refuse
+    f = tool(tmp_path, web)
+    with pytest.raises(sources.UserStepError) as stop:
+        f.get("HDFC Flexi Cap Fund")
+    assert len([url for url in web.asked if "cms.hdfcfund" in url]) == 1 and "403" in stop.value.reason
+
+
+def test_a_sheet_without_a_date_does_not_stop_the_others(f, tmp_path):
+    data = book(sheet("Example Segregated Portfolio 2", ""), sheet("Example Large Fund", "November 30, 2026"))
+    assert [item["scheme"] for item in f.import_bytes("n.xlsx", data)] == ["Example Large Fund"]
+    file = tmp_path / "n.xlsx"
+    file.write_bytes(data)
+    saved, errors = f.import_paths([file])
+    assert len(saved) == 1 and len(errors) == 1 and "statement date" in errors[0]
+
+
+def test_jm_asks_for_the_usual_names():
+    for amfi_name, site_name in (
+        ("JM Flexicap Fund", "JM Flexi cap Fund"),
+        ("JM Large & Mid Cap Fund", "JM Large and Midcap Fund"),
+        ("JM Focused Fund", "JM Focused Fund"),
+    ):
+        files = sources.source_for(Web({}), "JM Financial Mutual Fund", amfi_name).files(2026, 11)
+        assert files[0][1] == f"Monthly Portfolio - {site_name} - Nov 30, 2026.xlsx"
+        assert len(files) <= core.MAX_FILES and " " not in files[0][0]
+
+
+def test_quant_names_have_many_styles():
+    links = {
+        "Monthly_Portfolio_Nov_30112026.xlsx": "November 2026",
+        "Monthly_Portfolio_30102026.xlsx": "October 2026",
+        "Monthly_portfolio_sept_30092026.xlsx": "",
+        "Monthly_Portfolio_31082026.xlsx": "",
+        "Monthly_Portfolio_July26.xlsx": "<span>July 2026</span>",
+    }
+    page = "".join(f"<li><a target='_blank' href='/Admin/{name}'>{text}</a></li>" for name, text in links.items())
+    for month, name in zip((11, 10, 9, 8, 7), links, strict=True):
+        files = find_files(Web({"https://": {"d": page}}), "quant Mutual Fund", f"2026-{month}")
+        assert [url.rsplit("/", 1)[1] for url, _ in files] == [name]
+
+
+@pytest.mark.parametrize("day", ["23/12/2026", "2026-12-23", "23-DEC-2026"])
+def test_nse_actions_in_each_style_of_date(day):
+    text = (
+        "SERIES,SYMBOL,SECURITY,RECORD_DT,BC_STRT_DT,BC_END_DT,EX_DT,ND_STRT_DT,ND_END_DT,PURPOSE\n"
+        f"EQ,BOSCHLTD,Bosch,{day},,,{day},,,BONUS 3:1/FVSPLT FRM RS 10 TO RS 2,\n"  # A comma at the end.
+        f"EQ,CHOICEIN,Choice,{day},,, ,,,BONUS 1:1\n"  # No ex-date, so the record date counts.
+    )
+    exchange = sources.Exchange(Web({sources.NSE: zipped("Bc221226.csv", text)}), datetime.date(2026, 12, 27))
+    found = exchange.actions(datetime.date(2026, 12, 1), datetime.date(2026, 12, 27))
+    assert found["BOSCHLTD"][0]["factor"] == 20 and len(found["BOSCHLTD"]) == 1
+    assert found["CHOICEIN"][0]["ex_date"] == "2026-12-23" and exchange.problem == ""
+
+
+@pytest.mark.parametrize(
+    "text, problem", [("A,B\n1,2\n", "Columns: A, B"), ("SYMBOL,EX_DT,PURPOSE\nX,soon,BONUS 1:1\n", "dates")]
+)
+def test_nse_tells_if_its_list_changed(text, problem):
+    exchange = sources.Exchange(Web({sources.NSE: zipped("bc.csv", text)}), datetime.date(2026, 12, 27))
+    assert exchange.actions(datetime.date(2026, 12, 26), datetime.date(2026, 12, 27)) == {}
+    assert problem in exchange.problem
+
+
+def test_returns_without_the_number_of_the_fund_house():
+    class Navs(Web):
+        def request(self, method, url, params=(), **kw):
+            assert "mf" not in params
+            year = int(params["todt"][-4:])
+            nav = {2025: 50, 2023: 25, 2021: 12.5}[year]
+            return type("R", (), {"text": f"1;X;Direct;Growth;INF179K01UT0;-;{nav};24-Dec-{year}\n"})
+
+    plan = {"option": "Growth", "date": "24-Dec-2026", "nav": 100.0, "isins": ["INF179K01UT0"]}
+    returns = sources.AmfiFacts(Navs({}), None, None, []).returns_from_navs(None, [plan])
+    assert returns["INF179K01UT0"]["1y"] == 100.0 and returns["INF179K01UT0"]["3y"] == 58.74
+
+
+def test_a_name_is_all_that_is_needed(tmp_path):
+    web = hdfc_web()
+    p = tool(tmp_path, web).get("hdfc flexi cap")
+    assert weights(p) == {BANK: 50, AUTO: 40} and p["amc"] == "HDFC Mutual Fund" and p["as_of"] == "2026-11-30"
+    assert p["sectors"][0] == {"industry": "Banks", "weight_pct": 50}
+    assert "https://files.hdfcfund.com/0.xlsx" not in web.asked  # only the file for this fund
+    asked = len(web.asked)
+    tool(tmp_path, web).get("hdfc flexi cap")
+    assert len(web.asked) == asked  # the second question uses the stored copy
+
+
+def test_falls_back_to_the_newest_published_month(tmp_path):
+    nippon = "https://mf.nipponindiaim.com/"
+    web = Web({
+        sources.NAV_FILE: NAV,
+        nippon + "investor": '<a href="/F/NIMF-MONTHLY-PORTFOLIO-31-Oct-26.xls">x</a>',
+        nippon + "F/": book(sheet("NIPPON INDIA LARGE CAP FUND", "October 31, 2026")),
+    })
+    assert tool(tmp_path, web).get("nippon large cap")["as_of"] == "2026-10-31"
+
+
+def test_other_amcs_work_through_their_official_page(tmp_path):
+    page = sources.AMC_PAGES["PPFAS Mutual Fund"]
+    web = Web({
+        sources.NAV_FILE: NAV,
+        page + "2026": book(sheet("Parag Parikh Flexi Cap Fund", "November 30, 2026")),
+        page: '<a href="/downloads/portfolio-disclosure/2026/PPFAS_Monthly_Portfolio_Report_November_30_2026.xls?09">Nov</a>'
+        '<a href="/downloads/portfolio-disclosure/2026/PPFAS_Fortnightly_November_30_2026.xls">x</a>',
+    })
+    assert tool(tmp_path, web).get("parag parikh flexi")["holdings"]
+    assert not any("Fortnightly" in u for u in web.asked)
+
+
+def test_refusal_gives_clear_steps_and_import_then_works(tmp_path):
+    f = tool(tmp_path, Web({sources.NAV_FILE: NAV}))
+    with pytest.raises(sources.UserStepError) as e:
+        f.get("jm flexi cap")
+    msg = str(e.value)
+    assert "1. Open this page: https://www.jmfinancialmf.com" in msg and "anveshi import FILE" in msg
+    (tmp_path / "x.xlsx").write_bytes(book(sheet("JM Flexicap Fund", "November 30, 2026")))
+    assert f.import_paths([tmp_path / "x.xlsx"])[1] == []
+    assert f.get("jm flexi cap")["holdings"]
+
+
+def test_name_missing_from_the_file_is_not_guessed(tmp_path):
+    web = hdfc_web()
+    web.pages["https://files.hdfcfund.com/1.xlsx"] = book(sheet("HDFC Old Flexi Name Fund", "November 30, 2026"))
+    with pytest.raises(sources.UserStepError, match="HDFC Old Flexi Name Fund"):
+        tool(tmp_path, web).get("hdfc flexi cap", "2026-11")
+
+
+def test_works_when_amfi_is_down(tmp_path):
+    web = hdfc_web()
+    del web.pages[sources.NAV_FILE]
+    f = tool(tmp_path, web)
+    assert f.get("HDFC Flexi Cap Fund")["holdings"] and "AMFI" in f.notes[0]
+
+
+def test_wrong_months(tmp_path):
+    f = tool(tmp_path, hdfc_web())
+    for m in ("2027-05", "../x"):
+        with pytest.raises(ValueError):
+            f.get("hdfc flexi cap", m)
+    assert core.add_months("2026-01", -1) == "2025-12" and core.add_months("2026-12", 1) == "2027-01"
+
+
+def pos(*rows):
+    return readers.normalise_positions(list(rows))
+
+
+def test_lookthrough_joins_funds_and_direct_shares(f):
+    r = f.lookthrough(
+        pos(
+            {"isin": "INF000A01011", "name": "Any old name", "value": 60},
+            {"name": "Example Large Cap Fund", "value": 30},
+            {"isin": BANK, "name": "Bank", "value": 10},
+        )
+    )
+    w = {h["isin"]: h["weight_pct"] for h in r["holdings"]}
+    assert w == pytest.approx({BANK: 30 + 9 + 10, AUTO: 24, SOFT: 18})
+    assert r["cash_derivatives_other_pct"] == pytest.approx(9) and r["covered_pct"] == 100 and not r["problems"]
+
+
+def test_fund_of_funds_is_opened(f):
+    r = f.lookthrough(pos({"name": "Example Fund of Funds", "value": 100}))
+    assert {h["isin"]: h["weight_pct"] for h in r["holdings"]} == pytest.approx({BANK: 45, AUTO: 36})
+
+
+def test_fund_without_data_is_reported(f):
+    r = f.lookthrough(
+        pos({"name": "Example Unlisted Fund", "value": 50}, {"name": "Example Large Cap Fund", "value": 50})
+    )
+    assert r["covered_pct"] == 50 and "Open the website" in r["problems"][0]["message"]
+
+
+def test_compare(f):
+    r = f.compare(["Example Flexi Cap Fund", "Example Large Cap Fund"])
+    assert r["pairs"][0]["overlap_pct"] == 30 and r["pairs"][0]["pair"] == "A + B"
+    assert r["shared"][0]["weights_pct"] == {"A": 50, "B": 30} and r["in_all_count"] == 1
+    assert r["warnings"] == []
+
+
+def test_compare_opens_a_fund_of_funds(f):
+    r = f.compare(["example fund of funds", "example flexi"])
+    assert r["pairs"][0]["overlap_pct"] == 81 and r["pairs"][0]["shared_count"] == 2 and r["warnings"] == []
+
+
+def test_gold_bars_are_one_holding(f):
+    def gold(name, *bars):
+        return {"scheme": name, "holdings": [{"isin": i, "name": n, "weight_pct": w} for i, n, w in bars]}
+
+    first = core._with_one_code_for_metal(gold("A", ("IDIA00500001", "Gold - Mumbai", 98)))
+    bars = (
+        ("DBXXXGOLD100", "GOLD .995 1KG BAR", 90),
+        ("DBXXXGOLD101", "GOLD 999 100GM BAR", 7),
+        (BANK, "X Gold Ltd", 1),
+    )
+    second = core._with_one_code_for_metal(gold("B", *bars))
+    assert weights(second) == {"GOLD": 97, BANK: 1}
+    first["as_of"] = second["as_of"] = "2026-11-30"
+    assert core.overlap(first, second)["overlap_pct"] == 97
+
+
+def test_compare_names_an_inner_fund_that_it_cannot_open(f):
+    lines = ((ETF, "Overseas Fund", None, 60), ("INF000D01015", "Example Unlisted Fund", None, 35))
+    f.import_bytes("o.xlsx", book(sheet("Example Unlisted Fund", "November 30, 2026", lines)))
+    r = f.compare(["example unlisted", "example large"])
+    assert r["pairs"][0]["overlap_pct"] == 0 and any("could not open" in w for w in r["warnings"])
+
+
+def test_compare_etfs_by_symbol(tmp_path):
+    f = tool(tmp_path, nse_web())
+    f.fund_list = sources.read_nav_file(NIPPON_NAV)
+    f.import_bytes("n.xlsx", book(sheet("Nippon India ETF Nifty 50 BeES"), sheet("Nippon India Large Cap Fund")))
+    assert f.compare(["NIFTYBEES", "nippon large cap"], "2026-08")["pairs"][0]["overlap_pct"] == 90
+    assert f.get("niftybees", "2026-08")["scheme"] == "Nippon India ETF Nifty 50 BeES"
+    with pytest.raises(sources.NotFoundError):
+        f.find("EXBANK")  # A share is not a fund.
+
+
+def test_compare_warns_about_a_part_that_it_cannot_see(f):
+    lines = ((BANK, "Bank", "Banks", 30),)
+    f.import_bytes("o.xlsx", book(sheet("Example Unlisted Fund", "November 30, 2026", lines)))
+    assert "only 30% of" in f.compare(["example unlisted", "example large"])["warnings"][0]
+
+
+def test_new_part_and_same_industries(f):
+    other = "INE000A01027"
+    lines = ((other, "Other Bank", "BANKS", 45), (SOFT, "Soft", "IT", 40))
+    f.import_bytes("o.xlsx", book(sheet("Example Unlisted Fund", "November 30, 2026", lines)))
+    r = f.compare(["example flexi", "example unlisted"])
+    assert r["pairs"][0]["overlap_pct"] == 0 and r["pairs"][0]["same_industries_pct"] == 45
+    assert [fund["new_pct"] for fund in r["funds"]] == [90, 85]
+    banks = r["industries"][0]
+    assert banks["weights_pct"] == {"A": 50, "B": 45} and banks["largest"]["B"] == "Other Bank"
+    r = f.compare(["example flexi", "example large", "example fund of funds"])
+    assert [fund["new_pct"] for fund in r["funds"]] == [9, 60, 0]
+
+
+def test_counted_column_adds_up_to_the_overlap(f):
+    r = f.compare(["example flexi", "example large", "example fund of funds"])
+    for pair in r["pairs"]:
+        rows = cli._counted_rows(r, *pair["pair"].split(" + "))
+        assert sum(row[3] for row in rows) == pytest.approx(pair["overlap_pct"]) and len(rows) == pair["shared_count"]
+
+
+def test_funds_without_shares_have_no_industries():
+    bond = {"isin": "INE001A07AB1", "name": "Bond", "industry": "CRISIL AAA", "type": "debt", "weight_pct": 95}
+    funds = [{"scheme": n, "as_of": "2026-11-30", "holdings": [bond], "warnings": []} for n in "XY"]
+    r = core.Comparison(funds).result()
+    assert r["pairs"][0]["same_industries_pct"] is None and r["industries"] == []
+    cli.CompareCommand(None, ui.UI()).show(r)
+
+
+def test_overlap_is_the_same_as_in_the_example_of_sebi():
+    def fund(**lines):
+        return {
+            "scheme": "",
+            "as_of": "",
+            "holdings": [{"isin": i, "name": i, "weight_pct": w} for i, w in lines.items()],
+        }
+
+    first = fund(P=10, Q=15, R=20, S=10, Y=25, Z=20)
+    second = fund(P=25, Q=30, R=10, X=25, Y=10)
+    assert core.overlap(first, second)["overlap_pct"] == 45
+
+
+def test_compare_ranks_the_pairs_and_warns(f):
+    f.import_bytes(
+        "o.xlsx",
+        book(
+            sheet("Example Unlisted Fund", "October 31, 2026", ((BANK, "Bank", "Banks", 5), (SOFT, "Soft", "IT", 80)))
+        ),
+    )
+    r = f.compare(["example flexi", "example large", "example unlisted"])
+    assert [(p["pair"], p["overlap_pct"]) for p in r["pairs"]] == [("B + C", 65), ("A + B", 30), ("A + C", 5)]
+    assert [(h["isin"], h["fund_count"]) for h in r["shared"]] == [(BANK, 3), (SOFT, 2)]
+    assert r["in_all_count"] == 1 and "--month 2026-10" in r["warnings"][0]
+
+
+@pytest.mark.parametrize("names", [[], ["example flexi"], ["a", "b", "c", "d", "e", "f"]])
+def test_compare_needs_two_to_five_funds(f, names):
+    with pytest.raises(ValueError, match="Give 2 to 5 funds"):
+        f.compare(names)
+
+
+def test_funds_with_nothing_in_common(f, capsys):
+    lines = ((SOFT, "Soft", "IT", 90),)
+    f.import_bytes("o.xlsx", book(sheet("Example Unlisted Fund", "November 30, 2026", lines)))
+    result = f.compare(["example flexi", "example unlisted"])
+    cli.CompareCommand(f, ui.UI()).show(result)
+    assert result["shared"] == [] and "0.0%" in capsys.readouterr().out
+
+
+def test_changes_use_quantity_and_spot_splits(f):
+    old = sheet(when="October 31, 2026", lines=((BANK, "Bank", "Banks", 50), (SOFT, "Soft", "IT", 40)))
+    old[5][4] = 2500  # 5000 a month later at the same weight: a 1:1 bonus
+    f.import_bytes("b.xlsx", book(old))
+    r = f.changes("Example Flexi Cap Fund")
+    assert [h["isin"] for h in r["new"]] == [AUTO] and [h["isin"] for h in r["exited"]] == [SOFT]
+    assert [h["isin"] for h in r["possible_split_or_bonus"]] == [BANK] and not r["added"]
+
+
+def test_etf_price_against_nav(tmp_path):
+    f = tool(tmp_path, nse_web())
+    f.fund_list = sources.read_nav_file(NIPPON_NAV)
+    for q in ("nippon etf nifty 50 bees", "NIFTYBEES"):
+        r = f.price(q)
+        assert r["close"] == 281.4 and r["day_change_pct"] == 0.5 and r["date"] == "2026-12-24"
+    assert f.price("nippon etf nifty 50 bees")["above_nav_pct"] == 0.5
+    assert f.price(BANK)["close"] == 100  # the ordinary series, not the block deal window
+    with pytest.raises(sources.NotFoundError, match="Only ETFs"):
+        f.price("nippon large cap")
+
+
+# -----------------------------------------------------------------------------
+# Market
+# -----------------------------------------------------------------------------
+
+
+class Amfi:
+    """AMFI's answers, in the layout seen on 26 December 2026."""
+
+    NAMES = [
+        f"Nippon India {x} Fund"
+        for x in ("Active Momentum", "Balanced Advantage", "Growth Mid Cap", "Large Cap", "Small Cap", "Value")
+    ]
+    PERF = {
+        "schemeName": "Nippon India Large Cap Fund",
+        "benchmark": "BSE 100 TRI",
+        "riskometerScheme": "Very High",
+        "riskometerBenchmark": "Very High",
+        "navRegular": "94.8446",
+        "navDirect": "107.0066",
+        "return1YearRegular": "1.0",
+        "return1YearDirect": "2.0",
+        "return1YearBenchmark": "3.0",
+        "return5YearRegular": "14.19",
+        "return5YearDirect": "15.15",
+        "return5YearBenchmark": "10.51",
+        "return10YearDirect": "13.3",
+        "informationRatio5YearDirect": "1.49",
+        "dailyAUM": "58202.74^",
+    }
+
+    def __init__(self, perf=True):
+        self.perf, self.pages = perf, 0
+
+    def json(self, method, url, params=None, json=None, **kw):
+        if url.endswith("populate-mf"):
+            return [{"mfId": "21", "mfName": "Nippon India Mutual Fund"}]
+        if "te-rdata" in url:
+            self.pages += 1
+            rows = [
+                {
+                    "Scheme_Name": n + " (Existing Number of Segregated Portfolios - 2)",
+                    "TER_Date": f"2026-12-{d:02d}T00:00:00.000Z",
+                    "R_TER": "1.5000",
+                    "D_TER": f"0.{d + 40}00",
+                }
+                for n in self.NAMES
+                for d in range(1, 26)
+            ]
+            assert params["MF_ID"] == "21" and params["Month"] == "12-2026"
+            i = (params["page"] - 1) * 40
+            return {"data": rows[i : i + 40], "meta": {"pageCount": 4}}
+        if not self.perf:
+            raise sources.RefusedError("AMFI answered HTTP 500")
+        if url.endswith("getsubcategory"):
+            return {"data": [{"id": 1, "name": "Large Cap Fund"}, {"id": 2, "name": "Mid Cap Fund"}]}
+        return {"data": [self.PERF] if json["reportDate"] == "24-Dec-2026" and json["subCategory"] == 1 else []}
+
+    def request(self, method, url, params=None, **kw):
+        year = params["todt"][-4:]
+        nav = {"2025": "105.0000", "2023": "82.8325"}.get(year)
+        body = "Scheme Code;Scheme Name;Plan;Option;ISIN Div Payout/ISIN Growth;ISIN Div Reinvestment;Net Asset Value;Date\n"
+        for d in ("22", "24", "26"):
+            body += (
+                f"118632;Nippon India Large Cap Fund;Direct Plan;Growth Option;INF204K01XI3;;{nav if d == '24' else 1};{d}-Dec-{year}\n"
+                if nav
+                else ""
+            )
+        return type("R", (), {"text": body})
+
+
+def test_about():
+    notes = []
+    r = sources.AmfiFacts(Amfi(), LARGE, TODAY, notes).about(LARGE.plans_for("nippon large cap"))
+    direct = next(p for p in r["plans"] if p["plan"] == "Direct")
+    assert notes == [] and r["aum_crore"] == 58202.74 and r["benchmark"] == "BSE 100 TRI" and r["risk"] == "Very High"
+    assert direct["returns_pct"] == {"1y": 2.0, "5y": 15.15, "10y": 13.3} and direct["expense_ratio_pct"] == 0.65
+    assert r["benchmark_returns_pct"] == {"1y": 3.0, "5y": 10.51} and r["information_ratio"]["Direct"] == {"5y": 1.49}
+    assert r["expense_ratio_date"] == "2026-12-25" and r["fund_manager"] is None
+
+
+def test_about_survives_a_missing_part():
+    notes = []
+    r = sources.AmfiFacts(Amfi(perf=False), LARGE, TODAY, notes).about(LARGE.plans_for("nippon large cap direct"))
+    assert r["plans"][0]["returns_pct"] == {"1y": 5.0, "3y": 10.0}  # from the NAVs on 24 December
+    assert r["returns_source"].startswith("calculated") and r["aum_crore"] is None and len(notes) == 1
+
+
+def test_bonus_is_confirmed_with_nse():
+    x = sources.Exchange(nse_web(), datetime.date(2026, 12, 26))
+    h = [{"isin": BANK, "quantity_change_pct": 100.0}, {"isin": AUTO, "quantity_change_pct": 100.0}]
+    x.explain(h, datetime.date(2026, 10, 30), datetime.date(2026, 11, 30))
+    assert h[0]["confirmed"] and h[0]["exchange_record"][0]["ex_date"] == "2026-11-12" and not h[1]["confirmed"]
+
+
+@pytest.mark.parametrize(
+    "s, n",
+    [
+        ("BONUS 3:1", 4),
+        ("BONUS 1:2", 1.5),
+        ("FVSPLT FRM RS 10 TO RS 2", 5),
+        ("Face Value Split From Rs 10/- To Re 1/-", 10),
+        ("DIVIDEND RS 5", None),
+    ],
+)
+def test_factor(s, n):
+    assert sources.share_factor(s) == n
+
+
+# -----------------------------------------------------------------------------
+# Documents
+# -----------------------------------------------------------------------------
+
+
+COVER = "Example Mutual Fund Factsheet\nNovember 2026\n"
+
+
+GLOSSARY = "GLOSSARY\nBenchmark\nA group of securities that is used as a standard.\nExit Load\nExit load is charged when you redeem.\n"
+
+
+FACTSHEET = """{name:<84}As on November 30, 2026
+(An open ended equity scheme)
+
+Investment Objective   To generate capital appreciation from a portfolio of     Month End AUM (Rs. Cr.)
+                       equity securities.                                       1,02,345.67
+Fund Manager*          {manager} (since February 01, 2026)
+                       and Mr. D Second (since June 22, 2023)                   Total Expense Ratio (TER)
+Inception Date         January 01, 1995                                         Regular: 1.36% Direct: 0.67%
+Benchmark              NIFTY 500 TRI                                            Portfolio Turnover Ratio
+$$ Exit Load           1% if redeemed within 1 year.                            10.05%
+                       Nil after 1 year.
+Minimum Investment     Rs.   100 and any amount after that
+                                                                                Standard Deviation       12.345%
+                                                                                Beta                     0.851
+                                                                                Sharpe Ratio*            0.912
+Riskometer: The risk of the scheme is Very High Risk
+"""
+
+
+SID = [
+    "SCHEME INFORMATION DOCUMENT\nThis Scheme Information Document is dated May 30, 2026.\n",
+    """    PART I. HIGHLIGHTS/SUMMARY OF THE SCHEME
+I.     Name of the Scheme             Example Flexi Cap Fund
+II.    Category of the Scheme         Flexi Cap Fund
+V.     Investment Objective           To generate capital appreciation by dynamically investing in a
+                                      mix of equity instruments.
+VII.   Benchmark (Total Return        BSE 500 TRI
+       Index)
+X.     Plans and Options              Direct Plan and Regular Plan
+XI.    Load Structure                 Exit Load: 1% of the applicable NAV within 1
+                                      year. After 1 year: Nil.
+XII.   Minimum Application Amount /   Rs. 1,000/- per application and in multiples of Re. 1/- thereafter.
+       switch-in
+XIV.   Minimum Redemption /           Rs. 1,000/- or account balance, whichever is lower.
+       switch-out amount
+""",
+    """E. Fund Manager
+Name             Age (Yrs)   Educational Qualifications   Tenure             Assignments held
+Mr. A            45 years    B. Com, CFA                  Since April 2022   Example Asset
+Example                                                                      Management
+Ms. B Sample     40 years    MBA                          Since May 2024     Example Asset
+
+Portfolio Turnover Ratio: 0.85 times
+Investors understand that their principal will be at Very High risk.
+Creation of side pocket: the AMC may segregate a portfolio after a credit event.
+""",
+]
+
+
+@pytest.fixture
+def pdf(tmp_path, monkeypatch):
+    def make(page_list, scan=False):
+        asked = []
+
+        def reader(data, password=None, ocr=False):
+            asked.append(ocr)
+            return ["" for _ in page_list] if scan and not ocr else list(page_list)
+
+        monkeypatch.setattr(readers, "read_pdf_pages", reader)
+        f = tmp_path / "d.pdf"
+        f.write_bytes(b"%PDF-1.7")
+        return f, asked
+
+    return make
+
+
+def values(r):
+    return {k: v["value"] for k, v in r["facts"].items()}
+
+
+def test_sid_needs_only_the_file(pdf):
+    r = readers.FundDocument(pdf(SID)[0]).read()
+    v = values(r)
+    assert r["fund"] == "Example Flexi Cap Fund" and r["date"] == "2026-05-30" and r["type"] == "Scheme document"
+    assert v["Fund manager"] == "Mr. A Example (Since April 2022); Ms. B Sample (Since May 2024)"
+    assert v["Benchmark"] == "BSE 500 TRI"  # the label is on two lines
+    assert v["Exit load"] == "1% of the applicable NAV within 1 year. After 1 year: Nil."  # and not the next row
+    assert v["Minimum investment"].startswith("Rs. 1,000/- per") and v["Portfolio turnover"] == "0.85 times"
+    assert r["facts"]["Portfolio turnover"]["page"] == 3 and "Beta" in r["not_found"]
+
+
+def test_factsheet_with_several_funds(pdf):
+    f, _ = pdf([
+        COVER,
+        GLOSSARY,
+        FACTSHEET.format(name="Example Flexi Cap Fund", manager="Ms. B Sample"),
+        FACTSHEET.format(name="Example Mid Cap Fund", manager="Mr. C Model"),
+    ])
+    assert readers.FundDocument(f).read()["funds"] == ["Example Flexi Cap Fund", "Example Mid Cap Fund"]
+    assert "does not have" in readers.FundDocument(f).read("Large Cap")["notes"][-1]
+    r = readers.FundDocument(f).read("midcap")
+    v = values(r)
+    assert v["Fund manager"] == "Mr. C Model (since February 01, 2026) and Mr. D Second (since June 22, 2023)"
+    assert (v["Fund size"], v["Expense ratio"], v["Sharpe ratio"]) == (
+        "1,02,345.67 crore",
+        "Regular: 1.36% Direct: 0.67%",
+        "0.912",
+    )
+    assert v["Exit load"] == "1% if redeemed within 1 year. Nil after 1 year." and v["Risk"] == "Very high"
+    assert v["Minimum investment"] == "Rs. 100 and any amount after that"
+    assert {x["page"] for x in r["facts"].values()} == {4} and r["date"] == "2026-11-30"
+
+
+def test_glossary_is_not_used(pdf):
+    assert readers.FundDocument(pdf([COVER, GLOSSARY])[0]).read()["facts"] == {}
+
+
+def test_optional_search_and_ocr(pdf):
+    f, asked = pdf(SID, scan=True)
+    r = readers.FundDocument(f).read(words="side  POCKET")
+    assert r["matches"][0]["page"] == 3 and "credit event" in r["matches"][0]["text"]
+    assert asked == [False, True] and "OCR" in r["notes"][0]
+    assert "does not contain" in readers.FundDocument(f).read(words="zebra")["notes"][-1]
+
+
+def test_spreadsheet_with_one_fund_on_each_row(tmp_path):
+    f = tmp_path / "facts.csv"
+    f.write_text(
+        "Scheme Name,Benchmark,Exit Load,Fund Manager\nA Fund,Nifty 50 TRI,Nil,Ms. X\nB Fund,BSE 500 TRI,1%,Mr. Y\n"
+    )
+    assert readers.FundDocument(f).read()["funds"] == ["A Fund", "B Fund"]
+    assert values(readers.FundDocument(f).read("b")) == {
+        "Fund manager": "Mr. Y",
+        "Benchmark": "BSE 500 TRI",
+        "Exit load": "1%",
+    }
+    (tmp_path / "p.xlsx").write_bytes(book(sheet()))
+    assert "anveshi import" in " ".join(readers.FundDocument(tmp_path / "p.xlsx").read()["notes"])
+
+
+def test_real_pdf_and_cli(tmp_path, capsys):
+    stream = b"BT /F1 10 Tf 40 700 Td (Example Flexi Cap Fund) Tj 0 -20 Td (Benchmark: NIFTY 500 TRI) Tj 0 -20 Td (Exit Load: Nil) Tj ET"
+    parts = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%s\nendstream" % (len(stream), stream),
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ]
+    body, at = b"%PDF-1.4\n", []
+    for i, p in enumerate(parts, 1):
+        at.append(len(body))
+        body += b"%d 0 obj%s\nendobj\n" % (i, p)
+    x = len(body)
+    body += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % a for a in at)
+    (tmp_path / "f.pdf").write_bytes(body + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % x)
+    assert cli.main(["read", str(tmp_path / "f.pdf")]) == 0
+    out = capsys.readouterr().out
+    assert re.search(r"Benchmark \(page 1\) +NIFTY 500 TRI", out) and "Not found" in out
+
+
+# -----------------------------------------------------------------------------
+# Statements
+# -----------------------------------------------------------------------------
+
+
+def test_statements_by_column_not_broker(tmp_path):
+    broker_a = book(
+        [
+            ["Client ID", "X"],
+            [],
+            ["Symbol", "ISIN", "Sector", "Quantity Available", "Average Price", "Previous Closing Price"],
+            ["EXBANK", BANK, "BANKS", 10, 50, 100],
+            ["", "", "Total", "", "", ""],
+        ],
+        [
+            ["Symbol", "ISIN", "Quantity Available", "Average Price", "Previous Closing Price"],
+            ["A FUND", "INF000A01011", 5, 1, 20],
+            ["EXBANK", BANK, 10, 50, 100],
+        ],
+    )
+    (tmp_path / "a.xlsx").write_bytes(broker_a)
+    (tmp_path / "b.csv").write_text(
+        "Scheme Name,Folio No,Units,Invested Value,Current Value\n"
+        'A Fund - Direct,1,5,50,"1,100.50"\nA Fund - Direct,2,5,50,99.50\nTotal,,,,1200\n'
+    )
+    a = {r["isin"]: r["value"] for r in readers.StatementReader(tmp_path / "a.xlsx").read()}
+    assert a == {BANK: 1000, "INF000A01011": 100}  # the second sheet repeats the share
+    b = readers.StatementReader(tmp_path / "b.csv").read()
+    assert len(b) == 1 and b[0]["value"] == 1200 and b[0]["name"] == "A Fund - Direct"
+    (tmp_path / "c.csv").write_text("hello,world\n1,2\n")
+    with pytest.raises(readers.ParseError, match="name or ISIN"):
+        readers.StatementReader(tmp_path / "c.csv").read()
+
+
+def test_account_statement_text():
+    r = readers.holdings_in_text(
+        "HDFC Mutual Fund\nABC1-HDFC Flexi Cap Fund - Direct Plan - Growth - ISIN: INF179K01UT0(Advisor: DIRECT)\n"
+        "Opening Unit Balance: 0.000\n01-Dec-2026 Purchase 5,000.00 2.054 2,434.00 2.054\n"
+        "Closing Unit Balance: 33.272 NAV on 24-Dec-2026: INR 2,434.444 Total Cost Value: 74,000.00 Market Value on 24-Dec-2026: INR 80,998.82\n"
+        "JM Flexicap Fund - ISIN: INF192K01CC7\nClosing Unit Balance: 10.000 NAV on 24-Dec-2026: INR 118.50\n"
+    )
+    assert [(x["isin"], x["value"]) for x in r] == [("INF179K01UT0", 80998.82), ("INF192K01CC7", 1185.0)]
+    assert r[0]["name"].startswith("HDFC Flexi Cap Fund")
+
+
+CAS = (
+    "Consolidated Account Statement\nHDFC Flexi Cap Fund - Direct Plan - ISIN: {}\n"
+    "Closing Unit Balance:   33.272      NAV on 24-Dec-2026:  INR 2,434.444\n"
+    "Market Value on 24-Dec-2026:      INR 80,998.82\n"
+)
+
+
+@pytest.mark.parametrize(
+    "seen, isin, ocr",
+    [
+        ("INF179K01UT0", "INF179K01UT0", False),
+        ("INF179K01UT0", "INF179K01UT0", True),
+        ("INF179KO1UTO", None, True),
+        ("INFL79KO1LUTO", None, True),
+    ],
+)  # what OCR really gave: use the name
+def test_pdf_uses_ocr_only_for_scans(tmp_path, monkeypatch, seen, isin, ocr):
+    asked = []
+
+    def reader(data, password=None, ocr=False):
+        asked.append(ocr)
+        return ["" if needs_ocr and not ocr else CAS.format(seen)]
+
+    needs_ocr = ocr
+    monkeypatch.setattr(readers, "read_pdf_pages", reader)
+    (tmp_path / "s.pdf").write_bytes(b"%PDF-1.7")
+    statement = readers.StatementReader(tmp_path / "s.pdf")
+    r = statement.read()
+    assert r == [{"isin": isin, "name": "HDFC Flexi Cap Fund - Direct Plan", "value": 80998.82, "type": None}]
+    assert asked == ([False, True] if ocr else [False]) and len(statement.notes) == ocr
+
+
+def test_isin_check_digit():
+    assert all(
+        readers.has_valid_check_digit(i) for i in ("INF179K01UT0", "INF204K01XI3", "INE090A01021", "US0378331005")
+    )
+    assert not readers.has_valid_check_digit("INF179K01UT1") and not readers.has_valid_check_digit("INF179K0IUT0")
+
+
+def test_positions_by_column_not_broker():
+    for row in (
+        {"fund": "X FUND", "tradingsymbol": "INF000A01011", "quantity": 10, "last_price": 2.5},
+        {"Scheme": "X FUND", "ISIN": "INF000A01011", "Units": "10", "NAV": "2.5"},
+    ):
+        assert readers.normalise_positions([row])[0] == {
+            "isin": "INF000A01011",
+            "name": "X FUND",
+            "value": 25,
+            "type": None,
+        }
+    with pytest.raises(ValueError):
+        readers.normalise_positions([{"name": "X"}])
+
+
+# -----------------------------------------------------------------------------
+# Front ends
+# -----------------------------------------------------------------------------
+
+
+def test_optional_tools_are_suggestions_only(f):
+    r = core.check_setup(f, ["Kite_MCP", "translation-response"])
+    assert r["ready"] and r["optional"][0]["found"] == ["Kite_MCP"]
+    assert r["optional"][1]["found"] == [] and "NSE" in r["optional"][1]["suggestion"]
+    assert core.optional_tools(["nse-bhavcopy"])[1]["found"] == ["nse-bhavcopy"]
+
+
+def test_only_server_names_are_read(tmp_path):
+    (tmp_path / ".claude.json").write_text(json.dumps({"mcpServers": {"kite": {"env": {"KEY": "secret"}}}}))
+    (tmp_path / ".mcp.json").write_text("not json")
+    assert core.configured_servers(tmp_path, tmp_path) == ["kite"]
+
+
+def test_cli(f, tmp_path, capsys, monkeypatch):
+    f.store.save_list(datetime.date.today().isoformat(), f.registry().schemes)
+    monkeypatch.setattr(
+        sources.WebClient, "request", lambda *a, **k: (_ for _ in ()).throw(sources.RefusedError("offline"))
+    )
+    monkeypatch.setattr(pathlib.Path, "home", lambda: tmp_path)
+    d = ["--data", str(f.store.root)]
+    assert cli.main([*d, "--json", "get", "example", "flexi", "--month", "2026-11"]) == 0
+    assert json.loads(capsys.readouterr().out)["holdings"][0]["isin"] == BANK
+    p = tmp_path / "p.csv"
+    p.write_text(f"isin,name,value\nINF000A01011,x fund,50\n{BANK},Bank,50\n")
+    for a in (
+        ["get", "Example Flexi Cap Fund", "--month", "2026-11"],
+        ["init"],
+        ["lookthrough", str(p), "--month", "2026-11"],
+        ["compare", "example flexi", "example large", "--month", "2026-11"],
+    ):
+        assert cli.main([*d, *a]) == 0
+    assert cli.main([*d, "get", "example"]) == 1
+    assert "- Example Flexi Cap Fund" in capsys.readouterr().err
+
+
+def test_mcp_over_stdio(f):
+    pytest.importorskip("mcp")
+    from mcp import ClientSession
+    from mcp import StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    f.store.save_list(datetime.date.today().isoformat(), f.registry().schemes)
+
+    async def go():
+        params = StdioServerParameters(
+            command=sys.executable, args=["-m", "anveshi.mcp_server", "--data", str(f.store.root)]
+        )
+        async with stdio_client(params) as streams, ClientSession(streams[0], streams[1]) as s:
+            await s.initialize()
+            tools = {t.name: t for t in (await s.list_tools()).tools}
+            out = []
+            for name, args in (
+                ("get_fund", {"fund": "example flexi", "month": "2026-11"}),
+                ("get_fund", {"fund": "example"}),
+                ("check_setup", {"available_tools": ["kite"]}),
+                ("compare_funds", {"funds": ["example flexi", "example large"], "month": "2026-11"}),
+            ):
+                out.append(json.loads((await s.call_tool(name, args)).content[0].text))
+            return tools, out
+
+    tools, (got, choose, setup, both) = asyncio.run(asyncio.wait_for(go(), 60))
+    assert set(tools) == {
+        "get_fund",
+        "fund_changes",
+        "compare_funds",
+        "portfolio_lookthrough",
+        "import_file",
+        "check_setup",
+        "about_fund",
+        "exchange_price",
+        "read_holding_statement",
+        "read_fund_document",
+    }
+    assert got["status"] == "ok" and got["holdings"][0]["isin"] == BANK
+    assert choose["status"] == "choose" and len(choose["options"]) == 4
+    assert both["pairs"][0]["overlap_pct"] == 30 and both["shared_total"] == 1
+    assert "personal" in got["use"] and setup["ready"] and setup["optional"][0]["found"] == ["kite"]
+
+
+def test_selftest_reports_every_fault(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    result = cli.SelfTest(tool(tmp_path, hdfc_web()), ui.UI()).run([])
+    assert result["FAIL"] and result["PASS"]
+    body = (tmp_path / "anveshi-report.txt").read_text()
+    assert "[PASS  ] Holdings, HDFC Flexi Cap Fund" in body and "[MANUAL] Holdings, HSBC" not in body
+    assert body.count("[") >= 17
+
+
+def printed(monkeypatch, columns, encoding, show):
+    """Returns the lines that a terminal of this width shows."""
+    monkeypatch.setenv("COLUMNS", str(columns))
+    monkeypatch.setenv("NO_COLOR", "1")
+    raw = io.BytesIO()
+    with monkeypatch.context() as m:
+        m.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding=encoding))
+        show(ui.UI("MYTOOL"))
+        sys.stdout.flush()
+        return raw.getvalue().decode(encoding).splitlines()
+
+
+@pytest.mark.parametrize("columns", [60, 80, 200])
+@pytest.mark.parametrize("encoding", ["utf-8", "ascii"])
+def test_frames_are_straight_and_fit(f, monkeypatch, columns, encoding):
+    def show(look):
+        cli.CompareCommand(f, look).show(f.compare(["example flexi", "example large"]))
+        cli.CompareCommand(f, look).show(f.compare(["example flexi", "example large", "example fund of funds"]))
+        cli.GetCommand(f, look).show(f.get("example flexi"))
+        look.facts("A very long title " * 9, [["Name", "a long value " * 30 + "\nsecond"], ["Empty", ""]])
+        look.table("Empty", ["A", "B"], [])
+        look.table("Strange", ["Name"], [["two\nlines\x1b[31m\tand marks"]])
+
+    lines = printed(monkeypatch, columns, encoding, show)
+    framed = [line for line in lines if line[:1] in ("│", "|", "╭", "╰", "+")]
+    assert len(framed) > 25 and {len(line) for line in framed} == {min(columns, 80)}
+
+
+def test_a_number_is_never_cut(monkeypatch):
+    row = ["A very long name of a fund", *[100.25] * 9]
+    lines = printed(monkeypatch, 40, "utf-8", lambda look: look.table("T", ["Name", *"abcdefghi"], [row]))
+    assert lines[2].count("100.25") == 9 and "A very …" in lines[2]
+
+
+def test_facts_keep_all_words(monkeypatch):
+    words = [f"word{number}" for number in range(60)]
+    lines = printed(monkeypatch, 40, "utf-8", lambda look: look.facts("T", [["Name " * 9, " ".join(words)]]))
+    assert re.findall(r"word\d+", " ".join(lines)) == words
+    assert " ".join(lines).count("Name") == 9
+
+
+@pytest.mark.parametrize("percent, filled", [(-5, 0), (0, 0), (0.2, 1), (50, 10), (100, 20), (104, 20)])
+def test_bar(monkeypatch, percent, filled):
+    monkeypatch.setattr(ui.UI, "can_draw", lambda self: True)
+    assert ui.UI().bar(percent) == "█" * filled + "░" * (20 - filled)
+
+
+def test_percentages_get_a_background(monkeypatch, capsys):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    look = ui.UI()
+    look.table("T", ["Name", "A"], [["x", 5.0], ["y", 45.0], ["z", 100.0], ["-", "-"]], shaded=["A"])
+    look.table("T", ["Name"], [["words are not shaded"]], shaded=["Name"])
+    look.table("T", ["Name", "A"], [["x", "7.0"]], shaded=["A"], step=6)
+    out = capsys.readouterr().out
+    assert f"\033[{look.shades[2]}m 45.00" in out and f"\033[{look.shades[4]}m100.00" in out
+    assert f"\033[{look.shades[1]}m7.0" in out
+
+
+def test_only_the_ui_prints():
+    """One look for all commands: no other file can print."""
+    for module in (cli, core, readers, sources):
+        for node in ast.walk(ast.parse(inspect.getsource(module))):
+            assert not (isinstance(node, ast.Name) and node.id == "print"), module.__name__
+
+
+def test_other_tools_can_use_the_ui(monkeypatch, capsys):
+    monkeypatch.setenv("NO_COLOR", "1")
+    ui.UI("MYTOOL").info("hello")
+    assert capsys.readouterr().err == "MYTOOL-INFO: hello\n"
+    imported = re.findall(r"^ *(?:from|import) (\w+)", inspect.getsource(ui), re.M)
+    assert "anveshi" not in imported and set(imported) <= set(sys.stdlib_module_names)
+
+
+class Keys(ui.Screen):
+    """A pretend terminal: the keys are a list, and it keeps each drawing."""
+
+    def __init__(self, keys, size=(125, 27)):
+        super().__init__(ui.UI())
+        self.keys, self.window, self.shots, self.is_closed = list(keys), size, [], False
+
+    def is_possible(self):
+        return True
+
+    def open(self):
+        pass
+
+    def close(self):
+        self.is_closed = True
+
+    def size(self):
+        return self.window
+
+    def draw(self, lines=()):
+        self.shots.append("\n".join(lines))
+
+    def key(self):
+        return self.keys.pop(0) if self.keys else "end"
+
+
+@pytest.fixture
+def play(f, monkeypatch):
+    """Plays the full screen with these funds and keys. Returns the FullScreen and what the user saw."""
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setattr(ui.UI, "can_draw", lambda self: True)
+
+    def go(names, keys, size=(125, 27)):
+        screen = Keys(keys, size)
+        full = cli.FullScreen(f, screen)
+        full.run(names)
+        assert screen.is_closed
+        return full, screen.shots
+
+    return go
+
+
+THREE = ["example flexi", "example large", "example fund of funds"]
+
+
+def test_full_screen_shows_the_selected_pair(play):
+    _, shots = play(THREE, ["left", "2", "3", "q"])
+    assert "A + C: 2 shared stocks make 81.0%" in shots[-4] and "What does each fund add?" in shots[-4]
+    assert "1 Overlap" in shots[-4] and "3 funds | 30 Nov 2026" in shots[-4]
+    assert "Why do they overlap?" in shots[-2] and "shared industries" in shots[-2]
+    assert "Example Bank Ltd" in shots[-1] and "INDUSTRY" in shots[-1]
+
+
+def test_full_screen_arrows_never_select_a_fund_with_itself(play):
+    for keys in itertools.product(["up", "down", "left", "right"], repeat=5):
+        full, _ = play(THREE, keys)
+        assert full.row != full.column and 0 <= full.row <= 2 and 0 <= full.column <= 2
+
+
+def test_full_screen_adds_and_removes_funds(play):
+    full, shots = play([], ["a", *"example large", "enter", "a", *"example", "enter", "down", "up", "enter", "q"])
+    assert "Press a, then type" in shots[0] and len(full.funds) == 2 and full.result["pairs"]
+    full, shots = play(THREE, ["d", "enter", "d", "enter", "d", "enter", "enter", "down", "1", "2", "3", "4", "q"])
+    assert full.funds == [] and full.names == {} and "Press a, then type" in shots[-1]
+
+
+@pytest.mark.parametrize(
+    "names, words",
+    [
+        (["example flexi", "Example Flexi Cap Fund"], "already on the screen"),
+        (["nothing like this"], "did not find a fund"),
+        (["example unlisted"], "Open the website"),
+        (["example"], "select one"),
+    ],
+)
+def test_full_screen_tells_what_is_wrong(play, names, words):
+    _, shots = play(names, ["escape", "q"])
+    assert any(words in shot for shot in shots)
+
+
+def test_full_screen_with_five_funds_does_not_add_one_more(play):
+    screen = Keys(["a", "escape", "q"])
+    full = cli.FullScreen(None, screen)
+    full.funds = [{"scheme": str(n), "as_of": "2026-11-30", "holdings": []} for n in range(5)]
+    full.press("a")
+    assert "Press d to remove one" in screen.shots[-1]
+
+
+def test_full_screen_shows_changes_after_enter(f, play):
+    f.import_bytes("old.xlsx", book(sheet(when="October 31, 2026", lines=((SOFT, "Soft", "IT", 40),))))
+    _, shots = play(["example flexi"], ["4", "enter", "enter", "q"])
+    assert "Press Enter to see what" in shots[-4] and "Exited" in shots[-1] and "2026-10-31 to 2026-11-30" in shots[-1]
+    _, shots = play(["example large"], ["4", "enter", "x", "q"])
+    assert any("Open the website" in shot for shot in shots)
+
+
+@pytest.mark.parametrize("size", [(20, 5), (60, 16), (80, 24), (109, 30), (110, 30), (125, 27), (300, 90)])
+def test_full_screen_fits_in_each_window(play, size):
+    keys = ["2", "3", "enter", "page down", "page down", "page up", "4", "1", "enter", "escape"]
+    _, shots = play(THREE, keys, size)
+    for shot in shots[3:]:
+        lines = shot.split("\n")
+        assert len(lines) <= size[1] and max(len(line) for line in lines) <= max(size[0], 80)
+
+
+def test_full_screen_needs_a_terminal(f):
+    with pytest.raises(ValueError, match="needs a terminal"):
+        cli.FullScreen(f, ui.Screen(ui.UI())).run([])
+    with pytest.raises(SystemExit):
+        cli.main([])
+
+
+def test_keys_of_a_real_terminal(monkeypatch):
+    screen = ui.Screen(ui.UI())
+    screen.typed = "a\033[A\033OB\033[5~\033[15~\r\x7fé\x00"
+    expected = ["a", "up", "down", "page up", "", "enter", "backspace", "é", ""]
+    assert [screen.key() for _ in expected] == expected
+    screen.typed = "\033"
+    assert screen.key() == "escape"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows does not have this kind of terminal")
+def test_full_screen_gives_the_terminal_back(f, tmp_path):
+    import pty
+    import termios
+
+    f.store.save_list(datetime.date.today().isoformat(), f.registry().schemes)
+    ours, theirs = pty.openpty()
+    before = termios.tcgetattr(theirs)
+    command = [sys.executable, "-m", "anveshi.cli", "--data", str(f.store.root), "screen", "example flexi"]
+    process = subprocess.Popen([*command, "--month", "2026-11"], stdin=theirs, stdout=theirs, stderr=theirs)
+    seen = b""
+    while b"q: quit" not in seen and process.poll() is None:
+        if select.select([ours], [], [], 1)[0]:
+            seen += os.read(ours, 9999)
+    assert b"Example Flexi Cap" in seen
+    os.write(ours, b"q")
+    assert process.wait(20) == 0
+    seen += os.read(ours, 9999)
+    assert b"\033[?1049l" in seen and termios.tcgetattr(theirs) == before
+
+
+class _Terminal(io.StringIO):
+    def isatty(self):
+        return True
+
+
+@pytest.mark.parametrize(
+    "level, start",
+    [
+        ("info", "\033[32mANVESHI-INFO: hello"),
+        ("warning", "\033[38;5;208mANVESHI-WARNING: hello"),
+        ("error", "\033[31mANVESHI-ERROR: hello"),
+    ],
+)
+def test_messages_have_a_tag_and_a_colour(monkeypatch, capsys, level, start):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    terminal = _Terminal()
+    with monkeypatch.context() as m:
+        m.setattr(sys, "stderr", terminal)
+        getattr(ui.UI(), level)("hello")
+        assert terminal.getvalue() == f"{start}\033[0m\n"
+        m.setenv("NO_COLOR", "1")
+        getattr(ui.UI(), level)("again")
+        assert terminal.getvalue().endswith(": again\n")
+    getattr(ui.UI(), level)("hello")  # Not a terminal: a file or a pipe.
+    out, err = capsys.readouterr()
+    assert out == "" and "\033" not in err and err.startswith("ANVESHI-")
+
+
+def test_json_output_has_no_messages(f, tmp_path, capsys):
+    sheet = tmp_path / "bad.csv"
+    sheet.write_text("hello")
+    data = ["--data", str(tmp_path)]
+    assert cli.main([*data, "--json", "import", str(sheet)]) == 1
+    assert json.loads(capsys.readouterr().out)["errors"]
+    assert cli.main([*data, "import", str(sheet)]) == 1
+    assert "ANVESHI-ERROR: Not imported" in capsys.readouterr().err
+
+
+def test_a_mistake_in_a_command_is_an_error_message(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["price"])
+    err = capsys.readouterr().err
+    assert err.startswith("ANVESHI-ERROR:") and "anveshi help price" in err
+
+
+# -----------------------------------------------------------------------------
+# Mistakes and damage: always a clear message, never a crash or a wrong number
+# -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name, content, message",
+    [
+        ("a.xlsx", b"", "is empty"),
+        ("a.xlsx", book(sheet())[:900], "damaged"),
+        ("a.xls", b"\xd0\xcf\x11\xe0" + b"x" * 600, "damaged"),
+        ("a.zip", b"PK\x03\x04xx", "damaged"),
+        ("a.xls", b"<html>blocked</html>", "web page"),
+        ("a.png", b"\x89PNG", "not a PDF, Excel, CSV"),
+        ("a.pdf", b"%PDF-1.4 x", "could not read"),
+        ("a.json", b"{bad", "JSON"),
+        ("a.json", b"[1]", "Each holding"),
+        ("a.csv", b"name,value\nX Fund,inf\n", "did not find holdings"),
+    ],
+)
+def test_wrong_files_give_a_clear_message(tmp_path, capsys, name, content, message):
+    (tmp_path / name).write_bytes(content)
+    assert cli.main(["--data", str(tmp_path / "data"), "lookthrough", str(tmp_path / name)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("ANVESHI-ERROR:") and message in err
+
+
+def test_missing_file_and_folder(tmp_path, capsys):
+    assert cli.main(["read", str(tmp_path / "nope.pdf")]) == 1 and cli.main(["read", str(tmp_path)]) == 1
+    err = capsys.readouterr().err
+    assert "did not find the file" in err and "is a folder" in err and "Errno" not in err
+
+
+def test_csv_files_of_european_excel(tmp_path):
+    file = tmp_path / "a.csv"
+    file.write_bytes("Fund Name;Units;NAV;Value\nA Fund;33,272;24,44;1.234,50\nB Fund;2;5,5;\n".encode("utf-16"))
+    assert [h["value"] for h in statements_of(file)] == [1234.5, 11]
+    file.write_text("Fund Name;Value\nA Fund;1,00,234.50\nB Fund;33.272\n")
+    assert [h["value"] for h in statements_of(file)] == [100234.5, 33.272]
+
+
+def statements_of(file):
+    return readers.StatementReader(file).read()
+
+
+def test_a_holding_without_a_value_is_not_silent(tmp_path):
+    (tmp_path / "a.csv").write_text("Fund Name,Value\nA Fund,5\nB Fund,\n")
+    reader = readers.StatementReader(tmp_path / "a.csv")
+    assert len(reader.read()) == 1 and "B Fund" in reader.notes[0]
+
+
+def test_damaged_saved_data_is_read_again(tmp_path):
+    first = tool(tmp_path, hdfc_web())
+    first.get("hdfc flexi cap")
+    for file in first.store.root.rglob("*.json"):
+        file.write_text("{bad")
+    assert tool(tmp_path, hdfc_web()).get("hdfc flexi cap")["holdings"]
+    assert not list(first.store.root.rglob("*.new"))
+
+
+def test_data_folder_that_cannot_be_used(tmp_path):
+    (tmp_path / "data").write_text("a file, not a folder")
+    with pytest.raises(ValueError, match="cannot save in the data folder"):
+        tool(tmp_path, hdfc_web()).get("hdfc flexi cap")
+
+
+def test_questions_without_sense(f):
+    with pytest.raises(ValueError, match="same fund"):
+        f.compare(["Example Flexi Cap Fund", "example flexi cap"])
+    with pytest.raises(ValueError, match="before the second"):
+        f.changes("Example Flexi Cap Fund", "2026-11", "2026-11")
+
+
+@pytest.mark.parametrize("answer", [None, [], {}, "", 5, [1], {"data": {"files": [1]}}, {"data": 1}])
+def test_a_changed_website_gives_the_steps(tmp_path, answer):
+    web = Web({sources.NAV_FILE: NAV, "https://cms.hdfcfund.com": answer})
+    with pytest.raises(sources.UserStepError):
+        tool(tmp_path, web).get("hdfc flexi cap")
+
+
+def test_a_site_that_is_down_is_not_tried_again():
+    client, calls = sources.WebClient(delay=0), []
+
+    def fail(*args, **kwargs):
+        calls.append(args)
+        raise requests.ConnectionError
+
+    client.session.request = fail
+    for _ in range(3):
+        with pytest.raises(sources.RefusedError, match="could not be reached"):
+            client.request("GET", "https://x.test/a")
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "error, code, message",
+    [
+        (KeyboardInterrupt(), 130, "You stopped"),
+        (TypeError("x"), 1, "The tool has a fault. Report this text: TypeError"),
+    ],
+)
+def test_no_traceback_for_the_user(monkeypatch, capsys, error, code, message):
+    def fail(*args):
+        raise error
+
+    monkeypatch.setattr(cli, "_run", fail)
+    assert cli.main(["init"]) == code
+    err = capsys.readouterr().err
+    assert message in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize(
+    "amc, address",
+    [
+        ("HDFC Mutual Fund", "https://cms.hdfcfund.com/en/hdfc/api/v2/disclosures/monthfortportfolio"),
+        ("ICICI Prudential Mutual Fund", "https://apps.digital.icicipruamc.com/nms/v1/downloads/files"),
+        ("Invesco Mutual Fund", "https://invescomutualfund.com/api/ClassificationCompleteMonthlyHoldings"),
+        (
+            "Motilal Oswal Mutual Fund",
+            "https://www.motilaloswalmf.com/content/aem-cloud-dept-backend-motilal-oswal/api/search-documents.json",
+        ),
+        (
+            "Nippon India Mutual Fund",
+            "https://mf.nipponindiaim.com/investor-service/downloads/factsheet-portfolio-and-other-disclosures",
+        ),
+        ("quant Mutual Fund", "https://quantmutual.com/statutorydisclosures.aspx/displaydisclouser"),
+    ],
+)
+def test_the_exact_address_of_each_source(amc, address):
+    web = Web({})
+    with pytest.raises(sources.RefusedError):
+        find_files(web, amc, "2026-08")
+    assert web.asked == [address]
+
+
+def test_the_code_stays_plain():
+    """No nested one-liners: a newcomer must be able to read each line."""
+    loops = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+    for file in pathlib.Path(core.__file__).parent.glob("*.py"):
+        for node in ast.walk(ast.parse(file.read_text("utf-8"))):
+            place = f"{file.name}, line {getattr(node, 'lineno', 0)}"
+            assert not isinstance(node, (ast.IfExp, ast.NamedExpr)), place
+            if isinstance(node, loops):
+                inside = [part for part in ast.walk(node) if isinstance(part, loops)]
+                assert len(inside) == 1 and len(node.generators) == 1, place
+
+
+# -----------------------------------------------------------------------------
+# Help and doctor
+# -----------------------------------------------------------------------------
+
+
+def test_help_shows_each_command(monkeypatch, capsys):
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert cli.main(["help"]) == 0
+    text = capsys.readouterr().out
+    shown = [name for names in cli.HelpCommand().groups.values() for name in names]
+    assert sorted(shown) == sorted(cli.COMMANDS)
+    for name in cli.COMMANDS:
+        assert re.search(rf"│ {name} +\w", text), name
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["--help"])
+    assert stop.value.code == 0 and capsys.readouterr().out == text
+
+
+@pytest.mark.parametrize("name", list(cli.COMMANDS))
+def test_help_for_one_command_has_examples_that_work(monkeypatch, capsys, name):
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert cli.main(["help", name]) == 0
+    text = capsys.readouterr().out
+    assert cli.COMMANDS[name].examples
+    for example in cli.COMMANDS[name].examples:
+        assert example in text
+        words = shlex.split(example)[1:]
+        if words:
+            assert cli._parser().parse_args(words).command == name
+    with pytest.raises(SystemExit):
+        cli.main([name, "--help"])
+    assert capsys.readouterr().out == text
+
+
+@pytest.mark.parametrize(
+    "words, message",
+    [
+        (["hlep"], "Did you mean: anveshi help?"),
+        (["docter"], "Did you mean: anveshi doctor?"),
+        (["hdfc", "flexi", "cap"], "put “get” before its name"),
+        (["compare"], "For help: anveshi help compare"),
+    ],
+)
+def test_a_wrong_command_gets_a_useful_message(capsys, words, message):
+    with pytest.raises(SystemExit) as stop:
+        cli.main(words)
+    assert stop.value.code == 2 and message in capsys.readouterr().err
+
+
+def test_help_for_an_unknown_command(capsys):
+    assert cli.main(["help", "comparr"]) == 1
+    assert "Did you mean: anveshi compare?" in capsys.readouterr().err
+
+
+class DoctorWeb:
+    """A pretend WebClient for the doctor."""
+
+    def __init__(self, bad=(), closed=(), problem="ConnectionError"):
+        self.bad, self.closed, self.problem = bad, closed, problem
+
+    def is_allowed(self, url):
+        name = next(name for name, address in sources.WEBSITES.items() if address == url)
+        if name in self.bad:
+            raise sources.RefusedError(f"site could not be reached ({self.problem})")
+        return name not in self.closed
+
+
+def examine(monkeypatch, tmp_path, web=None):
+    """Runs the doctor. Returns its result and its checks by name."""
+    monkeypatch.setattr(sources, "WebClient", lambda: web or DoctorWeb())
+    result = cli.Doctor(core.Store(tmp_path / "data"), ui.UI()).run()
+    return result, {check["check"]: check for check in result["checks"]}
+
+
+def test_doctor_on_a_good_computer(monkeypatch, tmp_path):
+    result, checks = examine(monkeypatch, tmp_path)
+    assert (
+        result["faults"] == 0 and checks["Packages"]["state"] == "OK" and checks["NSE"]["detail"].startswith("answers")
+    )
+    assert not (tmp_path / "data").exists()  # It changes nothing.
+
+
+def test_doctor_finds_websites_that_do_not_answer(monkeypatch, tmp_path):
+    result, checks = examine(monkeypatch, tmp_path, DoctorWeb(bad=["BSE"], closed=["quant"]))
+    assert result["faults"] == 0 and checks["BSE"]["state"] == checks["quant"]["state"] == "NOTE"
+    assert "manual download" in checks["quant"]["advice"]
+    result, checks = examine(monkeypatch, tmp_path, DoctorWeb(bad=["AMFI, list of funds"], problem="SSLError"))
+    assert result["faults"] == 1 and "date and time" in checks["AMFI, list of funds"]["advice"]
+    result, checks = examine(monkeypatch, tmp_path, DoctorWeb(bad=list(sources.WEBSITES)))
+    assert result["faults"] == 1 and "internet connection" in checks["All"]["advice"] and "NSE" not in checks
+
+
+def test_doctor_works_without_packages(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(core, "installed_version", lambda name: "")
+    monkeypatch.setenv("ANVESHI_DATA", str(tmp_path))
+    assert cli.main(["doctor"]) == 1
+    printed = capsys.readouterr()
+    assert "requests>=" in printed.out and "the package requests is missing" in printed.out
+    assert "Do the steps above" in printed.err
+
+
+def test_doctor_finds_a_package_that_does_not_load(monkeypatch, tmp_path):
+    monkeypatch.setitem(sys.modules, "liteparse", None)  # Python then refuses to import it.
+    result, checks = examine(monkeypatch, tmp_path)
+    assert result["faults"] == 2 and "liteparse" in checks["Packages"]["advice"]
+
+
+def test_doctor_finds_problems_with_saved_data(monkeypatch, tmp_path):
+    folder = tmp_path / "data/2026-08"
+    folder.mkdir(parents=True)
+    (folder / "broken.json").write_text("{", "utf-8")
+    _, checks = examine(monkeypatch, tmp_path)
+    assert "broken.json" in checks["Damaged files"]["advice"] and checks["Portfolios"]["detail"].startswith("0 saved")
+    (tmp_path / "file").write_text("", "utf-8")
+    result = cli.Doctor(core.Store(tmp_path / "file/data"), ui.UI()).run(is_offline=True)
+    assert result["faults"] == 1
+
+
+def test_doctor_does_not_show_the_home_folder(monkeypatch, tmp_path):
+    monkeypatch.setattr(pathlib.Path, "home", lambda: tmp_path)
+    result, _ = examine(monkeypatch, tmp_path)
+    assert all(str(tmp_path) not in check["detail"] for check in result["checks"])
+
+
+# -----------------------------------------------------------------------------
+# Requirements
+# -----------------------------------------------------------------------------
+
+
+def test_requirements_come_from_pyproject_and_are_here():
+    rows = {row["check"]: row for row in core.check_requirements()}
+    assert {"Python", "openpyxl", "xlrd", "defusedxml", "requests", "liteparse", "mcp", "Claude Code"} == set(rows)
+    assert rows["requests"]["required"] and not rows["mcp"]["required"]
+    assert core.missing_requirements() == []
+
+
+@pytest.mark.parametrize("version, detail", [("", "not installed"), ("2.4.9", "2.4.9 is too old; needs 2.31")])
+def test_missing_or_old_package_stops_with_the_command(monkeypatch, capsys, version, detail):
+    real = core.installed_version
+
+    def fake(name=""):
+        if name == "requests":
+            return version
+        return real(name)
+
+    monkeypatch.setattr(core, "installed_version", fake)
+    assert cli.main(["get", "hdfc flexi cap"]) == 1
+    err = capsys.readouterr().err
+    assert f"ANVESHI-ERROR: requests: {detail}" in err and "pip install 'requests>=2.31'" in err
+
+
+def test_optional_package_does_not_stop_the_tool(monkeypatch, f):
+    monkeypatch.setattr(core, "installed_version", lambda name="": "" if name == "mcp" else "99.0")
+    assert core.missing_requirements() == [] and core.check_setup(f)["ready"]
+    assert core.missing_requirements(["mcp"])[0]["check"] == "mcp"
+
+
+def test_old_python_is_reported(monkeypatch):
+    monkeypatch.setattr(core, "MIN_PYTHON", (99, 0))
+    assert "too old" in core.missing_requirements()[0]["detail"]
+
+
+@pytest.mark.parametrize(
+    "answers, works, code, message",
+    [
+        (["y"], True, 0, "installation is complete"),
+        (["maybe", "", "YES"], True, 0, "installation is complete"),
+        (["n"], True, 1, "run this command"),
+        (["y"], False, 1, "installation did not work"),
+    ],
+)
+def test_the_tool_asks_before_it_installs(monkeypatch, capsys, tmp_path, answers, works, code, message):
+    versions = {"requests": ""}
+    commands = []
+    real = core.installed_version
+
+    def fake_version(name=""):
+        return versions.get(name, real(name))
+
+    def fake_pip(command, **kwargs):
+        commands.append(command)
+        if works:
+            versions["requests"] = "2.99"
+
+    monkeypatch.setattr(core, "installed_version", fake_version)
+    monkeypatch.setattr(core.subprocess, "run", fake_pip)
+    monkeypatch.setattr(ui.UI, "can_ask", lambda self: True)
+    monkeypatch.setattr("builtins.input", lambda: answers.pop(0))
+    (tmp_path / "a.csv").write_text("Scheme Name,Benchmark\nA Fund,Nifty 50 TRI\n")
+    assert cli.main(["read", str(tmp_path / "a.csv")]) == code
+    out, err = capsys.readouterr()
+    assert message in err and answers == [] and len(commands) == (message != "run this command")
+    assert ("Nifty 50 TRI" in out) == (code == 0)  # After the installation, the command goes on.

@@ -1,0 +1,1464 @@
+# Copyright 2026 The Anveshi contributors
+# SPDX-License-Identifier: MIT
+"""Answers the questions: a fund name in, official information out.
+
+  Anveshi       one method for each question; the CLI and MCP server use it
+  Store         the portfolios that the tool already read, saved as JSON
+  LookThrough   what the user owns through all funds and shares together
+  Comparison    what two to five funds have in common
+  overlap       the overlap percentage of one pair of funds
+  changes       what a fund manager bought and sold between two dates
+  check_requirements   are the necessary packages and tools on this computer?
+  check_setup   what works now, and which other tools can add something
+
+Example:
+  tool = Anveshi(Store())
+  print(tool.get("hdfc flexi cap")["holdings"][0])
+"""
+
+import datetime
+import difflib
+import importlib
+import importlib.metadata
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+import anveshi
+from anveshi import readers
+from anveshi import sources
+
+SUFFIXES = (".xlsx", ".xlsm", ".xls", ".csv", ".zip")
+MONTHS_TO_TRY = 3  # Files usually appear about ten days after the month ends.
+MAX_FILES = 12  # For each fund, so that a question never copies a whole site.
+LIST_FILE = "schemes.json"
+MIN_PYTHON = (3, 10)
+MAX_COMPARED = 5  # More funds do not fit on a screen.
+FUND_OF_FUNDS_PCT = 50  # With more than this in other funds, `compare` opens those funds.
+
+
+class Anveshi:
+    """Answers questions about funds.
+
+    Attributes:
+        client: Makes the web requests.
+        exchange: Prices and corporate actions of NSE and BSE.
+        notes: Messages for the user about the last questions.
+        store: The saved portfolios.
+        today: The date of the question.
+    """
+
+    def __init__(self, store=None, client=None, today=None):
+        if store is None:
+            store = Store()
+        if client is None:
+            client = sources.WebClient()
+        if today is None:
+            today = datetime.date.today()
+        self.store = store
+        self.client = client
+        self.today = today
+        self.exchange = sources.Exchange(client, today)
+        self.notes = []
+        self.fund_list = None
+        self.without_date = []  # Funds in the last file that have no date, so they are not saved.
+
+    # Names.
+
+    def registry(self):
+        """Returns AMFI's list of funds. It is downloaded once a day.
+
+        If AMFI is not available, this is the saved list. If there is no saved
+        list, it is empty.
+        """
+        if self.fund_list is not None:
+            return self.fund_list
+        today = self.today.isoformat()
+        saved = self.store.read_list()
+        self.fund_list = sources.SchemeRegistry(saved["schemes"])
+        if saved["date"] == today:
+            return self.fund_list
+        try:
+            body = self.client.request("GET", sources.NAV_FILE).text
+            self.fund_list = sources.read_nav_file(body)
+        except (sources.RefusedError, readers.ParseError) as e:
+            self.notes.append(f"AMFI's scheme list is not available ({e}).")
+            if saved["date"]:
+                self.notes.append(f"The tool used the list from {saved['date']}.")
+            else:
+                self.notes.append("The tool used the fund name as you gave it.")
+            return self.fund_list
+        self.store.save_list(today, self.fund_list.schemes)
+        return self.fund_list
+
+    def find(self, name=""):
+        """Finds the fund that a name, an ISIN or the symbol of an ETF means.
+
+        Args:
+            name: What the user typed.
+
+        Returns:
+            The fund.
+
+        Raises:
+            sources.NotFoundError: No fund agrees, or several do.
+        """
+        registry = self.registry()
+        if registry.schemes:
+            isin = self._isin_of_symbol(name, registry)
+            if isin:
+                return registry.find(isin)
+            return registry.find(name)
+        amc = sources.amc_from_name(name)
+        if not amc:
+            raise sources.NotFoundError(f"The tool could not identify the fund house of “{name}”.")
+        return sources.Scheme(name, amc)
+
+    def _isin_of_symbol(self, name, registry):
+        """Returns the ISIN of an ETF from its symbol, for example NIFTYBEES. "" if it is not a symbol.
+
+        The exchange file is a download, so this looks there only for one word
+        that is not a part of the name of a fund.
+        """
+        symbol = name.strip().upper()
+        if not re.fullmatch(r"[A-Z0-9&\-]{3,20}", symbol) or readers.is_isin(symbol):
+            return ""
+        key = readers.key(name)
+        for scheme in registry.schemes:
+            if key in readers.key(scheme.name):
+                return ""
+        quote = self.exchange.quote(symbol)
+        if quote and quote["isin"].startswith("INF"):  # INF is a fund. A share has another start.
+            return quote["isin"]
+        return ""
+
+    # Questions about one fund.
+
+    def get(self, name="", month=""):
+        """Returns the holdings and the sectors of a fund.
+
+        Args:
+            name: Name or ISIN of the fund.
+            month: Month as YYYY-MM. If not given, the newest one.
+
+        Returns:
+            The portfolio (see `readers.PortfolioSheet.result`), with amc,
+            category and sectors.
+
+        Raises:
+            sources.NotFoundError: No fund agrees with the name, or several do.
+            sources.UserStepError: The user must download the file.
+            ValueError: The month is not correct.
+        """
+        scheme = self.find(name)
+        months = self._months_to_try(month)
+        first_problem = ""
+        for candidate in months:
+            found = self.store.find(scheme.name, candidate)
+            # If the site said no, do not ask again for an older month.
+            is_refused = "permit" in first_problem
+            if found is None and not is_refused:
+                found, problem = self._download(scheme, candidate)
+                if first_problem == "":
+                    first_problem = problem
+            if found is None:
+                continue
+            if first_problem:
+                self.notes.append(f"A newer file was not available: {first_problem}.")
+            found["amc"] = scheme.amc
+            found["category"] = scheme.category
+            found["sectors"] = sectors(found["holdings"])
+            return found
+        if first_problem == "":
+            first_problem = "the official page does not show a file for this fund that the tool can read"
+        page = sources.AMC_PAGES.get(scheme.amc)
+        raise sources.UserStepError(scheme.amc, months[0], first_problem, page)
+
+    def _months_to_try(self, month):
+        this_month = self.today.isoformat()[:7]
+        if month:
+            check_month(month)
+            if month > this_month:
+                raise ValueError(f"{month} is in the future.")
+            return [month]
+        months = []
+        for months_ago in range(1, MONTHS_TO_TRY + 1):
+            months.append(add_months(this_month, -months_ago))
+        return months
+
+    def _download(self, scheme, month):
+        """Downloads files until one contains the fund.
+
+        Args:
+            scheme: The fund.
+            month: Month as YYYY-MM.
+
+        Returns:
+            Two values: the portfolio or None, and the problem as text. If the
+            month is not published yet, there is no portfolio and no problem.
+        """
+        year, month_number = month.split("-")
+        source = sources.source_for(self.client, scheme.amc, scheme.name)
+        try:
+            files = _best_first(scheme.name, source.files(int(year), int(month_number)))
+        except sources.RefusedError as e:
+            return None, str(e)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return None, f"{scheme.amc} changed its website, and the tool cannot read it"
+        first_problem = ""
+        names = []
+        for url, _ in files[:MAX_FILES]:
+            try:
+                data = self.client.request("GET", url).content
+                saved = self.import_bytes(sources.file_name(url), data, url)
+            except (sources.RefusedError, readers.ParseError) as e:
+                if first_problem == "":
+                    first_problem = str(e)
+                continue
+            found = self.store.find(scheme.name, month)
+            if found is not None:
+                return found, ""
+            for item in saved:
+                if item["as_of"].startswith(month):
+                    names.append(item["scheme"])
+        if not names:
+            return None, first_problem
+        # The AMC can still use an old name. Show it, but do not guess.
+        problem = f"the AMC's files for {month} do not contain the name “{scheme.name}”"
+        similar = difflib.get_close_matches(scheme.name, names, n=3, cutoff=0.5)
+        if similar:
+            problem += f". Similar names: {'; '.join(similar)}"
+        return None, problem
+
+    def about(self, name=""):
+        """Returns NAV, expense ratio, size, benchmark, returns and risk.
+
+        Args:
+            name: Name or ISIN. The word direct or regular selects one plan.
+
+        Returns:
+            See `sources.AmfiFacts.about`.
+
+        Raises:
+            sources.NotFoundError: No fund agrees with the name, or several do.
+        """
+        scheme = self.find(name)
+        facts = sources.AmfiFacts(self.client, scheme, self.today, self.notes)
+        return facts.about(scheme.plans_for(name))
+
+    def price(self, name=""):
+        """Returns the last closing price of an ETF or a share.
+
+        Args:
+            name: Name of an ETF, or ISIN or symbol of an ETF or a share.
+
+        Returns:
+            See `sources.Exchange.quote`. For an ETF by name or ISIN, also its
+            NAV and the difference.
+
+        Raises:
+            sources.NotFoundError: The exchanges do not list it.
+            sources.RefusedError: The exchanges did not give a file.
+        """
+        code = name.strip().upper()
+        is_code = re.fullmatch(r"[A-Z0-9&\-]{1,20}", code)
+        if is_code and not code.startswith("INF"):  # INF is the ISIN of a fund.
+            quote = self.exchange.quote(code)
+            if quote:
+                return quote
+            if self.exchange.is_down():
+                raise sources.RefusedError(self.exchange.problem)
+        scheme = self.find(name)
+        for isin in scheme.isins:
+            quote = self.exchange.quote(isin)
+            if quote:
+                quote["scheme"] = scheme.name
+                self._add_nav(quote, scheme)
+                return quote
+        if self.exchange.is_down():
+            raise sources.RefusedError(self.exchange.problem)
+        raise sources.NotFoundError(
+            f"{scheme.name} is not in the exchange price files. Only ETFs and shares have an exchange price."
+        )
+
+    def _add_nav(self, quote, scheme):
+        """Adds the NAV of an ETF to its price, and the difference."""
+        for plan in scheme.plans:
+            if quote["isin"] in plan["isins"]:
+                ratio = quote["close"] / plan["nav"]
+                quote["nav"] = plan["nav"]
+                quote["nav_date"] = plan["date"]
+                quote["above_nav_pct"] = round(100 * (ratio - 1), 2)
+
+    # Questions that need more than one portfolio.
+
+    def changes(self, name="", old="", new=""):
+        """Returns what the fund manager bought and sold.
+
+        Args:
+            name: Name or ISIN of the fund.
+            old: First month as YYYY-MM. If not given, the one before `new`.
+            new: Second month. If not given, the newest one.
+
+        Returns:
+            See `changes`.
+
+        Raises:
+            sources.NotFoundError: No fund agrees with the name, or several do.
+            sources.UserStepError: The user must download a file.
+        """
+        after = self.get(name, new)
+        if not old:
+            old = add_months(after["as_of"][:7], -1)
+        before = self.get(name, old)
+        if before["as_of"] >= after["as_of"]:
+            raise ValueError(f"The first month must be before the second: {before['as_of']}, {after['as_of']}.")
+        result = changes(before, after)
+        jumps = result["possible_split_or_bonus"]
+        if jumps:
+            start = datetime.date.fromisoformat(before["as_of"])
+            end = datetime.date.fromisoformat(after["as_of"])
+            self.exchange.explain(jumps, start, end)
+            if self.exchange.problem:
+                self.notes.append(f"The tool could not confirm all splits and bonus issues: {self.exchange.problem}.")
+        return result
+
+    def compare(self, names=(), month=""):
+        """Returns the overlap of each pair of funds, and the shared holdings.
+
+        Args:
+            names: Two to five names or ISINs.
+            month: Month as YYYY-MM. If not given, the newest for each fund.
+
+        Returns:
+            See `Comparison.result`.
+
+        Raises:
+            ValueError: The number of funds is not correct, or two names mean
+                the same fund. `get` can raise other errors.
+        """
+        if len(names) < 2 or len(names) > MAX_COMPARED:
+            raise ValueError(
+                f"Give 2 to {MAX_COMPARED} funds, not {len(names)}. Put the name of each fund in quotation marks."
+            )
+        funds = []
+        schemes = []
+        for name in names:
+            fund = self.get(name, month)
+            if fund["scheme"] in schemes:
+                raise ValueError(f"Two names mean the same fund: {fund['scheme']}. Give different funds.")
+            schemes.append(fund["scheme"])
+            funds.append(self.prepare(fund, month))
+        return Comparison(funds).result()
+
+    def prepare(self, fund, month=""):
+        """Makes a portfolio ready for a `Comparison`.
+
+        Args:
+            fund: A portfolio from `get`.
+            month: The month that you used for `get`.
+
+        Returns:
+            A copy that shows what is really in the fund: the holdings of the
+            funds in a fund of funds, and one holding for all bars of a metal.
+        """
+        fund = self._open_fund_of_funds(fund, month)
+        return _with_one_code_for_metal(fund)
+
+    def _open_fund_of_funds(self, fund, month):
+        """Returns a fund of funds with the holdings of the funds in it. Other funds do not change.
+
+        Without this, a gold fund and the gold ETF that it owns have no overlap.
+        """
+        in_funds = sum(holding["weight_pct"] for holding in fund["holdings"] if holding["type"] == "fund")
+        if in_funds <= FUND_OF_FUNDS_PCT:
+            return fund
+        positions = []
+        for holding in fund["holdings"]:
+            if holding["weight_pct"] > 0:
+                positions.append({**holding, "value": holding["weight_pct"]})
+        inside = self.lookthrough(positions, month)
+        opened = {**fund, "holdings": [], "warnings": list(fund["warnings"])}
+        for holding in inside["holdings"]:
+            opened["holdings"].append({**holding, "weight_pct": holding["value"]})
+        for holding in inside["not_covered"]:
+            weight_pct = holding["weight_pct"] * inside["total_value"] / 100
+            opened["holdings"].append({
+                "isin": holding["isin"],
+                "name": holding["fund"],
+                "industry": None,
+                "type": "fund",
+                "weight_pct": weight_pct,
+            })
+            opened["warnings"].append(f"the tool could not open {holding['fund']}, so it is one holding here")
+        return opened
+
+    def lookthrough(self, positions=(), month=""):
+        """Returns the combined exposure of holdings that the user shared.
+
+        Args:
+            positions: Holdings from `readers.normalise_positions`.
+            month: Month as YYYY-MM. If not given, the newest for each fund.
+
+        Returns:
+            See `LookThrough.result`, with the problems of the funds
+            that the tool could not get.
+        """
+        problems = []
+        checked = []
+        for position in positions:
+            position = dict(position)  # Do not change the list of the caller.
+            if is_fund(position):
+                problem = self._find_fund_of(position, month)
+                if problem:
+                    problems.append({"fund": position["name"], "message": problem})
+            elif not position["isin"]:
+                quote = self.exchange.quote(position["name"])
+                if quote:
+                    position["isin"] = quote["isin"]
+                elif self.exchange.is_down():
+                    self.notes.append(
+                        f"The tool could not find the ISIN of {position['name']}: {self.exchange.problem}."
+                    )
+            checked.append(position)
+        result = LookThrough(self.store, month).result(checked)
+        result["problems"] = problems
+        return result
+
+    def _find_fund_of(self, position, month):
+        """Gets the portfolio of a fund that the user owns, and corrects its name.
+
+        Returns:
+            The problem as text, or "" if there is none.
+        """
+        query = position["name"]
+        if position["isin"] and self.registry().schemes:
+            query = position["isin"]
+        try:
+            position["name"] = self.get(query, month)["scheme"]
+        except (sources.UserStepError, sources.NotFoundError) as e:
+            return str(e)
+        return ""
+
+    # Files.
+
+    def import_bytes(self, name="", data=b"", url=""):
+        """Reads a portfolio file and saves each scheme in it.
+
+        Args:
+            name: File name.
+            data: Content of the file.
+            url: Address of the file, if the tool downloaded it.
+
+        Returns:
+            For each scheme: scheme, as_of, holdings (a count) and warnings.
+
+        Raises:
+            readers.ParseError: The file does not have a portfolio.
+        """
+        saved = []
+        self.without_date = []
+        for found in readers.PortfolioReader().read(name, data):
+            if not found["as_of"]:  # For example, a part of a fund that was closed. The others are good.
+                self.without_date.append(found["scheme"])
+                continue
+            if url:
+                found["source_url"] = url
+            self.store.save(found)
+            saved.append({
+                "scheme": found["scheme"],
+                "as_of": found["as_of"],
+                "holdings": len(found["holdings"]),
+                "warnings": found["warnings"],
+            })
+        if self.without_date and not saved:
+            raise readers.ParseError(f"{self.without_date[0]}: the file does not give a statement date")
+        if not saved:
+            raise readers.ParseError(f"{name} does not contain a portfolio table with ISINs and weights")
+        return saved
+
+    def import_paths(self, paths=()):
+        """Reads files that the user downloaded.
+
+        Args:
+            paths: Files or folders.
+
+        Returns:
+            The saved schemes, and a message for each file with a problem. One
+            bad file does not stop the others.
+        """
+        files = []
+        saved = []
+        errors = []
+        for path in paths:
+            path = pathlib.Path(path).expanduser()
+            if not path.is_dir():
+                files.append(path)
+                continue
+            inside = [file for file in sorted(path.rglob("*")) if file.suffix.lower() in SUFFIXES]
+            if not inside:
+                errors.append(f"The folder {path} does not have Excel, CSV or zip files.")
+            files.extend(inside)
+        for file in files:
+            try:
+                name, data = readers.read_file(file)
+                saved.extend(self.import_bytes(name, data))
+                for scheme in self.without_date:
+                    errors.append(f"{name}, {scheme}: the file does not give a statement date")
+            except readers.ParseError as e:
+                errors.append(str(e))
+        return saved, errors
+
+
+class Store:
+    """The saved data: plain JSON files, one for each fund and month.
+
+      ~/.anveshi/2026-11/hdfc-flexi-cap-fund.json
+      ~/.anveshi/schemes.json
+
+    Only this class knows how the data is saved. To use a database instead,
+    change this class and nothing else.
+
+    Attributes:
+        root: The data folder.
+    """
+
+    def __init__(self, root=""):
+        """Opens the data folder.
+
+        Args:
+            root: The folder. If not given, $ANVESHI_DATA or ~/.anveshi.
+        """
+        if not root:
+            root = os.environ.get("ANVESHI_DATA")
+        if not root:
+            root = pathlib.Path.home() / ".anveshi"
+        self.root = pathlib.Path(root)
+
+    def problem(self):
+        """Returns why the data folder cannot be used, or "" if it can."""
+        folder = self.root
+        while not folder.exists():  # The tool makes the folder later. Look at the one above it.
+            folder = folder.parent
+        if not folder.is_dir():
+            return f"{folder} is a file, not a folder"
+        if not os.access(folder, os.W_OK):
+            return f"you do not have permission to write in {folder}"
+        return ""
+
+    def write(self, name="", content=None):
+        """Writes a file in the data folder.
+
+        Args:
+            name: Name of the file.
+            content: Plain data: dicts, lists, text and numbers.
+
+        Raises:
+            ValueError: The folder cannot be used.
+        """
+        problem = self.problem()
+        if problem:
+            raise ValueError(
+                f"The tool cannot save in the data folder: {problem}. Use --data to select another folder."
+            )
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Write a new file, then rename it. If the tool stops, the old file stays.
+        new_path = path.with_name(f"{path.name}.{os.getpid()}.new")
+        new_path.write_text(json.dumps(content, indent=1, ensure_ascii=False) + "\n", "utf-8")
+        new_path.replace(path)
+
+    # The list of funds.
+
+    def read_list(self):
+        """Returns the saved list of funds: its date and its schemes.
+
+        If there is no list, the date is "" and there are no schemes.
+        """
+        saved = readers.read_json(self.root / LIST_FILE)
+        # A list from another version of the tool can have other fields.
+        if not isinstance(saved, dict) or saved.get("version") != anveshi.__version__:
+            return {"date": "", "schemes": []}
+        schemes = []
+        for item in saved["schemes"]:
+            scheme = sources.Scheme(item["name"], item["amc"], item["category"], item["isins"], item["plans"])
+            schemes.append(scheme)
+        return {"date": saved["date"], "schemes": schemes}
+
+    def save_list(self, date="", schemes=()):
+        """Saves the list of funds.
+
+        Args:
+            date: Today, as YYYY-MM-DD.
+            schemes: The funds.
+        """
+        items = [vars(scheme) for scheme in schemes]
+        self.write(LIST_FILE, {"version": anveshi.__version__, "date": date, "schemes": items})
+
+    # The portfolios.
+
+    def save(self, portfolio):
+        """Saves a portfolio.
+
+        Raises:
+            readers.ParseError: The portfolio does not have a date.
+        """
+        if not portfolio["as_of"]:
+            raise readers.ParseError(f"{portfolio['scheme']}: the file does not give a statement date")
+        month = portfolio["as_of"][:7]
+        file = _file_name_of(portfolio["scheme"])
+        self.write(f"{month}/{file}.json", portfolio)
+
+    def find(self, name="", month=""):
+        """Finds a saved portfolio.
+
+        Args:
+            name: Name of the fund. The spelling can be a little different.
+            month: Month as YYYY-MM. If not given, the newest one.
+
+        Returns:
+            The portfolio, or None.
+        """
+        months = [month]
+        if not month:
+            months = self._months()
+        for candidate in months:
+            portfolio = self._find_in_month(name, candidate)
+            if portfolio is not None:
+                return portfolio
+        return None
+
+    def _find_in_month(self, name, month):
+        same_name = []
+        almost_same_name = []
+        for portfolio in self._read_month(month):
+            saved_name = portfolio["scheme"]
+            if readers.key(saved_name) == readers.key(name):
+                same_name.append(portfolio)
+            if readers.loose_key(saved_name) == readers.loose_key(name):
+                almost_same_name.append(portfolio)
+        if same_name:
+            return same_name[-1]
+        if len(almost_same_name) == 1:
+            return almost_same_name[0]
+        return None
+
+    def _months(self):
+        """Returns the months in the data folder, newest first."""
+        months = []
+        for folder in self.root.glob("20??-??"):
+            if folder.is_dir():
+                months.append(folder.name)
+        return sorted(months, reverse=True)
+
+    def _read_month(self, month):
+        """Returns the portfolios of a month. Leaves out damaged files."""
+        check_month(month)
+        needed = {"scheme", "as_of", "holdings", "residual_pct", "warnings"}
+        portfolios = []
+        for file in sorted((self.root / month).glob("*.json")):
+            portfolio = readers.read_json(file)
+            if isinstance(portfolio, dict) and needed.issubset(portfolio):
+                portfolios.append(portfolio)
+        return portfolios
+
+    def check_files(self):
+        """Looks at the saved files, without a change.
+
+        Returns:
+            A dict with months, portfolios (how many) and damaged (the files
+            that the tool cannot read).
+        """
+        months = self._months()
+        portfolios = 0
+        damaged = []
+        for month in months:
+            files = list((self.root / month).glob("*.json"))
+            for file in files:
+                if readers.read_json(file) is None:
+                    damaged.append(str(file))
+                else:
+                    portfolios += 1
+        return {"months": months, "portfolios": portfolios, "damaged": damaged}
+
+
+def check_month(month=""):
+    """Returns the month if it has the form YYYY-MM.
+
+    The month becomes part of a path, so other text is not permitted.
+
+    Raises:
+        ValueError: The month has another form.
+    """
+    if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", month):
+        raise ValueError(f"Write the month like this: 2026-11. You gave: {month}")
+    return month
+
+
+def add_months(month="", count=1):
+    """Returns the month that is `count` months after a month (YYYY-MM)."""
+    year, number = month.split("-")
+    months = int(year) * 12 + int(number) - 1 + count
+    return f"{months // 12}-{months % 12 + 1:02d}"
+
+
+def _best_first(name, files):
+    """Puts the files whose title has the name of the fund first.
+
+    If there is such a file, the others are probably of no use. Three of them
+    stay, because a title can be wrong.
+    """
+    named = []
+    others = []
+    for url, title in files:
+        short_title = re.sub(r"\.\w+$", "", title)  # Without ".xlsx".
+        has_name = readers.key(name) in readers.key(short_title)
+        has_almost_name = readers.loose_key(name) in readers.loose_key(title)
+        if has_name or has_almost_name:
+            named.append((url, title))
+        else:
+            others.append((url, title))
+    if named:
+        return named + others[:3]
+    return others
+
+
+def _file_name_of(scheme_name):
+    """Returns a file name for a fund: letters, digits and hyphens only."""
+    name = re.sub(r"\(.*?\)", "", scheme_name.lower())
+    name = re.sub(r"[^a-z0-9]+", "-", name)
+    name = name.strip("-")[:100]
+    if not name:
+        return "fund"
+    return name
+
+
+# -----------------------------------------------------------------------------
+# Answers that need more than one portfolio. No downloads and no files here.
+# -----------------------------------------------------------------------------
+
+
+MAX_DEPTH = 3  # A fund of funds of funds.
+
+
+class LookThrough:
+    """Opens each fund that the user owns, and adds up the shares in them."""
+
+    def __init__(self, store=None, month=""):
+        """Prepares the answer.
+
+        Args:
+            store: The saved portfolios.
+            month: Month as YYYY-MM. If not given, the newest for each fund.
+        """
+        self.store = store
+        self.month = month
+        self.holdings = {}  # The combined holdings, by ISIN.
+        self.cash = 0.0
+        self.opened = []  # Funds that the tool could open.
+        self.not_covered = []  # Funds that the tool could not open.
+
+    def result(self, positions=()):
+        """Returns the combined exposure.
+
+        Args:
+            positions: Holdings from `readers.normalise_positions`.
+
+        Returns:
+            A dict with total_value, covered_pct, funds, not_covered,
+            cash_derivatives_other_pct, holdings, sectors and notes. In
+            holdings, `via` gives the part that comes through each fund.
+
+        Raises:
+            ValueError: The positions have no value.
+        """
+        total = sum(position["value"] for position in positions)
+        if total <= 0:
+            raise ValueError("The holdings have no value.")
+        for position in positions:
+            self._add_position(position, total)
+        not_covered_pct = sum(fund["weight_pct"] for fund in self.not_covered)
+        exact_weights = []  # Not rounded, so that the sectors add up correctly.
+        for holding in self.holdings.values():
+            weight_pct = 100 * holding["value"] / total
+            exact_weights.append({"industry": holding["industry"], "weight_pct": weight_pct})
+        return {
+            "total_value": round(total, 2),
+            "covered_pct": round(100 - not_covered_pct, 2),
+            "funds": self.opened,
+            "not_covered": self.not_covered,
+            "cash_derivatives_other_pct": round(100 * self.cash / total, 2),
+            "holdings": self._combined(total),
+            "sectors": sectors(exact_weights),
+            "notes": self._notes(positions),
+        }
+
+    def _add_position(self, position, total):
+        """Adds one holding of the user: a fund or a share."""
+        name = position["name"]
+        value = position["value"]
+        weight_pct = round(100 * value / total, 2)
+        fund = self.store.find(name, self.month)
+        if fund is not None:
+            self.opened.append({
+                "fund": name,
+                "filed_as": fund["scheme"],
+                "as_of": fund["as_of"],
+                "value": round(value, 2),
+                "weight_pct": weight_pct,
+                "warnings": fund["warnings"],
+            })
+            self._open(fund, value, name, 1, [position["isin"]])
+        elif is_fund(position):
+            self.not_covered.append({"fund": name, "isin": position["isin"], "weight_pct": weight_pct})
+        else:
+            share = {"isin": position["isin"], "name": name, "industry": None, "type": "equity"}
+            self._add(share, value, "direct")
+
+    def _open(self, fund, value, via, depth, open_isins):
+        """Adds the holdings of a fund, and of the funds in it.
+
+        Args:
+            fund: The portfolio to open.
+            value: Money that the user has in it.
+            via: Name of the fund that the user owns.
+            depth: 1 for that fund, 2 for a fund in it, and so on.
+            open_isins: Funds that are open now. Two funds can own each other,
+                and this stops an endless loop.
+        """
+        for holding in fund["holdings"]:
+            part = value * holding["weight_pct"] / 100
+            isin = holding["isin"]
+            inner_fund = None
+            if holding["type"] == "fund" and depth < MAX_DEPTH and isin not in open_isins:
+                inner_fund = self.store.find(holding["name"], self.month)
+            if inner_fund is None or inner_fund["scheme"] == fund["scheme"]:
+                self._add(holding, part, via)
+            else:
+                self._open(inner_fund, part, via, depth + 1, [*open_isins, isin])
+        self.cash += value * fund["residual_pct"] / 100
+
+    def _add(self, holding, value, via):
+        """Adds an amount of one share, bond or fund to the combined holdings."""
+        key = holding["isin"]
+        if not key:
+            key = holding["name"]
+        if key not in self.holdings:
+            self.holdings[key] = {
+                "isin": holding["isin"],
+                "name": holding["name"],
+                "industry": holding["industry"],
+                "type": holding["type"],
+                "value": 0.0,
+                "via": {},
+            }
+        known = self.holdings[key]
+        if not known["industry"]:
+            known["industry"] = holding["industry"]
+        known["value"] += value
+        known["via"][via] = known["via"].get(via, 0.0) + value
+
+    def _combined(self, total):
+        """Returns the holdings as per cent of the total, largest first."""
+        combined = []
+        for holding in _largest_first(self.holdings.values(), "value"):
+            via = {}
+            for fund in sorted(holding["via"], key=holding["via"].get, reverse=True):
+                via[fund] = round(100 * holding["via"][fund] / total, 4)
+            combined.append({
+                "isin": holding["isin"],
+                "name": holding["name"],
+                "industry": holding["industry"],
+                "type": holding["type"],
+                "weight_pct": round(100 * holding["value"] / total, 4),
+                "value": round(holding["value"], 2),
+                "via": via,
+            })
+        return combined
+
+    def _notes(self, positions):
+        notes = ["Fund weights are from each fund's statement date, not today."]
+        dates = {fund["as_of"] for fund in self.opened}
+        if len(dates) > 1:
+            notes.append("Funds have different statement dates; see as_of on each.")
+        without_isin = []
+        for position in positions:
+            if not position["isin"] and position["name"] in self.holdings:
+                without_isin.append(position["name"])
+        if without_isin:
+            notes.append(
+                f"No ISIN given for direct holdings {', '.join(without_isin)};"
+                " they are not merged with the same stock held through funds."
+            )
+        return notes
+
+
+def _largest_first(items, field):
+    """Sorts dicts by one number, without its sign."""
+    return sorted(items, key=lambda item: abs(item[field]), reverse=True)
+
+
+def is_fund(position):
+    """Returns True if a holding is a fund or an ETF, not a share."""
+    if position.get("type"):
+        kind = str(position["type"]).lower()
+        return kind in ("fund", "etf", "mf", "mutual fund")
+    if position["isin"]:
+        return position["isin"].startswith("INF")
+    name = position["name"].lower()
+    return " fund" in name or " etf" in name or "fof" in name
+
+
+def sectors(holdings=()):
+    """Adds up the weights of holdings by industry, largest first."""
+    total = {}
+    for holding in holdings:
+        industry = holding["industry"]
+        if not industry:
+            industry = "Unclassified"
+        total[industry] = total.get(industry, 0.0) + holding["weight_pct"]
+    result = []
+    for industry in sorted(total, key=total.get, reverse=True):
+        result.append({"industry": industry, "weight_pct": round(total[industry], 2)})
+    return result
+
+
+class Comparison:
+    """What two to five funds have in common.
+
+    Each fund gets a letter: A, B, C, D or E. The letters keep the tables small.
+    """
+
+    def __init__(self, funds=()):
+        """Sets the letters.
+
+        Args:
+            funds: Portfolios from `Anveshi.get`.
+        """
+        self.funds = funds
+        self.letters = "ABCDE"[: len(funds)]
+
+    def result(self):
+        """Returns the comparison as plain data.
+
+        Returns:
+            A dict with funds, pairs (highest overlap first), shared (holdings
+            that two or more funds have), in_all_count, industries and warnings.
+        """
+        industries = self._industries()
+        shared = self._shared()
+        in_all = [holding for holding in shared if holding["fund_count"] == len(self.funds)]
+        return {
+            "funds": self._funds(),
+            "pairs": self._pairs(industries),
+            "shared": shared,
+            "in_all_count": len(in_all),
+            "industries": industries,
+            "warnings": self._warnings(),
+        }
+
+    def _funds(self):
+        rows = []
+        for letter, fund in zip(self.letters, self.funds, strict=True):
+            rows.append({
+                "letter": letter,
+                "scheme": fund["scheme"],
+                "as_of": fund["as_of"],
+                "holdings_count": len(fund["holdings"]),
+                "new_pct": self._new_pct(fund),
+            })
+        return rows
+
+    def _new_pct(self, fund):
+        """Returns the part of a fund that no other fund here has.
+
+        If A has 5% of a share, and the largest weight in the others is 3%, then
+        2% is new.
+        """
+        largest = {}
+        for other in self.funds:
+            if other is fund:
+                continue
+            for holding in other["holdings"]:
+                isin = holding["isin"]
+                largest[isin] = max(largest.get(isin, 0.0), holding["weight_pct"])
+        new_pct = 0.0
+        for holding in fund["holdings"]:
+            new_pct += max(0.0, holding["weight_pct"] - largest.get(holding["isin"], 0.0))
+        return round(new_pct, 2)
+
+    def _pairs(self, industries):
+        pairs = []
+        for second in range(1, len(self.funds)):
+            for first in range(second):
+                both = overlap(self.funds[first], self.funds[second])
+                same_industries = self._same_industries(industries, self.letters[first], self.letters[second])
+                pairs.append({
+                    "pair": f"{self.letters[first]} + {self.letters[second]}",
+                    "first": both["a"],
+                    "second": both["b"],
+                    "overlap_pct": both["overlap_pct"],
+                    "shared_count": both["common_count"],
+                    "same_industries_pct": same_industries,
+                })
+        pairs.sort(key=lambda pair: (-pair["overlap_pct"], pair["pair"]))
+        return pairs
+
+    def _industries(self):
+        """Returns the weight of each industry in each fund, and its largest share. Largest industry first.
+
+        Only shares have an industry. For a bond, the files give a rating.
+        """
+        name_of = {}  # Fund houses write one name in different ways: "IT - Software", "It - Software".
+        industry_of = {}  # A few shares have another industry in another file. The first one counts.
+        found = {}
+        for letter, fund in zip(self.letters, self.funds, strict=True):
+            for holding in _largest_first(fund["holdings"], "weight_pct"):
+                name = holding["industry"] or ""
+                key = re.sub(r"[^a-z]", "", name.lower().replace("&", "and"))
+                if holding["type"] != "equity" or not key or holding["weight_pct"] <= 0:
+                    continue
+                key = industry_of.setdefault(holding["isin"], key)
+                name = name_of.setdefault(key, name)
+                if key not in found:
+                    found[key] = {"industry": name, "weights_pct": {}, "largest": {}}
+                weights = found[key]["weights_pct"]
+                weights[letter] = weights.get(letter, 0.0) + holding["weight_pct"]
+                found[key]["largest"].setdefault(letter, holding["name"])
+        industries = sorted(found.values(), key=lambda item: -sum(item["weights_pct"].values()))
+        for industry in industries:
+            for letter, weight_pct in industry["weights_pct"].items():
+                industry["weights_pct"][letter] = round(weight_pct, 2)
+        return industries
+
+    def _same_industries(self, industries, first, second):
+        """Returns the overlap of industries: the smaller weight of each one, added up.
+
+        None if one of the funds has no shares.
+        """
+        same = 0.0
+        total = {first: 0.0, second: 0.0}
+        for industry in industries:
+            weights = industry["weights_pct"]
+            same += min(weights.get(first, 0.0), weights.get(second, 0.0))
+            for letter in total:
+                total[letter] += weights.get(letter, 0.0)
+        if total[first] == 0 or total[second] == 0:
+            return None
+        return round(same, 2)
+
+    def _shared(self):
+        """Returns the holdings of two or more funds. Those that all the funds have come first."""
+        found = {}
+        for letter, fund in zip(self.letters, self.funds, strict=True):
+            for holding in fund["holdings"]:
+                isin = holding["isin"]
+                if isin not in found:
+                    found[isin] = {
+                        "isin": isin,
+                        "name": holding["name"],
+                        "type": holding["type"],
+                        "fund_count": 0,
+                        "weights_pct": {},
+                    }
+                found[isin]["fund_count"] += 1
+                found[isin]["weights_pct"][letter] = holding["weight_pct"]
+        shared = [holding for holding in found.values() if holding["fund_count"] > 1]
+        shared.sort(key=lambda holding: (-holding["fund_count"], -sum(holding["weights_pct"].values())))
+        return shared
+
+    def _warnings(self):
+        warnings = []
+        months = {fund["as_of"][:7] for fund in self.funds}
+        if len(months) > 1:
+            warnings.append(
+                "The funds have data from different months, so the overlap is not exact."
+                f" To compare one month, add --month {min(months)}."
+            )
+        for fund in self.funds:
+            compared = sum(holding["weight_pct"] for holding in fund["holdings"] if holding["weight_pct"] > 0)
+            if compared < 80:
+                warnings.append(
+                    f"The tool could compare only {compared:.0f}% of {fund['scheme']}."
+                    " The remainder is cash, derivatives or items without an ISIN."
+                )
+            for warning in fund["warnings"]:
+                warnings.append(f"{fund['scheme']}: {warning}")
+        return warnings
+
+
+def _with_one_code_for_metal(fund):
+    """Returns a fund whose bars of gold are one holding, and also its bars of silver.
+
+    Bars do not have a usual ISIN: each fund house has its own code for them.
+    Without this, two gold ETFs have no overlap.
+    """
+    holdings = []
+    bars = {}
+    for holding in fund["holdings"]:
+        isin = holding["isin"]
+        metal = re.search(r"\b(gold|silver)\b", holding["name"].lower())
+        if metal is None or not (isin.startswith("IDIA") or re.search("GOLD|SILVER", isin)):
+            holdings.append(holding)
+            continue
+        code = metal[1].upper()
+        if code not in bars:
+            bars[code] = {**holding, "isin": code, "name": code.capitalize(), "weight_pct": 0.0}
+            holdings.append(bars[code])
+        bars[code]["weight_pct"] += holding["weight_pct"]
+    return {**fund, "holdings": holdings}
+
+
+def overlap(a, b):
+    """Compares two funds.
+
+    The overlap is a sum over the shared holdings. For each one, it adds the
+    smaller of the two weights. This is the method in Annexure A of SEBI's
+    circular of 26 February 2026 on the categories of mutual fund schemes.
+
+    Args:
+        a: The first fund.
+        b: The second fund.
+
+    Returns:
+        A dict with overlap_pct and the common holdings, most important first.
+    """
+    weights_in_b = {holding["isin"]: holding["weight_pct"] for holding in b["holdings"]}
+    shared = []
+    overlap_pct = 0.0
+    for holding in a["holdings"]:
+        isin = holding["isin"]
+        if isin not in weights_in_b:
+            continue
+        a_pct = holding["weight_pct"]
+        b_pct = weights_in_b[isin]
+        shared.append({"isin": isin, "name": holding["name"], "a_pct": a_pct, "b_pct": b_pct})
+        smaller = min(a_pct, b_pct)
+        if smaller > 0:
+            overlap_pct += smaller
+    shared.sort(key=lambda item: min(item["a_pct"], item["b_pct"]), reverse=True)
+    return {
+        "a": a["scheme"],
+        "b": b["scheme"],
+        "a_as_of": a["as_of"],
+        "b_as_of": b["as_of"],
+        "overlap_pct": round(overlap_pct, 2),
+        "common_count": len(shared),
+        "common": shared,
+    }
+
+
+def changes(old, new, min_change_pct=1.0):
+    """Finds what the fund manager did between two dates.
+
+    The test is the quantity of shares, because weights also move with prices.
+
+    Args:
+        old: The fund at the first date.
+        new: The fund at the second date.
+        min_change_pct: A smaller change in quantity is not listed.
+
+    Returns:
+        A dict with lists of holdings: new, exited, added, cut,
+        possible_split_or_bonus and quantity_unknown.
+    """
+    before = {holding["isin"]: holding for holding in old["holdings"]}
+    after = {holding["isin"]: holding for holding in new["holdings"]}
+    bought = [_brief(holding) for holding in new["holdings"] if holding["isin"] not in before]
+    sold = [_brief(holding) for holding in old["holdings"] if holding["isin"] not in after]
+    added = []
+    cut = []
+    split_or_bonus = []
+    unknown = []
+    for isin, holding in after.items():
+        if isin not in before:
+            continue
+        old_holding = before[isin]
+        row = _brief(holding)
+        row["old_weight_pct"] = old_holding["weight_pct"]
+        if not old_holding["quantity"] or holding["quantity"] is None:
+            unknown.append(row)
+            continue
+        ratio = holding["quantity"] / old_holding["quantity"]
+        change_pct = 100 * (ratio - 1)
+        row["quantity_change_pct"] = round(change_pct, 2)
+        if _looks_like_split(ratio, row):
+            split_or_bonus.append(row)
+        elif abs(change_pct) < min_change_pct:
+            continue
+        elif change_pct > 0:
+            added.append(row)
+        else:
+            cut.append(row)
+    return {
+        "scheme": new["scheme"],
+        "from": old["as_of"],
+        "to": new["as_of"],
+        "new": bought,
+        "exited": sold,
+        "added": _largest_first(added, "quantity_change_pct"),
+        "cut": _largest_first(cut, "quantity_change_pct"),
+        "possible_split_or_bonus": split_or_bonus,
+        "quantity_unknown": unknown,
+        "warnings": old["warnings"] + new["warnings"],
+    }
+
+
+def _brief(holding):
+    return {"isin": holding["isin"], "name": holding["name"], "weight_pct": holding["weight_pct"]}
+
+
+def _looks_like_split(ratio, row):
+    """Returns True if many more shares have almost the same weight.
+
+    A split or bonus issue multiplies the quantity by 1.5, 2, 2.5 and so on, and
+    does not change the value.
+    """
+    nearest_half = round(ratio * 2) / 2
+    # 0.01 keeps the ratio of two very small weights near 1.
+    weight_ratio = (row["weight_pct"] + 0.01) / (row["old_weight_pct"] + 0.01)
+    many_more_shares = ratio >= 1.45
+    exact_multiple = abs(ratio - nearest_half) < 0.02
+    same_weight = 0.6 < weight_ratio < 1.6
+    return many_more_shares and exact_multiple and same_weight
+
+
+# -----------------------------------------------------------------------------
+# First-run check
+# -----------------------------------------------------------------------------
+
+
+def check_requirements():
+    """Checks the Python version, the packages and the other software.
+
+    The list of packages comes from pyproject.toml, through the installed package.
+
+    Returns:
+        One dict for each requirement, with these fields:
+          check: Name of the requirement.
+          ok: True if it is here, and new enough.
+          required: False if the tool works without it.
+          detail: What the tool found.
+          package: What to give to pip, or "" if pip cannot install it.
+    """
+    python_version = ".".join(str(part) for part in sys.version_info[:3])
+    python = {"check": "Python", "ok": True, "required": True, "detail": python_version, "package": ""}
+    if sys.version_info < MIN_PYTHON:
+        python["ok"] = False
+        python["detail"] = f"{python_version} is too old. Install Python 3.10 or newer."
+    rows = [python]
+    for package in _declared_packages():
+        rows.append(_check_package(package))
+
+    claude = {"check": "Claude Code", "ok": True, "required": False, "detail": "found", "package": ""}
+    if shutil.which("claude") is None:
+        claude["ok"] = False
+        claude["detail"] = "not found; necessary only to use Anveshi as an MCP server in Claude Code"
+    rows.append(claude)
+    return rows
+
+
+def missing_requirements(names=()):
+    """Returns the requirements that are not here, or are too old.
+
+    Args:
+        names: Optional packages that are necessary this time, for example "mcp".
+    """
+    missing = []
+    for row in check_requirements():
+        is_necessary = row["required"] or row["check"] in names
+        if is_necessary and not row["ok"]:
+            missing.append(row)
+    return missing
+
+
+def install_command(missing=()):
+    """Returns the command that installs the missing packages, as a list of words.
+
+    The list is empty if pip cannot install what is missing, for example Python.
+    """
+    packages = [row["package"] for row in missing if row["package"]]
+    if not packages:
+        return []
+    return [sys.executable, "-m", "pip", "install", *packages]
+
+
+def install(missing=()):
+    """Installs the missing packages. Ask the user first.
+
+    Returns:
+        True if nothing is missing after that.
+    """
+    # The results of the tool go to the output stream, so the text of pip goes to the error stream.
+    subprocess.run(install_command(missing), stdout=sys.stderr, check=False)
+    importlib.invalidate_caches()  # Python must look again for the new packages.
+    names = [row["check"] for row in missing]
+    return missing_requirements(names) == []
+
+
+def _declared_packages():
+    """Returns the packages in pyproject.toml: name, lowest version, and if it is required."""
+    lines = []
+    for distribution in importlib.metadata.distributions(name="anveshi"):
+        lines = distribution.requires or []
+        break
+    packages = []
+    for line in lines:  # For example: mcp>=1.2; extra == 'mcp'
+        found = re.match(r"([\w.-]+)\s*>=\s*([\d.]+)", line)
+        if not found or "extra == 'dev'" in line or 'extra == "dev"' in line:
+            continue
+        packages.append({"name": found[1], "version": found[2], "required": "extra" not in line})
+    return packages
+
+
+def _check_package(package):
+    name = package["name"]
+    needed = package["version"]
+    row = {"check": name, "ok": True, "required": package["required"], "detail": "", "package": f"{name}>={needed}"}
+    version = installed_version(name)
+    row["detail"] = f"{version} (needs {needed} or newer)"
+    if not version:
+        row["ok"] = False
+        row["detail"] = f"not installed; needs {needed} or newer"
+    elif _version_numbers(version) < _version_numbers(needed):
+        row["ok"] = False
+        row["detail"] = f"{version} is too old; needs {needed} or newer"
+    if name == "mcp" and not row["ok"]:
+        row["detail"] += "; necessary only for the MCP server"
+    return row
+
+
+def problem_with_package(name=""):
+    """Returns why Python cannot load an installed package, or "" if it can.
+
+    A package can be there and still not work, for example after an update of
+    the operating system.
+    """
+    try:
+        importlib.import_module(name)
+    except Exception as e:  # A package can fail in any way.
+        return f"{type(e).__name__}: {e}"
+    return ""
+
+
+def installed_version(name=""):
+    """Returns the version of an installed package, or "" if it is not installed."""
+    for distribution in importlib.metadata.distributions(name=name):
+        return distribution.version
+    return ""
+
+
+def _version_numbers(version):
+    """Changes "2.31" to [2, 31, 0], because the text "2.4" is not less than "2.31"."""
+    numbers = [int(part) for part in re.findall(r"\d+", version)[:3]]
+    while len(numbers) < 3:
+        numbers.append(0)
+    return numbers
+
+
+def check_setup(tool, available_tools=()):
+    """Checks what works now, and what would add something.
+
+    Args:
+        tool: The Anveshi object to check.
+        available_tools: Names of the MCP servers and tools that the user has.
+
+    Returns:
+        A dict with ready, requirements, core, optional and next_step.
+    """
+    folder = {"check": "Data folder", "ok": True, "detail": str(tool.store.root)}
+    problem = tool.store.problem()
+    if problem:
+        folder = {"check": "Data folder", "ok": False, "detail": problem}
+
+    count = len(tool.registry().schemes)
+    fund_list = {"check": "AMFI scheme list", "ok": True, "detail": f"{count} schemes"}
+    if count == 0:
+        fund_list = {"check": "AMFI scheme list", "ok": False, "detail": " ".join(tool.notes)}
+
+    requirements = check_requirements()
+    missing = missing_requirements()
+    return {
+        "ready": folder["ok"] and fund_list["ok"] and not missing,
+        "requirements": requirements,
+        "core": [folder, fund_list],
+        "optional": optional_tools(available_tools),
+        "next_step": "Give the name of a fund. You do not need the optional tools.",
+    }
+
+
+def optional_tools(available=()):
+    """Returns each optional need, and the tool the user has for it.
+
+    These are suggestions only: the tool needs nothing but the name of a fund.
+
+    Args:
+        available: Names of MCP servers and tools.
+    """
+    holdings = {
+        "capability": "holdings",
+        "adds": "Reads your holdings, so that you do not type fund names or values.",
+        "found": _names_with(r"kite|zerodha|groww|upstox|angel|dhan|fyers|icici.?direct|indmoney|broker", available),
+        "suggestion": "Kite MCP, or the MCP server of your broker if it has one",
+    }
+    exchange = {
+        "capability": "exchange",
+        "adds": "Gives live prices. Anveshi itself gives the last closing price.",
+        "found": _names_with(r"nse|bse|bhavcopy", available),
+        "suggestion": "An NSE or BSE MCP server",
+    }
+    needs = [holdings, exchange]
+    for need in needs:
+        if need["found"]:
+            need["suggestion"] = None
+    return needs
+
+
+def _names_with(words, names):
+    """Returns the names that have one of the words."""
+    # No letter before the word: "response" is not "nse".
+    pattern = re.compile(rf"(?<![a-z])(?:{words})", re.I)
+    return [name for name in names if pattern.search(name)]
+
+
+def configured_servers(home=None, folder=None):
+    """Returns the names of the MCP servers set up on this computer.
+
+    This reads the names only. The settings of a server can have secrets.
+
+    Args:
+        home: Home folder of the user.
+        folder: Folder of the current project.
+    """
+    if home is None:
+        home = pathlib.Path.home()
+    if folder is None:
+        folder = pathlib.Path.cwd()
+    files = [
+        home / ".claude.json",
+        home / ".config/Claude/claude_desktop_config.json",
+        home / "Library/Application Support/Claude/claude_desktop_config.json",
+        home / ".cursor/mcp.json",
+        folder / ".mcp.json",
+    ]
+    names = set()
+    for file in files:
+        settings = readers.read_json(file)
+        names.update(_server_names(settings))
+        if isinstance(settings, dict) and isinstance(settings.get("projects"), dict):
+            project = settings["projects"].get(str(folder))
+            names.update(_server_names(project))
+    return sorted(names)
+
+
+def _server_names(settings):
+    if not isinstance(settings, dict):
+        return []
+    servers = settings.get("mcpServers")
+    if not isinstance(servers, dict):
+        return []
+    return list(servers)

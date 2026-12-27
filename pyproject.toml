@@ -1,0 +1,68 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "anveshi"
+version = "0.12.0"
+description = "Anveshi: Find your fund. Give a fund name, get its official facts. CLI, MCP server and agent skill for Indian mutual funds and ETFs."
+readme = "README.md"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+license = "MIT"
+requires-python = ">=3.10"
+keywords = ["mutual-funds", "etf", "portfolio", "mcp", "india", "amfi", "overlap"]
+dependencies = ["openpyxl>=3.1", "xlrd>=2.0", "defusedxml>=0.7", "requests>=2.31", "liteparse>=2.23"]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2"]
+dev = ["pytest>=8", "mcp>=1.2", "ruff>=0.14"]
+
+[project.scripts]
+anveshi = "anveshi.cli:main"
+anveshi-mcp = "anveshi.mcp_server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/anveshi"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["*_test.py"]
+
+# Google Python Style Guide: https://google.github.io/styleguide/pyguide.html
+[tool.ruff]
+line-length = 120  # longer than in the Google guide, to keep the files short
+preview = true
+
+[tool.ruff.format]
+skip-magic-trailing-comma = true
+
+[tool.ruff.lint]
+select = [
+  "E", "W", "F",  # errors and layout
+  "I",            # order of imports
+  "N",            # names
+  "D",            # docstrings
+  "UP", "B",      # old Python, and frequent faults
+  "C901",         # functions that are too complex
+  "PLR0915",      # functions that are too long
+  "TID252",       # relative imports
+]
+ignore = [
+  "D107",    # the class docstring describes __init__
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D102", "D103", "E501"]  # sample data has long lines
+
+[tool.ruff.lint.isort]
+force-single-line = true
+force-sort-within-sections = true
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.pylint]
+max-statements = 40
