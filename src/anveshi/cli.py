@@ -1154,11 +1154,11 @@ class Doctor:
         if not ui.Screen(self.ui).is_possible():
             self._add("Full screen", "NOTE", "not possible here: this is a file, a pipe or Windows")
             return
-        size = shutil.get_terminal_size()
-        detail = f"{size.columns} columns and {size.lines} lines"
-        if size.columns < 60 or size.lines < 16:
+        columns, lines = ui.Screen(self.ui).size()
+        detail = f"{columns} columns and {lines} lines"
+        if columns < 60 or lines < 16:
             self._add("Full screen", "NOTE", f"{detail}: too small", "Make the window larger: 110 columns.")
-        elif size.columns < 110:
+        elif columns < 110:
             advice = "For two windows next to each other, make the terminal 110 columns wide."
             self._add("Full screen", "NOTE", f"{detail}: one window at a time", advice)
         else:

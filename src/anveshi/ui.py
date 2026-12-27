@@ -428,7 +428,8 @@ class Screen:
     def size(self):
         """Returns the number of columns and lines."""
         size = shutil.get_terminal_size()
-        return size.columns, size.lines
+        # Some terminals do not know their size and say 0. Python 3.10 passes that on.
+        return size.columns or 80, size.lines or 24
 
     def draw(self, lines=()):
         """Shows these lines, and nothing else."""

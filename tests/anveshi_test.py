@@ -1494,6 +1494,11 @@ def test_full_screen_gives_the_terminal_back(f, tmp_path):
     assert b"\033[?1049l" in seen and termios.tcgetattr(theirs) == before
 
 
+def test_a_terminal_without_a_size_gets_the_usual_one(monkeypatch):
+    monkeypatch.setattr(ui.shutil, "get_terminal_size", lambda: os.terminal_size((0, 0)))
+    assert ui.Screen(ui.UI()).size() == (80, 24)
+
+
 class _Terminal(io.StringIO):
     def isatty(self):
         return True
