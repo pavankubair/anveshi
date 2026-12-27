@@ -17,3 +17,31 @@ jobs:
       - run: ruff format --check src tests
       - run: ruff check src tests
       - run: pytest -q
+
+  # The steps for beginners in README.md, on new computers. The copy comes from this change, not from main.
+  beginner:
+    runs-on: ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Linux and macOS
+        if: runner.os != 'Windows'
+        run: |
+          python3 -m venv ~/anveshi-app
+          ~/anveshi-app/bin/pip install "anveshi @ https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip"
+          ~/anveshi-app/bin/anveshi help
+          ~/anveshi-app/bin/anveshi doctor
+      - name: Windows
+        if: runner.os == 'Windows'
+        run: |
+          py -m pip install "anveshi @ https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip"
+          py -m anveshi.cli help
+          py -m anveshi.cli doctor
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
