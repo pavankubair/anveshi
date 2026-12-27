@@ -542,6 +542,7 @@ class PortfolioSheet:
         self.scale = 1.0  # Multiply a printed weight by this for per cent.
         self.holdings = {}  # By ISIN.
         self.other = []
+        self.headings = []  # Rows with a weight that are probably the total of a section.
         self.without_weight = set()
         # Words in the rows that are not holdings.
         self.final_total_words = re.compile(
@@ -553,7 +554,7 @@ class PortfolioSheet:
         self.cash_words = re.compile(
             r"treps|tri-?party|reverse repo|\brepo\b|net current|net receiv"
             r"|net payable|clearing corp|\bccil\b|\bnca\b|\bcash\b|margin"
-            r"|other assets|other current|cblo|bank balance|term deposit",
+            r"|other assets|other current|cblo|bank balance|(term|fixed) deposit",
             re.I,
         )
         self.derivative_words = re.compile(
@@ -703,8 +704,9 @@ class PortfolioSheet:
             kind = "derivative"
         elif number(self._cell(row, "quantity")):
             kind = "unidentified"
-        else:
-            return  # A heading that shows the total of its section.
+        else:  # Most probably a heading that shows the total of its section.
+            self.headings.append({"name": label, "weight_pct": round(weight * self.scale, 6)})
+            return
         weight_pct = round(weight * self.scale, 6)
         self.other.append({"name": label, "kind": kind, "weight_pct": weight_pct})
 
@@ -806,6 +808,9 @@ class PortfolioSheet:
             unknown.sort(key=lambda item: abs(item["weight_pct"]), reverse=True)
             names = [item["name"][:50] for item in unknown[:3]]
             warning += f" (no ISIN given for: {'; '.join(names)})"
+        elif self.headings:
+            names = [f"{item['name'][:50]} {item['weight_pct']:.2f}%" for item in self.headings[-5:]]
+            warning += f" (rows that the tool did not count: {'; '.join(names)})"
         warnings.append(warning)
 
     def _check_values(self, warnings):

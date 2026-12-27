@@ -213,7 +213,10 @@ class Anveshi:
         for url, _ in files[: source.max_files]:
             try:
                 data = self.client.request("GET", url).content
-                saved = self.import_bytes(sources.file_name(url), data, url)
+                scheme_name = ""
+                if source.is_exact:
+                    scheme_name = scheme.name
+                saved = self.import_bytes(sources.file_name(url), data, url, scheme_name)
             except (sources.RefusedError, readers.ParseError) as e:
                 if first_problem == "":
                     first_problem = str(e)
@@ -455,13 +458,14 @@ class Anveshi:
 
     # Files.
 
-    def import_bytes(self, name="", data=b"", url=""):
+    def import_bytes(self, name="", data=b"", url="", scheme_name=""):
         """Reads a portfolio file and saves each scheme in it.
 
         Args:
             name: File name.
             data: Content of the file.
             url: Address of the file, if the tool downloaded it.
+            scheme_name: The fund, if the file has one fund and can give it another name.
 
         Returns:
             For each scheme: scheme, as_of, holdings (a count) and warnings.
@@ -471,7 +475,10 @@ class Anveshi:
         """
         saved = []
         self.without_date = []
-        for found in readers.PortfolioReader().read(name, data):
+        portfolios = list(readers.PortfolioReader().read(name, data))
+        if scheme_name and len(portfolios) == 1:
+            portfolios[0]["scheme"] = scheme_name
+        for found in portfolios:
             if not found["as_of"]:  # For example, a part of a fund that was closed. The others are good.
                 self.without_date.append(found["scheme"])
                 continue
