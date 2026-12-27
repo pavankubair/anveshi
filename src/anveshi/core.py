@@ -34,7 +34,6 @@ from anveshi import sources
 
 SUFFIXES = (".xlsx", ".xlsm", ".xls", ".csv", ".zip")
 MONTHS_TO_TRY = 3  # Files usually appear about ten days after the month ends.
-MAX_FILES = 12  # For each fund, so that a question never copies a whole site.
 LIST_FILE = "schemes.json"
 MIN_PYTHON = (3, 10)
 MAX_COMPARED = 5  # More funds do not fit on a screen.
@@ -211,7 +210,7 @@ class Anveshi:
             return None, f"{scheme.amc} changed its website, and the tool cannot read it"
         first_problem = ""
         names = []
-        for url, _ in files[:MAX_FILES]:
+        for url, _ in files[: source.max_files]:
             try:
                 data = self.client.request("GET", url).content
                 saved = self.import_bytes(sources.file_name(url), data, url)
@@ -347,12 +346,22 @@ class Anveshi:
             )
         funds = []
         schemes = []
+        missing = []
         for name in names:
-            fund = self.get(name, month)
+            try:
+                fund = self.get(name, month)
+            except sources.UserStepError as e:
+                missing.append(e)  # Try the others too, so that the user sees all the steps at one time.
+                continue
             if fund["scheme"] in schemes:
                 raise ValueError(f"Two names mean the same fund: {fund['scheme']}. Give different funds.")
             schemes.append(fund["scheme"])
             funds.append(self.prepare(fund, month))
+        if len(missing) == 1:
+            raise missing[0]
+        if missing:
+            steps = "\n\n".join(str(problem) for problem in missing)
+            raise sources.RefusedError(f"The tool needs {len(missing)} files that it did not get.\n\n{steps}")
         return Comparison(funds).result()
 
     def prepare(self, fund, month=""):
@@ -637,6 +646,8 @@ class Store:
         almost_same_name = []
         for portfolio in self._read_month(month):
             saved_name = portfolio["scheme"]
+            if saved_name.lower() == name.lower():  # Some ETFs have a file for Growth and one for IDCW.
+                return portfolio
             if readers.key(saved_name) == readers.key(name):
                 same_name.append(portfolio)
             if readers.loose_key(saved_name) == readers.loose_key(name):
@@ -1081,7 +1092,12 @@ class Comparison:
             )
         for fund in self.funds:
             compared = sum(holding["weight_pct"] for holding in fund["holdings"] if holding["weight_pct"] > 0)
-            if compared < 80:
+            if compared < 10:
+                warnings.append(
+                    f"{fund['scheme']} keeps almost all its money in cash and loans of some days, not in shares."
+                    " For this reason, an overlap of 0% is normal."
+                )
+            elif compared < 80:
                 warnings.append(
                     f"The tool could compare only {compared:.0f}% of {fund['scheme']}."
                     " The remainder is cash, derivatives or items without an ISIN."

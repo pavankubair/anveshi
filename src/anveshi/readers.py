@@ -574,7 +574,8 @@ class PortfolioSheet:
             A dict with these fields:
               scheme: Name of the scheme, as the fund house writes it.
               as_of: Statement date as YYYY-MM-DD, or None.
-              holdings: Securities with an ISIN, largest first. Each one has
+              holdings: Securities with an ISIN, largest first. A cash ETF can
+                have none. Each one has
                 isin, name, industry, type, quantity, value and weight_pct.
               other: Cash, derivatives, and rows without an ISIN.
               isin_weight_pct: Sum of the holdings.
@@ -589,6 +590,8 @@ class PortfolioSheet:
         if not self._find_scale():
             return None
         self._sort_rows()
+        if not self.holdings and not self._is_cash_fund():
+            return None
         missing = self._recover_tiny_weights()
 
         above = []  # The filled cells above the table.
@@ -651,23 +654,30 @@ class PortfolioSheet:
         """Finds if 5.4% is written as 5.4 or as 0.054. The total shows it.
 
         Returns:
-            False if the rows have no holdings or no weights.
+            False if the rows have no weights.
         """
-        has_holdings = False
         largest = 0.0
         if self.final_total:
             largest = abs(self.final_total)
-        for isin, _, weight, _ in self.body:
-            if isin:
-                has_holdings = True
+        for _, _, weight, _ in self.body:
             if weight is not None:
                 largest = max(largest, abs(weight))
-        if not has_holdings or largest == 0:
+        if largest == 0:
             return False
         self.scale = 1.0
         if largest <= 1.6:
             self.scale = 100.0
         return True
+
+    def _is_cash_fund(self):
+        """Returns True if a sheet without an ISIN is the portfolio of a cash ETF, and not another table.
+
+        Such a fund lends its money for one night (TREPS), and that has no ISIN.
+        """
+        if not self.final_total or "isin" not in self.columns:
+            return False
+        cash_pct = sum(item["weight_pct"] for item in self.other if item["kind"] == "cash")
+        return abs(self.final_total * self.scale - 100) <= 1 and abs(cash_pct - 100) <= 5
 
     # Step 2: what each row is.
 

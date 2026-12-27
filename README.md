@@ -1,38 +1,270 @@
 # Anveshi: Find your fund
 
-Give a fund name. Get its official facts.
+Type the name of an Indian mutual fund or ETF. Anveshi shows you what is inside it.
 
-```bash
-anveshi get parag parikh flexi cap
+It is free. You do not need an account, a broker or a login. It only **shows** information: it cannot buy, sell or
+move your money.
+
+This page has two parts:
+
+- **[Part 1: Start here](#part-1-start-here).** For everyone. You do not need to know anything about computers.
+- **[Part 2: More details](#part-2-more-details).** For people who want all the options, or want to change the code.
+
+---
+
+# Part 1: Start here
+
+You need:
+
+- a **computer** (Windows, Mac or Linux). A phone or a tablet does not work.
+- the **internet**.
+- about **15 minutes**, the first time only.
+
+You will copy some lines from this page and paste them into a window called the **terminal**. The terminal is a
+window where you type to the computer instead of clicking. You cannot break anything with the lines on this page.
+
+**How to copy a line from this page:** move the mouse over a grey box. A small button with two squares appears on its
+right side. Click it. The whole box is now copied.
+
+Now go to your computer: **[Windows](#windows)**, **[Mac](#mac)** or **[Linux](#linux)**.
+
+> Not sure which one you have? If there is an apple on the back or on the keyboard side of the screen, it is a Mac. If
+> there is a key with a small window on it, it is almost always Windows.
+
+## Windows
+
+**Step 1. Get Python.** Anveshi needs this free program.
+
+1. Open this page: <https://www.python.org/downloads/>
+2. Click the big button **Download Python install manager**.
+3. Open the file that you downloaded. It is in your **Downloads** folder.
+4. Click **Install**, and wait until it is ready.
+
+**Step 2. Open the terminal.**
+
+1. Press the key with the small window on your keyboard.
+2. Type `terminal`, and press **Enter**. (If nothing is found, type `powershell`, and press **Enter**.)
+
+A window with text opens. That is correct.
+
+**Step 3. Install Anveshi.** Copy this box:
+
+<!-- steps: windows -->
+```powershell
+py -m pip install "anveshi[mcp] @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
 ```
 
-The tool finds the fund in AMFI's scheme list, goes to the fund house (AMC), gets the newest monthly
-portfolio file and shows every stock and sector. You do not need a file, a broker, a login or a portfolio.
+Click in the terminal window, press **Ctrl** and **V** together, then press **Enter**. If it asks a question, press
+**Y**, then **Enter**. A lot of text appears. Wait until it stops. This can take some minutes.
+
+You can see yellow lines with the word WARNING. That is normal.
+
+**Step 4. Ask your first question.** Copy this box, paste it into the terminal, and press **Enter**:
+
+```powershell
+py -m anveshi.cli get icici prudential multicap
+```
+
+Now look at [What do you see?](#what-do-you-see)
+
+> **Remember this on Windows:** where this page says `anveshi`, type `py -m anveshi.cli`.
+
+## Mac
+
+**Step 1. Get Python.** Anveshi needs this free program.
+
+1. Open this page: <https://www.python.org/downloads/>
+2. Click the big button that starts with **Download Python**.
+3. Open the file that you downloaded. It is in your **Downloads** folder.
+4. Click **Continue** until it says **Install**. Click **Install**, and type the password of your Mac if it asks.
+
+**Step 2. Open the terminal.**
+
+1. Press the **Command** key (⌘) and the **space bar** together.
+2. Type `terminal`, and press **Return**.
+
+A window with text opens. That is correct.
+
+**Step 3. Install Anveshi.** Copy this box:
+
+<!-- steps: mac -->
+```bash
+python3 -m venv ~/anveshi-app
+~/anveshi-app/bin/pip install "anveshi[mcp] @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
+mkdir -p ~/.local/bin
+ln -sf ~/anveshi-app/bin/anveshi ~/anveshi-app/bin/anveshi-mcp ~/.local/bin/
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+```
+
+Click in the terminal window, press **Command** and **V** together, then press **Return**. A lot of text appears. Wait
+until it stops. This can take some minutes.
+
+**Step 4. Close the terminal window and open it again**, as in step 2. Without this, the Mac does not find Anveshi.
+
+**Step 5. Ask your first question.** Copy this box, paste it into the terminal, and press **Return**:
+
+```bash
+anveshi get icici prudential multicap
+```
+
+Now look at [What do you see?](#what-do-you-see)
+
+## Linux
+
+These steps are for Ubuntu, Linux Mint and Debian.
+
+**Step 1. Open the terminal.** Press **Ctrl**, **Alt** and **T** together. A window with text opens. That is correct.
+
+**Step 2. Get Python.** Copy this box:
+
+```bash
+sudo apt install -y python3-venv
+```
+
+Click in the terminal window, press **Ctrl**, **Shift** and **V** together, then press **Enter**. It asks for the
+password of your computer. Type it and press **Enter**. **You do not see anything while you type the password.** That
+is normal.
+
+**Step 3. Install Anveshi.** Copy this box, paste it in the same way, and press **Enter**:
+
+<!-- steps: linux -->
+```bash
+python3 -m venv ~/anveshi-app
+~/anveshi-app/bin/pip install "anveshi[mcp] @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
+mkdir -p ~/.local/bin
+ln -sf ~/anveshi-app/bin/anveshi ~/anveshi-app/bin/anveshi-mcp ~/.local/bin/
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+```
+
+A lot of text appears. Wait until it stops. This can take some minutes.
+
+**Step 4. Close the terminal window and open it again**, as in step 1. Without this, the computer does not find Anveshi.
+
+**Step 5. Ask your first question.** Copy this box, paste it into the terminal, and press **Enter**:
+
+```bash
+anveshi get icici prudential multicap
+```
+
+Now look at [What do you see?](#what-do-you-see)
+
+## What do you see?
+
+After some seconds you see tables like these. The numbers here are from 31 August 2026, and the list is shorter.
+
+```text
+╭─ ICICI Prudential Multi Cap Fund ────────────────────────────────────────────╮
+│ Fund house                   ICICI Prudential Mutual Fund                    │
+│ Date                         2026-08-31                                      │
+│ Holdings                     164                                             │
+│ Cash, derivatives and other  2.02%                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Holdings ───────────────────────────────────────────────────────────────────╮
+│ HOLDING                                   INDUSTRY                  WEIGHT % │
+│ Vedanta Aluminium Metal Ltd.              Non - Ferrous Metals          2.86 │
+│ Apar Industries Ltd.                      Electrical Equipment          2.72 │
+│ BSE Ltd.                                  Capital Markets               2.59 │
+│ Ultratech Cement Ltd.                     Cement & Cement Products      2.45 │
+│ Jindal Steel Ltd.                         Ferrous Metals                2.41 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Industries ─────────────────────────────────────────────────────────────────╮
+│ INDUSTRY                                      WEIGHT %  0% TO 100%           │
+│ Electrical Equipment                              9.31  ██░░░░░░░░░░░░░░░░░░ │
+│ Industrial Products                               7.97  ██░░░░░░░░░░░░░░░░░░ │
+│ Auto Components                                   7.79  ██░░░░░░░░░░░░░░░░░░ │
+│ Chemicals & Petrochemicals                        6.97  █░░░░░░░░░░░░░░░░░░░ │
+│ Finance                                           6.83  █░░░░░░░░░░░░░░░░░░░ │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+- **Holdings:** the companies that the fund owns. In this example, ₹2.86 of each ₹100 in the fund is in the first one.
+- **Industries:** the kinds of business. A longer bar means more of your money is there.
+- **Date:** the last day of a month. Fund houses publish this list once a month.
+
+**It works!** Now put the name of your own fund after the word `get`. Capital letters do not matter. If several funds
+have almost the same name, Anveshi shows a list. Type the question again with a full name from that list.
+
+## Questions that you can ask
+
+| You want to know | Type this, and press Enter |
+|---|---|
+| What is in my fund? | `anveshi get icici prudential multicap` |
+| What does it cost, and how did it do? | `anveshi about icici prudential multicap` |
+| What did the fund manager buy and sell? | `anveshi changes icici prudential multicap` |
+| Are my two funds almost the same? | `anveshi compare "icici prudential multicap" "parag parikh flexi cap"` |
+| What is the price of an ETF? | `anveshi price niftybees` |
+| What else can it do? | `anveshi help` |
+
+For `compare`, put each name between `"` marks, as in the example.
+
+On Windows, type `py -m anveshi.cli` in place of `anveshi`.
+
+## If something goes wrong
+
+| You see | Do this |
+|---|---|
+| `anveshi: command not found` | Close the terminal, open it again, and try once more. If it still says this, do the step "Install Anveshi" again. |
+| `py` or `python3` is not found or not recognized | Python is not there. Do the step "Get Python" again. Then open a **new** terminal window. |
+| `externally-managed-environment` | You are on Linux and used the Windows box. Use the box under [Linux](#linux). |
+| Nothing happens for a long time | Wait 2 minutes. To stop, press **Ctrl** and **C** together. This is safe. |
+| `The tool did not get the file from …` | That fund house does not give its file to programs. See the next section. |
+| Something else | Type `anveshi doctor`, and press **Enter**. It looks for the problem and tells you what to do. |
+
+Still no success? [Tell us here](https://github.com/pavankubair/anveshi/issues/new). Copy the text from the terminal into
+your message. Do not write passwords, folio numbers or your PAN: everyone can read that page.
+
+### If a fund house does not give its file
+
+Some fund houses permit only people to download the file, not programs. HDFC, HSBC, Invesco and Nippon India can do
+this. Anveshi then shows you a web address. You can get the file yourself:
+
+1. Open that web address in your internet browser, and download the **monthly portfolio** file of the newest month.
+   It goes to your **Downloads** folder.
+2. In the terminal, type `anveshi import` and then **one space**. Do not press Enter yet.
+3. Open your Downloads folder. Hold the file with the mouse, move it onto the terminal window, and let go. The terminal
+   writes the name of the file for you.
+4. Press **Enter**. Then ask your question again.
+
+## Words on the screen
+
+| Word | Meaning |
+|---|---|
+| Mutual fund | Many people put their money together, and a manager buys shares or bonds with it |
+| ETF | A fund that you buy and sell on the stock exchange, like a share |
+| Fund house (AMC) | The company that runs the fund, for example ICICI Prudential |
+| Holding | One thing that the fund owns, for example shares of a bank |
+| Weight % | How many of each ₹100 in the fund are in that holding |
+| NAV | The price of one unit of the fund |
+| Expense ratio | What the fund house takes each year, for each ₹100. Lower is cheaper |
+| Direct and Regular | The same fund. Regular costs more, because it pays a distributor |
+| Overlap | How much of two funds is the same |
+
+Anveshi shows facts. It does not tell you what to buy or sell. For that, speak to a registered investment adviser.
+
+## Get the newest version, or remove Anveshi
+
+**Newest version:** type `anveshi update`, and press **Enter**. It asks before it installs. If it says that there is no
+public version yet, do the step "Install Anveshi" again.
+
+**Remove it on Windows:** paste this line. If it asks a question, press **Y**, then **Enter**.
+
+```powershell
+py -m pip uninstall anveshi
+```
+
+**Remove it on a Mac or on Linux:** open your home folder, and delete the folder **anveshi-app**.
+
+---
+
+# Part 2: More details
+
+Anveshi finds the fund in AMFI's scheme list, goes to the fund house (AMC), gets the newest monthly portfolio file and
+shows every stock and sector. Use it as a **command line tool**, an **MCP server** or an **agent skill**. All three run
+the same code.
 
 **For personal, non-commercial use.** See [Personal use](#personal-use).
 
-Use it as a **command line tool**, an **MCP server** or an **agent skill**. All three run the same code.
-
-## Quick start
-
-You need Linux or macOS, and Python 3.10 or newer. Copy these lines into a terminal, in the folder that has `anveshi.zip`:
-
-```bash
-unzip anveshi.zip && cd anveshi
-python3 -m venv .venv && .venv/bin/pip install .
-mkdir -p ~/.local/bin && ln -sf "$PWD/.venv/bin/anveshi" "$PWD/.venv/bin/anveshi-mcp" ~/.local/bin/
-anveshi init
-```
-
-`init` checks what is on your computer, and asks before it installs something. Then ask for a fund:
-
-```bash
-anveshi get hdfc flexi cap
-```
-
-For all commands, run `anveshi help`. If there is a problem, run `anveshi doctor`.
-
-## Status: version 0.14.0, prototype
+## Status: version 0.15.0, prototype
 
 | Information | Source | Tested on |
 |---|---|---|
@@ -46,55 +278,35 @@ For all commands, run `anveshi help`. If there is a problem, run `anveshi doctor
 
 **First live test, 27 December 2026, on one computer in Sweden with version 0.11.0:** the list of funds, ICICI
 Prudential, Motilal Oswal, Parag Parikh and the prices of NSE and BSE worked. HDFC and Invesco refused (HTTP 403).
-Version 0.12.0 repairs quant, JM Financial and the list of splits, but it is not tested live yet. A website can
+Later versions repair quant, JM Financial, SBI, Zerodha and the list of splits, but these are not tested live yet. A website can
 answer differently in your country. Run `anveshi selftest` to test everything on your computer.
 
 - **Fund manager:** only from a factsheet or SID that you give. AMFI does not publish it.
-- **Seven AMCs have their own source:** HDFC, ICICI Prudential, Invesco, JM Financial, Motilal Oswal,
-  Nippon India, quant. HDFC, Invesco and Nippon India can refuse. The tool then shows how to do it by hand.
+- **Nine AMCs have their own source:** HDFC, ICICI Prudential, Invesco, JM Financial, Motilal Oswal,
+  Nippon India, quant, SBI, Zerodha. HDFC, Invesco and Nippon India can refuse. The tool then shows how to do it by hand.
 - **Other AMCs:** the tool reads the links on the AMC's official disclosure page. This does not work if the
   page builds its links with JavaScript. The tool then tells you what to do.
 - **India only** for now.
 
-## Install
+## Install from the source code
 
-You need Linux or macOS, Python 3.10 or newer, and an internet connection.
-
-**1. Get the code and go into the folder.** Select one of these two ways. Steps 2 to 4 are the same for both.
-
-With `git clone` (best if you want to change the code or get updates with `git pull`):
+Most people do not need this. The steps in [Part 1](#part-1-start-here) are simpler. Use this way if you want to change
+the code. You need Python 3.10 or newer and git.
 
 ```bash
 git clone https://github.com/pavankubair/anveshi.git
 cd anveshi
-```
-
-With the zip file (you do not need git):
-
-```bash
-unzip anveshi.zip
-cd anveshi
-```
-
-**2. Install it in its own environment.** This does not change your other Python programs.
-
-```bash
 python3 -m venv .venv
 .venv/bin/pip install ".[mcp]"
-```
-
-If the first line fails on Ubuntu or Debian, run `sudo apt install python3-venv`, then try again.
-
-**3. Make the command available in each terminal.**
-
-```bash
 mkdir -p ~/.local/bin
 ln -sf "$PWD/.venv/bin/anveshi" "$PWD/.venv/bin/anveshi-mcp" ~/.local/bin/
 ```
 
-If the terminal does not find `anveshi`, close it and open a new one. Do not move or delete this folder after this step.
+Do not move or delete this folder after that. Without git, click the green **Code** button at the top of the
+[project page](https://github.com/pavankubair/anveshi), then **Download ZIP**. Open the zip file, go into the folder
+`anveshi-main`, and start with the third line.
 
-**4. Check it.**
+**Check it:**
 
 ```bash
 anveshi doctor     # does everything work on this computer? This takes some seconds.
@@ -103,38 +315,25 @@ anveshi selftest   # do the live websites work? This takes a few minutes.
 
 `doctor` checks the program, the packages, the saved data, the terminal, the websites and Claude Code. Each line says OK,
 NOTE or FAULT, and the end of the text tells you what to do. It changes nothing. `anveshi init` shows the optional tools.
-Each other command also checks the packages first. If one is missing or too old, the tool asks `[y/n]` before it installs it. In a script, it does
-not ask: it stops and shows the command.
+Each other command also checks the packages first. If one is missing or too old, the tool asks `[y/n]` before it installs
+it. In a script, it does not ask: it stops and shows the command.
 
 `selftest` writes `anveshi-report.txt` in the current folder. It does not contain personal data.
 
-**Update:** the tool looks for a newer version only when you ask. Your saved data stays in `~/.anveshi`.
+**Update:** `anveshi update --check` shows if there is a newer release. `anveshi update` asks `[y/n]` and installs it.
+In a git folder, you can also run `git pull && .venv/bin/pip install .`
 
-```bash
-anveshi update --check   # is there a newer version, and what is new?
-anveshi update           # the same, then it asks [y/n] and installs it
-```
-
-This works from the first public release on GitHub. You can also update by hand:
-
-```bash
-# If you used git clone: run this in the anveshi folder.
-git pull && .venv/bin/pip install .
-
-# If you used the zip file: put the new one next to the anveshi folder, and run this there.
-unzip -o anveshi.zip && cd anveshi && .venv/bin/pip install .
-```
-
-**Remove:** delete the `anveshi` folder, `~/.anveshi`, `~/.local/bin/anveshi` and `~/.local/bin/anveshi-mcp`.
+**Your data** is in `~/.anveshi`. An update does not change it. To remove everything, delete that folder, the folder
+with the program, `~/.local/bin/anveshi` and `~/.local/bin/anveshi-mcp`.
 
 ## Commands
 
 ```bash
 anveshi help                                     # all commands; anveshi help compare explains one
-anveshi get hdfc flexi cap                       # holdings and sectors, newest month
-anveshi about hdfc flexi cap                     # NAV, expense ratio, size, benchmark, returns, risk
-anveshi changes hdfc flexi cap                   # bought, added, cut, sold
-anveshi compare "hdfc flexi cap" "jm flexi cap"  # overlap of 2 to 5 funds or ETFs
+anveshi get icici prudential multicap                       # holdings and sectors, newest month
+anveshi about icici prudential multicap                     # NAV, expense ratio, size, benchmark, returns, risk
+anveshi changes icici prudential multicap                   # bought, added, cut, sold
+anveshi compare "icici prudential multicap" "parag parikh flexi cap"  # overlap of 2 to 5 funds or ETFs
 anveshi                                          # full screen with windows and keys
 anveshi price niftybees                          # last closing price of an ETF or a share
 anveshi read factsheet.pdf                       # key facts from a factsheet or SID that you have
@@ -153,8 +352,11 @@ Give 2 to 5 funds or ETFs, each name in quotation marks. You can compare a fund 
 ```bash
 anveshi compare "icici prudential multicap" "icici prudential nifty 50 etf"
 anveshi compare "sbi flexicap" "jm flexi cap" "icici prudential multicap"
-anveshi compare NIFTYBEES "sbi large cap"  # an ETF by its symbol
+anveshi compare LIQUIDCASE "sbi large cap"  # an ETF by its symbol
 ```
+
+An ETF that keeps its money in cash, such as LIQUIDCASE, has no shares. Its overlap with a share fund is 0%. NIFTYBEES
+is from Nippon India, so you must [get its file yourself](#if-a-fund-house-does-not-give-its-file) first.
 
 The result of the first command, with data of 31 August 2026 (`--month 2026-08 --top 5`):
 
@@ -293,7 +495,7 @@ For Claude Code, do the install steps first. Then run this command one time:
 claude mcp add --scope user anveshi -- ~/.local/bin/anveshi-mcp
 ```
 
-Start Claude Code and ask, for example: "What does HDFC Flexi Cap own?"
+Start Claude Code and ask, for example: "What does ICICI Prudential Multicap own?"
 
 Tools: `get_fund`, `about_fund`, `fund_changes`, `compare_funds`, `exchange_price`, `portfolio_lookthrough`,
 `read_fund_document`, `read_holding_statement`, `import_file`, `check_setup`.
@@ -393,7 +595,7 @@ The tests do not use the internet. To try the real websites, run `anveshi selfte
 | `mcp_server.py` | Tools for AI assistants | `get_fund` |
 
 To publish a version: change it in `__init__.py`, `pyproject.toml` and this file, merge that into `main`, then run
-`gh release create v0.13.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
+`gh release create v0.15.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
 
 The text at the top of each file tells you how to add to it: a fund house, a file layout or a command. To correct the
 page of a fund house, change `amcs.json`.

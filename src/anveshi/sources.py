@@ -539,12 +539,14 @@ class AmcSource:
     Attributes:
         amc: Name of the fund house, as in AMFI's list.
         fund: Name of the fund. Only a source with one file for each fund needs it.
+        max_files: The tool does not get more files than this for one question.
     """
 
     def __init__(self, client, amc=""):
         self.client = client
         self.amc = amc
         self.fund = ""
+        self.max_files = 12
 
     def files(self, year=2026, month=1):
         """Finds the files for one month.
@@ -811,7 +813,7 @@ class PageSource(AmcSource):
         Many pages keep the addresses in a script. For this reason, the second
         search looks at all text in quotation marks.
         """
-        body = body.replace("\\/", "/").replace("\\u002F", "/")
+        body = body.replace("\\/", "/").replace("\\u002F", "/").replace('\\"', '"')
         body = html.unescape(body)
         labels = {}
         for link, label in self.link.findall(body):
@@ -827,6 +829,55 @@ class PageSource(AmcSource):
             title = f"{label} {file_name(url)}"
             links.append((url, title.strip()))
         return links
+
+
+class SbiSource(AmcSource):
+    """SBI answers with a piece of web page that has the files of one month."""
+
+    def files(self, year=2026, month=1):
+        """See base class."""
+        site = "https://www.sbimf.com"
+        month_name = calendar.month_name[month]
+        question = {"FundId": 0, "PSYear": str(year), "PSMonth": month_name, "PSFrequency": "Monthly"}
+        body = self.client.request("POST", f"{site}/ajaxcall/CMS/GetSchemePortfolioSheets", json=question).text
+        body = html.unescape(body.replace("\\/", "/").replace('\\"', '"'))
+        this_month = re.compile(rf"\b{month_name[:3]}[a-z]*\s+{year}\b", re.I)
+        found = {}
+        for link, label in re.findall(r"""<a\s[^>]*?href="([^"]+\.xlsx?[^"]*)"[^>]*>(.*?)</a>""", body, re.I | re.S):
+            label = readers.text(re.sub(r"<[^>]+>", " ", label))
+            if this_month.search(label):  # The second link of each file is only a button.
+                # The robots.txt of SBI does not permit addresses with "?". The part after it is only a version.
+                url = urllib.parse.urljoin(site, link.partition("?")[0])
+                found[url] = label
+        return list(found.items())
+
+
+class ZerodhaSource(PageSource):
+    """Zerodha has one file for each fund. The names have a short code: ZLIQD - Monthly Portfolio November 2026.xlsx."""
+
+    def __init__(self, client, amc=""):
+        super().__init__(client, amc)
+        self.max_files = 40  # Small files. The next question about a Zerodha fund then needs no download.
+
+    def files(self, year=2026, month=1):
+        """See base class. The most probable file comes first."""
+        found = []
+        for url, title in super().files(year, month):
+            if "portfolio" in title.lower():  # The page also has the NAV, the largest holdings and so on.
+                found.append((url, title))
+        found.sort(key=lambda file: not self._is_probable(file[1]))
+        return found
+
+    def _is_probable(self, title):
+        """Returns True if the fund has the letters of the code in the same order: ZLIQD, Zerodha ... Liquid."""
+        code = title.split()[0].lower()
+        name = readers.key(self.fund)
+        for letter in code:
+            place = name.find(letter)
+            if place < 0:
+                return False
+            name = name[place + 1 :]
+        return True
 
 
 class ManualSource(AmcSource):
@@ -852,6 +903,9 @@ SOURCES = {
     "Motilal Oswal Mutual Fund": MotilalSource,
     "Nippon India Mutual Fund": NipponSource,
     "quant Mutual Fund": QuantSource,
+    "SBI Mutual Fund": SbiSource,
+    "Zerodha CASE Mutual Fund": ZerodhaSource,
+    "Zerodha Mutual Fund": ZerodhaSource,
 }
 
 
@@ -913,6 +967,8 @@ WEBSITES = {
     "Motilal Oswal": "https://www.motilaloswalmf.com",
     "Nippon India": "https://mf.nipponindiaim.com/InvestorServices/FactsheetsDocuments",
     "quant": "https://quantmutual.com/Admin/disclouser",
+    "SBI": "https://www.sbimf.com/ajaxcall/CMS/GetSchemePortfolioSheets",
+    "Zerodha": "https://www.zerodhacasefunds.com/resources/disclosures",
 }
 
 AMFI_DATE = "%d-%b-%Y"

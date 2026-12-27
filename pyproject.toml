@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "anveshi"
-version = "0.14.0"
+version = "0.15.0"
 description = "Anveshi: Find your fund. Give a fund name, get its official facts. CLI, MCP server and agent skill for Indian mutual funds and ETFs."
 readme = "README.md"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
