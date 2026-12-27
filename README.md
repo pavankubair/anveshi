@@ -5,6 +5,19 @@ Type the name of an Indian mutual fund or ETF. Anveshi shows you what is inside 
 It is free. You do not need an account, a broker or a login. It only **shows** information: it cannot buy, sell or
 move your money.
 
+## Why Anveshi?
+
+"Anveshi" means "seeker".
+
+Every fund house in India must publish what its funds own. But each one does it on its own website, in its own kind of
+file, and many people never find it. Anveshi does the searching for you: you type the name of a fund, and it brings you
+the official facts.
+
+It should be simple enough for a grandparent or a child to use. It is made for people who want to understand their own
+money.
+
+## This page
+
 This page has two parts:
 
 - **[Part 1: Start here](#part-1-start-here).** For everyone. You do not need to know anything about computers.
