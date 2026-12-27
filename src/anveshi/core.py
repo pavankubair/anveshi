@@ -1360,6 +1360,77 @@ def _version_numbers(version):
     return numbers
 
 
+REPOSITORY = "pavankubair/anveshi"  # On GitHub.
+
+
+def newest_version(client):
+    """Asks GitHub for the newest version. This installs nothing.
+
+    Args:
+        client: A `sources.WebClient`.
+
+    Returns:
+        A dict with these fields:
+          installed: The version on this computer.
+          newest: The newest version on GitHub.
+          is_newer: True if GitHub has a newer one.
+          changes: What is new, as text.
+          page: Page of the newest version.
+
+    Raises:
+        ValueError: There is no public version, or its name is not a version.
+        sources.RefusedError: GitHub does not answer.
+    """
+    try:
+        release = client.json("GET", f"https://api.github.com/repos/{REPOSITORY}/releases/latest")
+    except sources.RefusedError as e:
+        if "HTTP 404" in str(e):
+            raise ValueError(f"There is no public version on GitHub yet: https://github.com/{REPOSITORY}") from e
+        raise
+    # The name becomes a part of an address for pip, so accept only the usual form: v0.13.0.
+    name = readers.text(release.get("tag_name"))
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", name):
+        raise ValueError(f"The newest version on GitHub has an unusual name: {name[:40]}")
+    newest = name.removeprefix("v")
+    lines = []
+    for line in str(release.get("body") or "").splitlines():
+        lines.append("".join(letter for letter in line if letter.isprintable()))  # No codes that change the terminal.
+    return {
+        "installed": anveshi.__version__,
+        "newest": newest,
+        "is_newer": _version_numbers(newest) > _version_numbers(anveshi.__version__),
+        "changes": "\n".join(lines).strip(),
+        "page": f"https://github.com/{REPOSITORY}/releases/tag/{name}",
+    }
+
+
+def update_command(version=""):
+    """Returns the command that installs a version from GitHub, as a list of words."""
+    name = "anveshi"
+    if installed_version("mcp"):  # Keep the optional part, with the package version that it needs.
+        name = "anveshi[mcp]"
+    address = f"https://github.com/{REPOSITORY}/archive/refs/tags/v{version}.zip"
+    return [sys.executable, "-m", "pip", "install", "--upgrade", f"{name} @ {address}"]
+
+
+def update(version=""):
+    """Installs a version from GitHub. Ask the user first.
+
+    Returns:
+        True if this version is here after that.
+    """
+    # The results of the tool go to the output stream, so the text of pip goes to the error stream.
+    subprocess.run(update_command(version), stdout=sys.stderr, check=False)
+    importlib.invalidate_caches()  # Python must look again for the new version.
+    return installed_version("anveshi") == version
+
+
+def is_development_copy():
+    """Returns True if the tool runs from a folder with its source code, after `pip install -e`."""
+    folders = pathlib.Path(__file__).parts
+    return "site-packages" not in folders and "dist-packages" not in folders
+
+
 def check_setup(tool, available_tools=()):
     """Checks what works now, and what would add something.
 

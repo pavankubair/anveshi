@@ -1885,3 +1885,84 @@ def test_the_tool_asks_before_it_installs(monkeypatch, capsys, tmp_path, answers
     out, err = capsys.readouterr()
     assert message in err and answers == [] and len(commands) == (message != "run this command")
     assert ("Nifty 50 TRI" in out) == (code == 0)  # After the installation, the command goes on.
+
+
+# -----------------------------------------------------------------------------
+# Update
+# -----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def release(monkeypatch):
+    """The newest release on a pretend GitHub, and the commands that the tool runs."""
+    answer = {"tag_name": "v99.1.0", "body": "- New: \033[31mred\n- Better"}
+    commands = []
+    versions = {}
+    real = core.installed_version
+    monkeypatch.setattr(
+        sources, "WebClient", lambda: Web({"https://api.github.com/repos/pavankubair/anveshi/": answer})
+    )
+    monkeypatch.setattr(core, "installed_version", lambda name="": versions.get(name) or real(name))
+    monkeypatch.setattr(core, "is_development_copy", lambda: False)
+    monkeypatch.setattr(core.subprocess, "run", lambda command, **kwargs: commands.append(command))
+    answer["commands"] = commands
+    answer["versions"] = versions
+    return answer
+
+
+def test_the_version_is_the_same_everywhere():
+    text = (pathlib.Path(__file__).parent.parent / "pyproject.toml").read_text("utf-8")
+    assert f'version = "{core.anveshi.__version__}"' in text
+
+
+@pytest.mark.parametrize("command", ["update", "upgrade"])
+def test_update_check_installs_nothing(release, capsys, command):
+    assert cli.main([command, "--check"]) == 0
+    out, err = capsys.readouterr()
+    assert "99.1.0" in out and "- New: [31mred\n- Better" in out and "run: anveshi update" in err + out
+    assert release["commands"] == []
+
+
+def test_update_with_the_newest_version(release, capsys):
+    release["tag_name"] = f"v{core.anveshi.__version__}"
+    assert cli.main(["update"]) == 0
+    assert "You have the newest version" in "".join(capsys.readouterr()) and release["commands"] == []
+
+
+@pytest.mark.parametrize("answer, works, code", [("y", True, 0), ("y", False, 1), ("n", True, 0)])
+def test_update_asks_first(release, monkeypatch, capsys, answer, works, code):
+    monkeypatch.setattr(ui.UI, "can_ask", lambda self: True)
+    monkeypatch.setattr("builtins.input", lambda: answer)
+    if works:
+        release["versions"]["anveshi"] = "99.1.0"
+    assert cli.main(["update"]) == code
+    address = "https://github.com/pavankubair/anveshi/archive/refs/tags/v99.1.0.zip"
+    assert len(release["commands"]) == (answer == "y")
+    for command in release["commands"]:
+        assert command[1:4] == ["-m", "pip", "install"] and command[-1].endswith(f" @ {address}")
+    text = "".join(capsys.readouterr())
+    assert ("is installed" in text) is (answer == "y" and works)
+
+
+def test_update_in_a_script_or_a_development_copy(release, monkeypatch, capsys):
+    monkeypatch.setattr(ui.UI, "can_ask", lambda self: False)
+    assert cli.main(["update"]) == 0 and "run this command" in "".join(capsys.readouterr())
+    monkeypatch.setattr(core, "is_development_copy", lambda: True)
+    assert cli.main(["update"]) == 0 and "git pull" in "".join(capsys.readouterr())
+    assert release["commands"] == []
+
+
+@pytest.mark.parametrize("name", ["latest", "v1.0", "v1.0.0/../../x", "v1.0.0 --index-url=x", "", None])
+def test_update_refuses_an_unusual_name(release, capsys, name):
+    release["tag_name"] = name
+    assert cli.main(["update"]) == 1
+    assert "unusual name" in capsys.readouterr().err and release["commands"] == []
+
+
+def test_update_before_the_first_public_version(monkeypatch, capsys):
+    def refuse(self, method, url):
+        raise sources.RefusedError("api.github.com does not have this file (HTTP 404)")
+
+    monkeypatch.setattr(sources.WebClient, "json", refuse)
+    assert cli.main(["update", "--check"]) == 1
+    assert "no public version on GitHub yet" in capsys.readouterr().err
