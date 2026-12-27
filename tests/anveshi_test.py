@@ -1607,9 +1607,7 @@ def test_full_screen_gives_the_terminal_back(f, tmp_path):
     assert process.returncode == 0
     while select.select([ours], [], [], 0)[0]:
         seen += os.read(ours, 9999)
-    after = termios.tcgetattr(theirs)
-    after[3] &= ~getattr(termios, "PENDIN", 0x20000000 if sys.platform == "darwin" else 0)  # macOS adds this one.
-    assert b"\033[?1049l" in seen and after == before
+    assert b"\033[?1049l" in seen and termios.tcgetattr(theirs) == before
 
 
 def test_a_terminal_without_a_size_gets_the_usual_one(monkeypatch):
@@ -2099,4 +2097,4 @@ def test_update_before_the_first_public_version(monkeypatch, capsys):
 
     monkeypatch.setattr(sources.WebClient, "json", refuse)
     assert cli.main(["update", "--check"]) == 1
-    assert "no public version on GitHub yet" in capsys.readouterr().err
+    assert "no release of Anveshi yet" in capsys.readouterr().err

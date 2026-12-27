@@ -1401,7 +1401,10 @@ def newest_version(client):
         release = client.json("GET", f"https://api.github.com/repos/{REPOSITORY}/releases/latest")
     except sources.RefusedError as e:
         if "HTTP 404" in str(e):
-            raise ValueError(f"There is no public version on GitHub yet: https://github.com/{REPOSITORY}") from e
+            raise ValueError(
+                f"GitHub has no release of Anveshi yet, so there is nothing to compare. You have {anveshi.__version__}."
+                " To get the newest code, do step 3 of README.md again."
+            ) from e
         raise
     # The name becomes a part of an address for pip, so accept only the usual form: v0.13.0.
     name = readers.text(release.get("tag_name"))

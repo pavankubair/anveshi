@@ -783,7 +783,7 @@ class FullScreen:
             names: Funds to start with.
         """
         if not self.screen.is_possible():
-            raise ValueError("The full screen needs a terminal on Linux or macOS. Use anveshi compare.")
+            raise ValueError("The full screen needs a terminal. Use anveshi compare.")
         if len(names) > core.MAX_COMPARED:
             raise ValueError(f"Give at most {core.MAX_COMPARED} funds. Put the name of each fund in quotation marks.")
         if self.month:
@@ -1204,9 +1204,7 @@ class Doctor:
     def _check_command(self):
         """Finds out which copy starts if the user types `anveshi`."""
         found = shutil.which("anveshi")
-        steps = "Do the step “Install Anveshi” in README.md again. Then close the terminal and open a new one."
-        if platform.system() == "Windows":
-            steps = "This is normal on Windows. Type py -m anveshi.cli in place of anveshi."
+        steps = "Do step 3 of README.md again. Then close the terminal and open a new one."
         if found is None:
             self._add("Command", "NOTE", "The terminal does not find anveshi.", steps)
             return
@@ -1248,7 +1246,7 @@ class Doctor:
     def _check_terminal(self):
         self.part = "Terminal"
         if not ui.Screen(self.ui).is_possible():
-            self._add("Full screen", "NOTE", "not possible here: this is a file, a pipe or Windows")
+            self._add("Full screen", "NOTE", "not possible here: this is a file or a pipe")
             return
         columns, lines = ui.Screen(self.ui).size()
         detail = f"{columns} columns and {lines} lines"
