@@ -60,14 +60,21 @@ answer differently in your country. Run `anveshi selftest` to test everything on
 
 You need Linux or macOS, Python 3.10 or newer, and an internet connection.
 
-**1. Get the code and go into the folder.**
+**1. Get the code and go into the folder.** Select one of these two ways. Steps 2 to 4 are the same for both.
+
+With `git clone` (best if you want to change the code or get updates with `git pull`):
 
 ```bash
 git clone https://github.com/pavankubair/anveshi.git
 cd anveshi
 ```
 
-If you have `anveshi.zip` instead, run `unzip anveshi.zip && cd anveshi`.
+With the zip file (you do not need git):
+
+```bash
+unzip anveshi.zip
+cd anveshi
+```
 
 **2. Install it in its own environment.** This does not change your other Python programs.
 
@@ -108,8 +115,15 @@ anveshi update --check   # is there a newer version, and what is new?
 anveshi update           # the same, then it asks [y/n] and installs it
 ```
 
-This works from the first public release on GitHub. Before that, run this in the `anveshi` folder:
-`git pull && .venv/bin/pip install .`
+This works from the first public release on GitHub. You can also update by hand:
+
+```bash
+# If you used git clone: run this in the anveshi folder.
+git pull && .venv/bin/pip install .
+
+# If you used the zip file: put the new one next to the anveshi folder, and run this there.
+unzip -o anveshi.zip && cd anveshi && .venv/bin/pip install .
+```
 
 **Remove:** delete the `anveshi` folder, `~/.anveshi`, `~/.local/bin/anveshi` and `~/.local/bin/anveshi-mcp`.
 
