@@ -16,7 +16,7 @@ This page has two parts:
 
 You need:
 
-- a **computer** (Windows, Mac or Linux). A phone or a tablet does not work.
+- a **computer with Linux**: Ubuntu, Linux Mint or Debian. Windows, Mac and phones are not supported for now.
 - the **internet**.
 - about **15 minutes**, the first time only.
 
@@ -26,92 +26,7 @@ window where you type to the computer instead of clicking. You cannot break anyt
 **How to copy a line from this page:** move the mouse over a grey box. A small button with two squares appears on its
 right side. Click it. The whole box is now copied.
 
-Now go to your computer: **[Windows](#windows)**, **[Mac](#mac)** or **[Linux](#linux)**.
-
-> Not sure which one you have? If there is an apple on the back or on the keyboard side of the screen, it is a Mac. If
-> there is a key with a small window on it, it is almost always Windows.
-
-## Windows
-
-**Step 1. Get Python.** Anveshi needs this free program.
-
-1. Open this page: <https://www.python.org/downloads/>
-2. Click the big button **Download Python install manager**.
-3. Open the file that you downloaded. It is in your **Downloads** folder.
-4. Click **Install**, and wait until it is ready.
-
-**Step 2. Open the terminal.**
-
-1. Press the key with the small window on your keyboard.
-2. Type `terminal`, and press **Enter**. (If nothing is found, type `powershell`, and press **Enter**.)
-
-A window with text opens. That is correct.
-
-**Step 3. Install Anveshi.** Copy this box:
-
-<!-- steps: windows -->
-```powershell
-py -m pip install "anveshi[mcp] @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
-```
-
-Click in the terminal window, press **Ctrl** and **V** together, then press **Enter**. If it asks a question, press
-**Y**, then **Enter**. A lot of text appears. Wait until it stops. This can take some minutes.
-
-You can see yellow lines with the word WARNING. That is normal.
-
-**Step 4. Ask your first question.** Copy this box, paste it into the terminal, and press **Enter**:
-
-```powershell
-py -m anveshi.cli get icici prudential multicap
-```
-
-Now look at [What do you see?](#what-do-you-see)
-
-> **Remember this on Windows:** where this page says `anveshi`, type `py -m anveshi.cli`.
-
-## Mac
-
-**Step 1. Get Python.** Anveshi needs this free program.
-
-1. Open this page: <https://www.python.org/downloads/>
-2. Click the big button that starts with **Download Python**.
-3. Open the file that you downloaded. It is in your **Downloads** folder.
-4. Click **Continue** until it says **Install**. Click **Install**, and type the password of your Mac if it asks.
-
-**Step 2. Open the terminal.**
-
-1. Press the **Command** key (⌘) and the **space bar** together.
-2. Type `terminal`, and press **Return**.
-
-A window with text opens. That is correct.
-
-**Step 3. Install Anveshi.** Copy this box:
-
-<!-- steps: mac -->
-```bash
-python3 -m venv ~/anveshi-app
-~/anveshi-app/bin/pip install "anveshi[mcp] @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
-mkdir -p ~/.local/bin
-ln -sf ~/anveshi-app/bin/anveshi ~/anveshi-app/bin/anveshi-mcp ~/.local/bin/
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
-```
-
-Click in the terminal window, press **Command** and **V** together, then press **Return**. A lot of text appears. Wait
-until it stops. This can take some minutes.
-
-**Step 4. Close the terminal window and open it again**, as in step 2. Without this, the Mac does not find Anveshi.
-
-**Step 5. Ask your first question.** Copy this box, paste it into the terminal, and press **Return**:
-
-```bash
-anveshi get icici prudential multicap
-```
-
-Now look at [What do you see?](#what-do-you-see)
-
-## Linux
-
-These steps are for Ubuntu, Linux Mint and Debian.
+## Install Anveshi
 
 **Step 1. Open the terminal.** Press **Ctrl**, **Alt** and **T** together. A window with text opens. That is correct.
 
@@ -145,8 +60,6 @@ A lot of text appears. Wait until it stops. This can take some minutes.
 ```bash
 anveshi get icici prudential multicap
 ```
-
-Now look at [What do you see?](#what-do-you-see)
 
 ## What do you see?
 
@@ -197,15 +110,13 @@ have almost the same name, Anveshi shows a list. Type the question again with a 
 
 For `compare`, put each name between `"` marks, as in the example.
 
-On Windows, type `py -m anveshi.cli` in place of `anveshi`.
-
 ## If something goes wrong
 
 | You see | Do this |
 |---|---|
-| `anveshi: command not found` | Close the terminal, open it again, and try once more. If it still says this, do the step "Install Anveshi" again. |
-| `py` or `python3` is not found or not recognized | Python is not there. Do the step "Get Python" again. Then open a **new** terminal window. |
-| `externally-managed-environment` | You are on Linux and used the Windows box. Use the box under [Linux](#linux). |
+| `anveshi: command not found` | Close the terminal, open it again, and try once more. If it still says this, do step 3 again. |
+| `ensurepip is not available` or `No such file or directory` | Step 2 did not work. Do steps 2 and 3 again. |
+| `Permission denied` or `incorrect password` in step 2 | Type the password that you use to start your computer. |
 | Nothing happens for a long time | Wait 2 minutes. To stop, press **Ctrl** and **C** together. This is safe. |
 | `The tool did not get the file from …` | That fund house does not give its file to programs. See the next section. |
 | `has a problem at this moment` | The website of the fund house has a fault. Try again tomorrow, or get the file yourself: see the next section. |
@@ -245,15 +156,9 @@ Anveshi shows facts. It does not tell you what to buy or sell. For that, speak t
 ## Get the newest version, or remove Anveshi
 
 **Newest version:** type `anveshi update`, and press **Enter**. It asks before it installs. If it says that there is no
-public version yet, do the step "Install Anveshi" again.
+public version yet, do step 3 again.
 
-**Remove it on Windows:** paste this line. If it asks a question, press **Y**, then **Enter**.
-
-```powershell
-py -m pip uninstall anveshi
-```
-
-**Remove it on a Mac or on Linux:** open your home folder, and delete the folder **anveshi-app**.
+**Remove it:** open your home folder, and delete the folder **anveshi-app**.
 
 ---
 
@@ -292,7 +197,7 @@ answer differently in your country. Run `anveshi selftest` to test everything on
 ## Install from the source code
 
 Most people do not need this. The steps in [Part 1](#part-1-start-here) are simpler. Use this way if you want to change
-the code. You need Python 3.10 or newer and git.
+the code. You need Linux, Python 3.10 or newer, and git.
 
 ```bash
 git clone https://github.com/pavankubair/anveshi.git
