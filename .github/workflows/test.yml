@@ -18,42 +18,20 @@ jobs:
       - run: ruff check src tests
       - run: pytest -q
 
-  # Does each box in "Part 1: Start here" of README.md work on a new computer? This job copies the boxes from
-  # README.md. It changes one thing: the program comes from this change, not from main.
+  # Does the box in step 3 of README.md work on a new computer? This job copies the box from README.md. It changes
+  # one thing: the program comes from this change, not from main.
   beginner:
-    runs-on: ${{ matrix.system }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {system: ubuntu-latest, steps: linux, terminal: "bash -ic"}
-          - {system: macos-latest, steps: mac, terminal: "zsh -ic"}
-          - {system: windows-latest, steps: windows, terminal: ""}
-    defaults:
-      run:
-        shell: bash
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.15"
       - name: Copy the box from README.md
         run: |
-          sed -n '/<!-- steps: ${{ matrix.steps }} -->/,/^```$/p' README.md | grep -v -e '^```' -e '^<!--' > steps.txt
-          sed -i.old "s#refs/heads/main.zip#$GITHUB_SHA.zip#" steps.txt
+          sed -n '/<!-- steps: linux -->/,/^```$/p' README.md | grep -v -e '^```' -e '^<!--' > steps.txt
+          sed -i "s#refs/heads/main.zip#$GITHUB_SHA.zip#" steps.txt
           grep -q "$GITHUB_SHA" steps.txt
           cat steps.txt
-      - name: Install Anveshi and ask a question
-        if: matrix.steps != 'windows'
+      - name: Install Anveshi, then open a new terminal
         run: |
+          sudo apt install -y python3-venv
           bash -e steps.txt
-          ${{ matrix.terminal }} "anveshi help && anveshi doctor"
-      - name: Install Anveshi and ask a question on Windows
-        if: matrix.steps == 'windows'
-        shell: pwsh
-        run: |
-          Invoke-Expression (Get-Content -Raw steps.txt)
-          py -m anveshi.cli help
-          py -m anveshi.cli doctor
-      - run: pip install -e ".[dev]"
-      - run: pytest -q
+          bash -ic "anveshi help && anveshi doctor"

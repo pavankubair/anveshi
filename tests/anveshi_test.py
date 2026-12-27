@@ -480,7 +480,9 @@ def test_robots_txt_can_name_this_tool():
     assert sources.robots_permit(sources.read_robots(""), "/a")
 
 
-@pytest.mark.parametrize("code, words", [(403, "does not permit"), (404, "does not have this file"), (500, "HTTP 500")])
+@pytest.mark.parametrize(
+    "code, words", [(403, "does not permit"), (404, "does not have this file"), (500, "has a problem at this moment")]
+)
 def test_the_message_for_each_answer(code, words):
     c = sources.WebClient(delay=0)
     c.robots["https://x.test"] = []
@@ -494,6 +496,27 @@ def test_the_message_for_each_answer(code, words):
 # -----------------------------------------------------------------------------
 # Core
 # -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("codes, works", [([502, 200, 200], True), ([502, 502], False)])
+def test_a_busy_server_gets_one_more_try(codes, works):
+    c = sources.WebClient(delay=0)
+    left = list(codes)
+
+    def answer(method, url, **kwargs):
+        code = left.pop(0)
+        values = {"status_code": code, "ok": code == 200, "text": "", "url": url, "content": b"", "headers": {}}
+        return type("R", (), values)
+
+    c.session.request = answer
+    if works:
+        assert c.request("GET", "https://x.test/a.xls").status_code == 200
+    else:
+        with pytest.raises(
+            sources.RefusedError, match="x.test has a problem at this moment .HTTP 502.. Try again later"
+        ):
+            c.request("GET", "https://x.test/a.xls")
+    assert left == []
 
 
 def test_no_second_question_after_a_refusal(tmp_path):
@@ -1607,9 +1630,7 @@ def test_full_screen_gives_the_terminal_back(f, tmp_path):
     assert process.returncode == 0
     while select.select([ours], [], [], 0)[0]:
         seen += os.read(ours, 9999)
-    after = termios.tcgetattr(theirs)
-    after[3] &= ~getattr(termios, "PENDIN", 0x20000000 if sys.platform == "darwin" else 0)  # macOS adds this one.
-    assert b"\033[?1049l" in seen and after == before
+    assert b"\033[?1049l" in seen and termios.tcgetattr(theirs) == before
 
 
 def test_a_terminal_without_a_size_gets_the_usual_one(monkeypatch):
@@ -2099,4 +2120,4 @@ def test_update_before_the_first_public_version(monkeypatch, capsys):
 
     monkeypatch.setattr(sources.WebClient, "json", refuse)
     assert cli.main(["update", "--check"]) == 1
-    assert "no public version on GitHub yet" in capsys.readouterr().err
+    assert "no release of Anveshi yet" in capsys.readouterr().err

@@ -409,6 +409,8 @@ class WebClient:
             raise RefusedError(f"{host} does not permit this automatic download (HTTP {answer.status_code})")
         if answer.status_code == 404:
             raise RefusedError(f"{host} does not have this file (HTTP 404)")
+        if answer.status_code >= 500:
+            raise RefusedError(self._server_problem(host, answer))
         if not answer.ok:
             raise RefusedError(f"{host} answered HTTP {answer.status_code}")
         if len(answer.content) > MAX_DOWNLOAD_BYTES:
@@ -444,7 +446,8 @@ class WebClient:
         if base not in self.robots:
             answer = self._send("GET", f"{base}/robots.txt", timeout=(15, 30))
             if answer.status_code >= 500:
-                raise RefusedError(f"{parts.netloc} robots.txt is unavailable (HTTP {answer.status_code})")
+                # The standard for robots.txt says: then assume that nothing is permitted.
+                raise RefusedError(self._server_problem(parts.netloc, answer))
             self.robots[base] = []  # No robots.txt means that there are no rules.
             if answer.ok:
                 self.robots[base] = read_robots(answer.text)
@@ -453,11 +456,15 @@ class WebClient:
             path = f"{path}?{parts.query}"
         return robots_permit(self.robots[base], path)
 
+    def _server_problem(self, host, answer):
+        return f"{host} has a problem at this moment (HTTP {answer.status_code}). Try again later"
+
     def _send(self, method, url, **kwargs):
         """Waits for the next free second, then sends the request.
 
         If a site does not answer one time, the tool does not try it again in
         this run. If not, one question without internet can take many minutes.
+        A busy server (HTTP 502 to 504) gets one more try after some seconds.
         """
         import requests
 
@@ -469,7 +476,11 @@ class WebClient:
             time.sleep(wait)
         self.last_request = time.monotonic()
         try:
-            return self.session.request(method, url, **kwargs)
+            answer = self.session.request(method, url, **kwargs)
+            if answer.status_code in (502, 503, 504):
+                time.sleep(5 * self.delay)
+                answer = self.session.request(method, url, **kwargs)
+            return answer
         except requests.RequestException as e:
             self.down[host] = f"{host} could not be reached ({type(e).__name__})"
             raise RefusedError(self.down[host]) from e
