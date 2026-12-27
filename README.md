@@ -264,7 +264,7 @@ the same code.
 
 **For personal, non-commercial use.** See [Personal use](#personal-use).
 
-## Status: version 0.14.1, prototype
+## Status: version 0.15.0, prototype
 
 | Information | Source | Tested on |
 |---|---|---|
@@ -278,12 +278,12 @@ the same code.
 
 **First live test, 27 December 2026, on one computer in Sweden with version 0.11.0:** the list of funds, ICICI
 Prudential, Motilal Oswal, Parag Parikh and the prices of NSE and BSE worked. HDFC and Invesco refused (HTTP 403).
-Version 0.12.0 repairs quant, JM Financial and the list of splits, but it is not tested live yet. A website can
+Later versions repair quant, JM Financial, SBI, Zerodha and the list of splits, but these are not tested live yet. A website can
 answer differently in your country. Run `anveshi selftest` to test everything on your computer.
 
 - **Fund manager:** only from a factsheet or SID that you give. AMFI does not publish it.
-- **Seven AMCs have their own source:** HDFC, ICICI Prudential, Invesco, JM Financial, Motilal Oswal,
-  Nippon India, quant. HDFC, Invesco and Nippon India can refuse. The tool then shows how to do it by hand.
+- **Nine AMCs have their own source:** HDFC, ICICI Prudential, Invesco, JM Financial, Motilal Oswal,
+  Nippon India, quant, SBI, Zerodha. HDFC, Invesco and Nippon India can refuse. The tool then shows how to do it by hand.
 - **Other AMCs:** the tool reads the links on the AMC's official disclosure page. This does not work if the
   page builds its links with JavaScript. The tool then tells you what to do.
 - **India only** for now.
@@ -352,8 +352,11 @@ Give 2 to 5 funds or ETFs, each name in quotation marks. You can compare a fund 
 ```bash
 anveshi compare "icici prudential multicap" "icici prudential nifty 50 etf"
 anveshi compare "sbi flexicap" "jm flexi cap" "icici prudential multicap"
-anveshi compare NIFTYBEES "sbi large cap"  # an ETF by its symbol
+anveshi compare LIQUIDCASE "sbi large cap"  # an ETF by its symbol
 ```
+
+An ETF that keeps its money in cash, such as LIQUIDCASE, has no shares. Its overlap with a share fund is 0%. NIFTYBEES
+is from Nippon India, so you must [get its file yourself](#if-a-fund-house-does-not-give-its-file) first.
 
 The result of the first command, with data of 31 August 2026 (`--month 2026-08 --top 5`):
 
@@ -592,7 +595,7 @@ The tests do not use the internet. To try the real websites, run `anveshi selfte
 | `mcp_server.py` | Tools for AI assistants | `get_fund` |
 
 To publish a version: change it in `__init__.py`, `pyproject.toml` and this file, merge that into `main`, then run
-`gh release create v0.14.1 --generate-notes` with the same version. `anveshi update` finds only such releases.
+`gh release create v0.15.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
 
 The text at the top of each file tells you how to add to it: a fund house, a file layout or a command. To correct the
 page of a fund house, change `amcs.json`.

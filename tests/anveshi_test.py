@@ -529,7 +529,40 @@ def test_jm_asks_for_the_usual_names():
     ):
         files = sources.source_for(Web({}), "JM Financial Mutual Fund", amfi_name).files(2026, 11)
         assert files[0][1] == f"Monthly Portfolio - {site_name} - Nov 30, 2026.xlsx"
-        assert len(files) <= core.MAX_FILES and " " not in files[0][0]
+        assert len(files) <= 12 and " " not in files[0][0]
+
+
+def test_sbi_gives_addresses_that_robots_txt_permits():
+    row = '<td><a href=\'x\'></a><a target=\\"_blank\\" href=\\"{0}\\">{1}</a></td><td><a href=\\"{0}\\">Download</a></td>'
+    docs = "https://www.sbimf.com/docs/default-source/scheme-portfolios"
+    page = row.format(
+        f"{docs}/all---as-on-30th-november-20261a-2.xlsx?sfvrsn=1_2", "All Schemes - as on 30th November 2026"
+    )
+    page += row.format(f"{docs}/large.xlsx?sfvrsn=2", "SBI Large Cap Fund Monthly Portfolio - November 2026")
+    page += row.format(f"{docs}/old.xlsx?sfvrsn=2", "All Schemes - as on 30th November 2025")
+    files = find_files(
+        Web({"https://www.sbimf.com/ajaxcall/CMS/GetSchemePortfolioSheets": page}), "SBI Mutual Fund", "2026-11"
+    )
+    assert [url for url, _ in files] == [f"{docs}/all---as-on-30th-november-20261a-2.xlsx", f"{docs}/large.xlsx"]
+    rules = sources.read_robots("User-agent: *\nAllow: /\nDisallow: /*.xlsx?*\nDisallow: /*?*\n")
+    assert sources.robots_permit(rules, files[0][0].removeprefix("https://www.sbimf.com"))
+    assert not sources.robots_permit(rules, "/docs/large.xlsx?sfvrsn=2")
+
+
+@pytest.mark.parametrize("amc", ["Zerodha CASE Mutual Fund", "Zerodha Mutual Fund"])
+def test_zerodha_starts_with_the_most_probable_file(amc):
+    cdn = "https://assets.zerodhafundhouse.com/statutory-reports"
+    names = ["portfolio/ZGOLD - Monthly Portfolio November 2026", "portfolio/ZLIQD - Monthly Portfolio November 2026"]
+    names += [
+        "portfolio/ZLIQD - Monthly Portfolio October 2026",
+        "portfolio/ZLIQD - Fortnightly Portfolio 30 November 2026",
+    ]
+    names += ["other/Scheme Performance - November 2026"]
+    script = ",".join(f'{{\\"url\\":\\"{cdn}/{name}.xlsx\\"}}' for name in names)
+    web = Web({"https://www.zerodhacasefunds.com/": f'<script>self.__next_f.push([1,"{script}"])</script>'})
+    files = sources.source_for(web, amc, "Zerodha CASE Nifty 1D Rate Liquid ETF").files(2026, 11)
+    assert [title.split()[0] for _, title in files] == ["ZLIQD", "ZGOLD"]
+    assert files[0][0].startswith(f"{cdn}/portfolio/ZLIQD")
 
 
 def test_quant_names_have_many_styles():
@@ -785,6 +818,51 @@ def test_compare_ranks_the_pairs_and_warns(f):
 def test_compare_needs_two_to_five_funds(f, names):
     with pytest.raises(ValueError, match="Give 2 to 5 funds"):
         f.compare(names)
+
+
+CASH = [
+    ["Zerodha Nifty 1D Rate Liquid ETF"],
+    ["Monthly Portfolio Statement as on November 30, 2026"],
+    [
+        "Name of the Instrument",
+        "ISIN",
+        "Industry / Rating",
+        "Quantity",
+        "Market Value (Rs. in Lacs)",
+        "% to Net Assets",
+    ],
+    ["EQUITY & EQUITY RELATED"],
+    ["Total", None, None, None, "NIL", "NIL"],
+    ["TREPS", None, None, None, 9952, 0.9952],
+    ["Net Receivables / (Payables)", None, None, None, 48, 0.0048],
+    ["GRAND TOTAL", None, None, None, 10000, 1],
+]
+
+
+def test_a_cash_etf_has_no_shares_but_it_is_a_portfolio(f, capsys):
+    found = list(readers.PortfolioReader().read("c.xlsx", book(CASH)))
+    assert found[0]["holdings"] == [] and found[0]["residual_pct"] == 100 and found[0]["warnings"] == []
+    f.import_bytes("c.xlsx", book(CASH))
+    f.fund_list.schemes.append(sources.Scheme("Zerodha Nifty 1D Rate Liquid ETF", "Zerodha Mutual Fund", "", [], []))
+    cli.GetCommand(f, ui.UI()).show(f.get("zerodha nifty 1d rate liquid etf"))
+    cli.CompareCommand(f, ui.UI()).show(f.compare(["zerodha nifty 1d rate liquid etf", "example flexi"]))
+    text = "".join(capsys.readouterr())
+    assert "an overlap of 0% is normal" in text and "0%" in text
+
+
+@pytest.mark.parametrize("row, value", [(-1, None), (-1, 0.5), (5, 0.3)])
+def test_a_table_without_isins_is_not_a_cash_etf(row, value):
+    rows = [list(line) for line in CASH]
+    rows[row][5] = value
+    assert list(readers.PortfolioReader().read("c.xlsx", book(rows))) == []
+
+
+def test_compare_shows_the_steps_for_each_missing_file(tmp_path, capsys):
+    f = tool(tmp_path, Web({"https://portal.amfiindia.com/spages/NAVAll.txt": NAV}))
+    with pytest.raises(sources.RefusedError) as stop:
+        f.compare(["hdfc flexi cap", "nippon india large cap"])
+    assert "needs 2 files" in str(stop.value)
+    assert "HDFC Mutual Fund" in str(stop.value) and "Nippon India Mutual Fund" in str(stop.value)
 
 
 def test_funds_with_nothing_in_common(f, capsys):
@@ -1529,7 +1607,9 @@ def test_full_screen_gives_the_terminal_back(f, tmp_path):
     assert process.returncode == 0
     while select.select([ours], [], [], 0)[0]:
         seen += os.read(ours, 9999)
-    assert b"\033[?1049l" in seen and termios.tcgetattr(theirs) == before
+    after = termios.tcgetattr(theirs)
+    after[3] &= ~getattr(termios, "PENDIN", 0x20000000 if sys.platform == "darwin" else 0)  # macOS adds this one.
+    assert b"\033[?1049l" in seen and after == before
 
 
 def test_a_terminal_without_a_size_gets_the_usual_one(monkeypatch):

@@ -257,7 +257,7 @@ class CompareCommand(Command):
 
     examples = (
         'anveshi compare "icici multicap" "parag parikh flexi cap"',
-        'anveshi compare NIFTYBEES "sbi large cap" "dsp large cap"',
+        'anveshi compare "icici nifty 50 etf" "sbi large cap"',
     )
 
     def add_options(self, parser):
@@ -1349,6 +1349,8 @@ class SelfTest:
             "Nippon India Large Cap Fund",
             "Parag Parikh Flexi Cap Fund",
             "JM Flexicap Fund",
+            "SBI Large Cap Fund",
+            "LIQUIDCASE",
             "HSBC Large Cap Fund",
         )
         self.counts = {"PASS": 0, "FAIL": 0, "MANUAL": 0}
