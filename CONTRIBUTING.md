@@ -50,6 +50,7 @@ correct the page address of a fund house, edit `amcs.json`.
 | `README.md` | Everyone. It is also the front page on PyPI, so keep it short |
 | `docs/install.md` | People who have never used a terminal. GitHub runs its installation boxes on real computers |
 | `docs/guide.md`, `docs/data.md` | Users who want to do more, or to know where the numbers come from |
+| `docs/anveshi-user-guide.pdf` | Everyone who wants the complete manual. It is made from `docs/manual/anveshi-user-guide.tex` |
 
 ## Before you send a change
 
@@ -75,15 +76,19 @@ and Linux, and runs the installation boxes from `docs/install.md` on a new compu
 - **Messages in the tool:** short, active sentences with one instruction each, in the style of ASD-STE100.
 - **Documents:** plain, natural English. Speak to the reader as "you", start with what they want to do, and explain any term
   that a new investor may not know.
+- **The manual:** if you change a command, an option, a tool or a setting, also change the `.tex` file, and make the PDF again. A
+  test compares them with the program.
 - **Never guess.** If a fact is missing, say so. If a name matches several funds, let the user choose.
 - **Respect websites.** Obey `robots.txt` and the terms. Do not imitate a browser or use keys from a website's code.
 - **Protect privacy.** Never save, log or send a statement. Do not commit files that belong to a fund house or a person.
 
 ## Publish a version
 
-1. Change the version in `__init__.py`, `pyproject.toml`, `README.md`, this file and `.claude-plugin/plugin.json` (in two
-   places), and merge the change into `main`.
-2. Run `gh release create v0.22.0 --generate-notes`, with the same version. `anveshi update` finds only these releases.
+1. Change the version in `__init__.py`, `pyproject.toml`, `README.md`, this file, `.claude-plugin/plugin.json` (in two
+   places) and `docs/manual/anveshi-user-guide.tex`. There, also add a line to the revision history.
+2. Make the PDF of the manual again. The first lines of the `.tex` file show the command.
+3. Merge the change into `main`.
+4. Run `gh release create v0.22.0 --generate-notes`, with the same version. `anveshi update` finds only these releases.
 
 GitHub then publishes the version on [PyPI](https://pypi.org/project/anveshi/) and in the
 [MCP Registry](https://registry.modelcontextprotocol.io): see `.github/workflows/publish.yml`. Each version number can be used

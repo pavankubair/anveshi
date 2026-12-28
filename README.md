@@ -85,8 +85,8 @@ anveshi get USA:voo
 anveshi compare "Sweden:avanza usa" USA:voo                # funds of two countries
 ```
 
-If you leave the country out, Anveshi searches all three. When several funds match, it lists them with their countries, so
-you can choose.
+If you leave the country out, Anveshi looks in India first, and then in Sweden and the USA. When several funds match, it
+lists them with their countries, so you can choose.
 
 The [worked examples](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md#examples) show real results for each country and explain how to read them. Run `anveshi` on its own to open
 the full screen, or `anveshi help` to see every command. For scripts, put `--json` before the command.
@@ -109,6 +109,7 @@ Using Cursor or another assistant? See [AI assistants](https://github.com/pavank
 |---|---|
 | [Installation](https://github.com/pavankubair/anveshi/blob/main/docs/install.md) | Step-by-step instructions for Windows, macOS and Linux, updates, removal and troubleshooting |
 | [User guide](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md) | Worked examples, the browser page, the terminal, your own documents and AI assistants |
+| [Complete manual (PDF)](https://github.com/pavankubair/anveshi/blob/main/docs/anveshi-user-guide.pdf) | Everything in one document to read or print: tutorials, every command and option, the formulas, messages, files and an index |
 | [Data and method](https://github.com/pavankubair/anveshi/blob/main/docs/data.md) | Where the data comes from, how the numbers are calculated, known limits and the privacy policy |
 | [Contributing](https://github.com/pavankubair/anveshi/blob/main/CONTRIBUTING.md) | Setting up the code, guidelines for changes and publishing a version |
 

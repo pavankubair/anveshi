@@ -2871,6 +2871,27 @@ def test_each_link_and_command_in_the_documents_exists(name):
         assert command in cli.COMMANDS, command
 
 
+def test_the_manual_describes_the_whole_program():
+    manual = (ROOT / "docs/manual/anveshi-user-guide.tex").read_text("utf-8")
+    words = [rf"\command{{{name}}}" for name in cli.COMMANDS]
+    parser = cli._parser()
+    for part in (parser, *parser.commands.values()):
+        words += [name.split(" ")[0] for name, _ in part.option_rows if name.startswith("--")]
+    server = (ROOT / "src/anveshi/mcp_server.py").read_text("utf-8")
+    words += re.findall(r"^@server\.tool.*\ndef (\w+)", server, re.MULTILINE)
+    words += ["ANVESHI_DATA", "NO_COLOR", "FORCE_COLOR", core.LIST_FILE, core.SETTINGS_FILE]
+    words += sources.AMC_PAGES.values()
+    assert len(words) > 100
+    assert [word for word in words if word not in manual] == []
+
+
+def test_the_manual_is_for_this_version():
+    manual = (ROOT / "docs/manual/anveshi-user-guide.tex").read_text("utf-8")
+    assert f"\\newcommand{{\\guideversion}}{{{anveshi.__version__}}}" in manual
+    pages = readers.read_pdf_pages((ROOT / "docs/anveshi-user-guide.pdf").read_bytes())
+    assert f"Version {anveshi.__version__}" in pages[0]  # If not, make the PDF again.
+
+
 def test_the_readme_has_the_installation_that_github_tests():
     guide = (ROOT / "docs/install.md").read_text("utf-8")
     boxes = dict(re.findall(r"<!-- install: (\w+) -->\n```\w+\n(.*?)```", guide, re.DOTALL))
