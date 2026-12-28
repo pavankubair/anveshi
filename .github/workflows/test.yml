@@ -55,7 +55,7 @@ jobs:
         run: |
           for step in install remove; do
             sed -n "/<!-- $step: $(uname | sed 's/Darwin/macos/; s/Linux/linux/') -->/,/^\`\`\`$/p" README.md |
-              grep -v -e '^```' -e '^<!--' | sed "s# anveshi\$# 'anveshi @ $PACKAGE'#" > $step.txt
+              grep -v -e '^```' -e '^<!--' | sed -E "s#(pip|upgrade) anveshi\$#\1 'anveshi @ $PACKAGE'#" > $step.txt
           done
           grep -q "$GITHUB_SHA" install.txt
           cat install.txt remove.txt
@@ -102,7 +102,7 @@ jobs:
           $text = [IO.File]::ReadAllText("$PWD\README.md")
           foreach ($step in "install", "remove") {
             $box = [regex]::Match($text, "(?s)<!-- ${step}: windows -->\s*``````powershell\r?\n(.*?)``````").Groups[1].Value
-            Set-Content "$step.ps1" ($box -replace " anveshi\r?\n", " `"anveshi @ $env:PACKAGE`"`n")
+            Set-Content "$step.ps1" ($box -replace "pip anveshi\r?\n", "pip `"anveshi @ $env:PACKAGE`"`n")
           }
           if (-not (Select-String $env:GITHUB_SHA install.ps1)) { throw "no box" }
           Get-Content install.ps1, remove.ps1
