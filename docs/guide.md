@@ -1,7 +1,7 @@
-# User guide
+# Everyday use and examples
 
-This page is for everyday use. The [complete manual](anveshi-user-guide.pdf) (PDF) explains every command, option, message and
-formula. To use the links inside it, download it first.
+This page is for everyday use. [The Anveshi User Guide](anveshi-user-guide.pdf), a book as a PDF, explains every command,
+option, message and formula. To use the links inside it, download it first.
 
 [Naming a fund](#naming-a-fund) | [Examples](#examples) | [The browser page](#the-browser-page) |
 [The terminal](#the-terminal) | [Compare funds](#compare-funds) | [The full screen](#the-full-screen) |

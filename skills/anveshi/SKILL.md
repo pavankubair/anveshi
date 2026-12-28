@@ -11,6 +11,8 @@ If the `anveshi` MCP tools are available, use them. Otherwise use the `anveshi` 
 
 If the user asks what Anveshi can do, use the tool `what_anveshi_can_do`, or run `anveshi help`.
 
+For details that are not here, such as an option, a message, a JSON field or how a number is calculated, search the User Guide. As plain text (LaTeX): https://raw.githubusercontent.com/pavankubair/anveshi/main/docs/manual/anveshi-user-guide.tex. For the user, link to the PDF: https://github.com/pavankubair/anveshi/blob/main/docs/anveshi-user-guide.pdf.
+
 ## Answer a question
 
 | Question | Command |

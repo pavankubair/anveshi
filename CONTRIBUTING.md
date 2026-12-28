@@ -50,7 +50,7 @@ correct the page address of a fund house, edit `amcs.json`.
 | `README.md` | Everyone. It is also the front page on PyPI, so keep it short |
 | `docs/install.md` | People who have never used a terminal. GitHub runs its installation boxes on real computers |
 | `docs/guide.md`, `docs/data.md` | Users who want to do more, or to know where the numbers come from |
-| `docs/anveshi-user-guide.pdf` | Everyone who wants the complete manual. It is made from `docs/manual/anveshi-user-guide.tex` |
+| `docs/anveshi-user-guide.pdf` | The User Guide, a book for everyone. It is made from `docs/manual/anveshi-user-guide.tex` |
 
 ## Before you send a change
 
