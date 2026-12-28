@@ -41,6 +41,11 @@ from anveshi import web
 # -----------------------------------------------------------------------------
 
 
+# No test can reach the internet: all web requests go to an address that never answers. Programs that a test starts get
+# the same settings.
+for setting in ("HTTPS_PROXY", "https_proxy"):
+    os.environ[setting] = "http://127.0.0.1:9"
+
 BANK, AUTO, SOFT, TINY = ("INE000A01019", "INE000B01017", "INE000C01015", "INE000D01013")
 ETF = "INF000X01011"
 TODAY = datetime.date(2026, 12, 26)
@@ -199,6 +204,11 @@ def nse_web():
         f"{sources.NSE}/content/cm/BhavCopy_NSE_CM_0_0_0_20261224": zipped("x.csv", prices),
         f"{sources.NSE}/archives/equities/bhavcopy/pr/PR061126": zipped("bc06112026.csv", actions),
     })
+
+
+def test_the_tests_do_not_use_the_internet():
+    with pytest.raises(sources.RefusedError, match="could not be reached"):
+        sources.WebClient().request("GET", "https://www.example.com/")
 
 
 @pytest.fixture
@@ -1900,7 +1910,7 @@ def test_mcp_over_stdio(f):
 
     async def go():
         params = StdioServerParameters(
-            command=sys.executable, args=["-m", "anveshi.cli", "--data", str(f.store.root), "mcp"]
+            command=sys.executable, args=["-m", "anveshi.cli", "--data", str(f.store.root), "mcp"], env=dict(os.environ)
         )
         async with stdio_client(params) as streams, ClientSession(streams[0], streams[1]) as s:
             await s.initialize()
