@@ -1,7 +1,7 @@
 # User guide
 
-[The page in your browser](#the-page-in-your-browser) | [The terminal](#the-terminal) | [Compare funds](#compare-funds) |
-[The full screen](#the-full-screen) | [Your own documents](#your-own-documents) | [AI assistants](#ai-assistants) |
+[Examples](#examples) | [The page in your browser](#the-page-in-your-browser) |
+[The terminal](#the-terminal) | [Compare funds](#compare-funds) | [The full screen](#the-full-screen) | [Your own documents](#your-own-documents) | [AI assistants](#ai-assistants) |
 [All commands](#all-commands) | [Words](#words)
 
 ## How to name a fund
@@ -18,6 +18,107 @@ ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
 - Länsförsäkringar Global Index (Sweden)
 - Handelsbanken Global Index Core (Sweden)
 ```
+
+## Examples
+
+Each example starts with a question that investors ask. The results are real, from August and September 2026. They are
+shorter here than on your screen.
+
+### India: do my two large cap funds own the same stocks?
+
+You own SBI Large Cap and DSP Large Cap, and you want to know if you need both.
+
+```bash
+anveshi compare "sbi large cap" "dsp large cap"
+```
+
+```text
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      ██████████████░░░░░░░░░░░░░░░░ 47%                          │
+│ Same industries  ███████████████████░░░░░░░░░░░ 63%                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ SBI and DSP: 20 shared stocks ──────────────────────────────────────────────╮
+│ STOCK                                                SBI %  DSP %  IN BOTH % │
+│ ICICI Bank Ltd.                                       8.66  10.15       8.66 │
+│ HDFC Bank Ltd.                                        7.78   9.44       7.78 │
+│ Larsen & Toubro Ltd.                                  5.43   4.77       4.77 │
+│ Infosys Ltd.                                          3.66   4.52       3.66 │
+│ Reliance Industries Ltd.                              3.59   4.08       3.59 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**How to read it:** almost half of the money in each fund buys the same stocks, first of all ICICI Bank and HDFC Bank. The
+other half is different. To see all of the stocks in one fund, use `anveshi get dsp large cap`.
+
+### Sweden: is Avanza Sweden different from Avanza Zero?
+
+Avanza Zero owns 30 of the largest Swedish companies. Avanza Sweden owns 208, large and small. You want to know what the
+second one adds.
+
+```bash
+anveshi compare "avanza zero" "avanza sweden"
+```
+
+```text
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      ████████████████████░░░░░░░░░░ 67%                          │
+│ Same industries  ███████████████████████████░░░ 91%                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Zero and Sweden: 29 shared stocks ──────────────────────────────────────────╮
+│ STOCK                                            ZERO %  SWEDEN %  IN BOTH % │
+│ INVESTOR AB-B SHS                                  9.07      7.84       7.84 │
+│ ATLAS COPCO AB-A SHS                               8.50      5.39       5.39 │
+│ VOLVO AB-B SHS                                     6.30      5.31       5.31 │
+│ SANDVIK AB                                         5.78      3.98       3.98 │
+│ SWEDBANK AB - A SHARES                             5.66      3.92       3.92 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**How to read it:** 29 of the 30 holdings of Avanza Zero are in Avanza Sweden too, and two thirds of the money is in the same
+stocks. The last third of Avanza Sweden is in companies that Avanza Zero does not have, or has less of.
+
+The fee is different too: `anveshi about avanza zero` shows 0% each year, and `anveshi about avanza sweden` shows 0.15%.
+
+### USA: how much of VTI is already in VOO?
+
+VOO follows the 500 largest companies, and VTI the whole American market. You can use their symbols.
+
+```bash
+anveshi compare voo vti
+```
+
+**How to read it:** look at "Same stocks" first. Then look at "Industries that both own": if that number is much higher, the
+two funds own different companies in the same kind of business. To see what changed since the last quarter, use
+`anveshi changes voo`.
+
+### Two countries: is my Indian ETF the same as my Swedish fund?
+
+You have an S&P 500 ETF in India and Avanza USA in Sweden.
+
+```bash
+anveshi compare "mirae asset s&p 500 top 50 etf" "avanza usa"
+```
+
+```text
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      ███████████████████░░░░░░░░░░░ 63%                          │
+│ Same industries  ██████████████████████████░░░░ 87%                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Mirae S&P 500 TOP… and Avanza USA: 45 shared stocks ────────────────────────╮
+│ STOCK                          MIRAE S&P 500 TOP… %  AVANZA USA %  IN BOTH % │
+│ Apple Inc.                                    11.22          7.90       7.90 │
+│ Nvidia Corporation                            12.89          7.87       7.87 │
+│ Microsoft Corporation                          9.09          6.39       6.39 │
+│ Amazon.Com Inc                                 6.13          4.44       4.44 │
+│ Alphabet Inc. Class A                          4.80          3.35       3.35 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**How to read it:** 63% is the same, although the funds are from two countries. The largest part is in a few companies: Apple,
+Nvidia and Microsoft. The Indian file was from August and the Swedish one from September, so Anveshi also shows a warning. To
+compare the same date, add `--month 2026-09`.
+
+These are facts about the funds, not advice to keep or sell one.
 
 ## The page in your browser
 

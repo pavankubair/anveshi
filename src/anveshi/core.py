@@ -1320,10 +1320,12 @@ class Comparison:
     def _warnings(self):
         warnings = []
         months = {fund["as_of"][:7] for fund in self.funds}
+        # India has each month. Other countries have only some months, so the month to compare is one of theirs.
+        foreign_months = {fund["as_of"][:7] for fund in self.funds if fund.get("country")}
         if len(months) > 1:
             warnings.append(
                 "The funds have data from different months, so the overlap is not exact."
-                f" To compare one month, add --month {min(months)}."
+                f" To compare one month, add --month {min(foreign_months or months)}."
             )
         if len({fund.get("country", "") for fund in self.funds}) > 1:
             warnings.append(

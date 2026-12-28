@@ -475,6 +475,7 @@ def test_funds_of_two_countries(world):
     assert both["sources"] == ["Finansinspektionen (FI), 2026-09-30", "SEC, Form N-PORT, 2026-09-30"]
     assert "different countries" in both["warnings"][0]
     mixed = world.compare(["example large", "test sverige"])
+    assert "add --month 2026-09." in mixed["warnings"][0]  # Sweden does not have November.
     assert {row["industry"] for row in mixed["industries"]} >= {"Financials", "Industrials"}
 
 

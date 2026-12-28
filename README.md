@@ -88,7 +88,8 @@ anveshi compare voo vti
 anveshi compare "avanza usa" voo
 ```
 
-`anveshi` alone opens the full screen, with windows and keys.
+See [worked examples](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md#examples) for each country, with real
+results and how to read them. `anveshi` alone opens the full screen, with windows and keys.
 
 If several funds agree with a name, Anveshi shows a list with their countries. Put `--json` before a command to use the
 result in a script. `anveshi help` shows all commands.
