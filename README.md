@@ -71,7 +71,7 @@ anveshi changes parag parikh flexi cap                     # what the manager bo
 anveshi compare "sbi large cap" "dsp large cap"            # how much two funds overlap
 ```
 
-To select a country, write it before the name. This works with each command:
+To select a country, write it before the name. Capital letters do not matter: `usa:voo` is the same as `USA:voo`.
 
 ```bash
 anveshi get India:liquidcase

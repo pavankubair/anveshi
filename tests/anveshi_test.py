@@ -475,6 +475,20 @@ def test_the_country_before_the_name(world, name, country):
     assert world.find(name).country == country
 
 
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        ("india:example large", "sweden:test sverige"),
+        ("India:example large", "usa:big"),
+        ("SWEDEN:test sverige", "USA:big"),
+    ],
+)
+def test_compare_with_the_country_before_each_name(world, first, second):
+    pair = world.compare([first, second])["pairs"][0]
+    turned = world.compare([second, first])["pairs"][0]
+    assert pair["overlap_pct"] == turned["overlap_pct"]
+
+
 def test_a_country_and_a_symbol_of_india(world, monkeypatch):
     monkeypatch.setattr(world.exchange, "quote", lambda code: {"isin": "INF000B01019"} if code == "LIQUID" else None)
     assert world.find("India:liquid").name == "Example Large Cap Fund"

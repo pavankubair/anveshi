@@ -16,8 +16,9 @@ anveshi get Sweden:avanza zero
 anveshi get USA:voo
 ```
 
-This works with each command, on the page in your browser and in the full screen. For `compare`, put a name with spaces in
-quotation marks: `anveshi compare "Sweden:avanza usa" USA:voo`.
+Capital letters do not matter: `usa:voo` is the same as `USA:voo`. This works with each command, on the page in your browser
+and in the full screen. For `compare`, put a name with spaces in quotation marks: `anveshi compare "Sweden:avanza usa" USA:voo`.
+You can compare funds of the same country or of different countries, two to five at a time.
 
 **Without a country,** Anveshi looks in all three. If one fund agrees, you get it. If several agree, you get a list with the
 country of each fund. Select one, or type its full name:
