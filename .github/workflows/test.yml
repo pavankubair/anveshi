@@ -8,6 +8,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         python: ["3.10", "3.13"]
@@ -24,6 +25,7 @@ jobs:
   # GitHub has few Mac computers. If a macOS job waits for a long time or is cancelled, start it again later.
   other-systems:
     runs-on: ${{ matrix.system }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +46,7 @@ jobs:
   # one thing: the program comes from this change, not from main. Then they open Anveshi from the menu, and remove it.
   beginner-linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps: &unix
       - uses: actions/checkout@v5
       - name: Copy the boxes from README.md
@@ -81,10 +84,12 @@ jobs:
           test ! -e ~/.local/bin/anveshi
   beginner-macos:
     runs-on: macos-15
+    timeout-minutes: 15
     steps: *unix
 
   beginner-windows:
     runs-on: windows-latest
+    timeout-minutes: 15
     defaults:
       run:
         shell: powershell

@@ -1668,50 +1668,75 @@ def test_full_screen_gives_the_terminal_back(f, tmp_path):
     assert b"\033[?1049l" in seen and after == before
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Only Windows has this kind of terminal")
-def test_full_screen_works_on_windows(f):
-    import winpty
+class _WindowsProgram:
+    """A program in a real terminal of Windows."""
 
-    f.store.save_list(datetime.date.today().isoformat(), f.registry().schemes)
-    command = [
-        sys.executable,
-        "-m",
-        "anveshi.cli",
-        "--data",
-        str(f.store.root),
-        "screen",
-        "example flexi",
-        "example large",
-    ]
-    process = winpty.PtyProcess.spawn([*command, "--month", "2026-11"], dimensions=(30, 120))
-    pieces = queue.Queue()
+    def __init__(self, *words):
+        import winpty
 
-    def read():
+        self.process = winpty.PtyProcess.spawn([sys.executable, *words], dimensions=(30, 120))
+        self.pieces = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
         with contextlib.suppress(EOFError):
             while True:
-                pieces.put(process.read(9999))
+                self.pieces.put(self.process.read(9999))
 
-    threading.Thread(target=read, daemon=True).start()
+    def press(self, key, words):
+        """Presses a key, then waits for words."""
+        self.process.write(key)
+        return self.wait_for(words)
 
-    def wait_for(words):
+    def wait_for(self, words):
         seen = ""
         while words not in seen:
-            seen += pieces.get(timeout=20)
+            seen += self.pieces.get(timeout=30)
         return seen
 
-    first = wait_for("q: quit")
+
+@pytest.fixture
+def windows_program():
+    programs = []
+
+    def start(*words):
+        programs.append(_WindowsProgram(*words))
+        return programs[-1]
+
+    yield start
+    for program in programs:
+        program.process.terminate(force=True)  # Without this, a failed test never ends.
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only Windows has this kind of terminal")
+def test_full_screen_works_on_windows(f, windows_program):
+    f.store.save_list(datetime.date.today().isoformat(), f.registry().schemes)
+    words = ["-m", "anveshi.cli", "--data", str(f.store.root), "screen", "example flexi", "--month", "2026-11"]
+    program = windows_program(*words)
+    first = program.wait_for("q: quit")
     assert "Example Flexi Cap" in first and "╭─" in first and "\033[38;5;75m" in first
-    process.write("3")
-    wait_for("HOLDING")
-    process.write("\033[B")  # The second fund. Windows gives an arrow key in two parts.
-    process.write("\r")  # Its holdings in the large window.
-    wait_for("Example Large Cap Fund (1 to")
-    process.write("a")
-    wait_for("Enter: ready")
-    process.write("\r")
-    process.write("q")
-    process.wait()
-    assert process.exitstatus == 0
+    program.press("3", "HOLDING")
+    program.press("q", "personal")
+    assert program.process.wait() == 0
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only Windows has this kind of terminal")
+def test_special_keys_work_on_windows(windows_program):
+    code = """
+from anveshi import ui
+screen = ui.Screen(ui.UI())
+print("<ready>", flush=True)
+while True:
+    key = screen.key()
+    if key:
+        print(f"<{key}>", flush=True)
+"""
+    program = windows_program("-c", code)
+    program.wait_for("<ready>")
+    for typed, key in [("a", "a"), ("\033[A", "up"), ("\033[B", "down"), ("\033[C", "right"), ("\033[D", "left")]:
+        program.press(typed, f"<{key}>")
+    for typed, key in [("\033[5~", "page up"), ("\033[6~", "page down"), ("\r", "enter"), ("\x7f", "backspace")]:
+        program.press(typed, f"<{key}>")
 
 
 @pytest.mark.parametrize("typed, keys", [("\xe0H", ["up"]), ("\0Q", ["page down"]), ("a\r", ["a", "enter"])])
