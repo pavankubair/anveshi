@@ -32,6 +32,8 @@ import sys
 import anveshi
 from anveshi import readers
 from anveshi import sources
+from anveshi import sweden
+from anveshi import usa
 
 SUFFIXES = (".xlsx", ".xlsm", ".xls", ".csv", ".zip")
 MONTHS_TO_TRY = 3  # Files usually appear about ten days after the month ends.
@@ -65,6 +67,8 @@ class Anveshi:
         self.exchange = sources.Exchange(client, today)
         self.notes = []
         self.fund_list = None
+        self.countries = [sweden.Sweden(client, store), usa.Usa(client, store)]  # Countries other than India.
+        self.foreign_lists = {}  # Name of the country: its list of funds.
         self.without_date = []  # Funds in the last file that have no date, so they are not saved.
 
     # Names.
@@ -95,8 +99,32 @@ class Anveshi:
         self.store.save_list(today, self.fund_list.schemes)
         return self.fund_list
 
+    def foreign_registry(self, country, is_download_ok=True):
+        """Returns the list of funds of another country. The tool gets it one time each week.
+
+        Args:
+            country: One of `countries`.
+            is_download_ok: False to look only in the saved data.
+        """
+        if country.name in self.foreign_lists:
+            return self.foreign_lists[country.name]
+        saved = self.store.read_list(country.list_file)
+        week_ago = (self.today - datetime.timedelta(days=7)).isoformat()
+        if saved["date"] < week_ago:
+            if not is_download_ok:
+                return sources.SchemeRegistry(saved["schemes"], False)
+            try:
+                saved["schemes"] = country.schemes(self.today.year)
+                self.store.save_list(self.today.isoformat(), saved["schemes"], country.list_file)
+            except (sources.RefusedError, KeyError, ValueError, TypeError) as e:
+                self.notes.append(f"The list of funds, {country.name}, is not available ({e}).")
+        self.foreign_lists[country.name] = sources.SchemeRegistry(saved["schemes"], False)
+        return self.foreign_lists[country.name]
+
     def find(self, name=""):
         """Finds the fund that a name, an ISIN or the symbol of an ETF means.
+
+        A fund of India comes first. For another country, the user can write the country before the name: "usa: voo".
 
         Args:
             name: What the user typed.
@@ -107,6 +135,60 @@ class Anveshi:
         Raises:
             sources.NotFoundError: No fund agrees, or several do.
         """
+        country, short_name_of_fund = self._country_in(name)
+        if country is not None:
+            return self._find_in(country, short_name_of_fund)
+        exact = self.registry().find_exact(name)
+        for country in self.countries:  # The full name of a foreign fund, as the tool shows it.
+            if exact is None:
+                exact = self.foreign_registry(country, False).find_exact(name)
+        if exact is not None:
+            return exact
+        if readers.is_isin(name.strip().upper()) and not name.strip().upper().startswith("IN"):
+            return self._find_foreign_isin(name.strip().upper())
+        try:
+            return self._find_in_india(name)
+        except sources.NotFoundError as e:
+            if e.has_several or readers.is_isin(name.strip().upper()):
+                raise
+            found = self._find_in_other_countries(name)
+            if found is None:
+                raise
+            return found
+
+    def _country_in(self, name):
+        """Returns the country that the user wrote before a name, and the name. None if there is no country."""
+        for country in self.countries:
+            for word in country.words:
+                if name.lower().startswith(f"{word}:"):
+                    return country, name[len(word) + 1 :]
+        return None, name
+
+    def _find_in_other_countries(self, name):
+        for country in self.countries:
+            try:
+                return self._find_in(country, name)
+            except sources.NotFoundError as e:
+                if e.has_several:
+                    raise
+        return None
+
+    def _find_in(self, country, name):
+        """Finds a fund of one country. The names to select from have the country, so that they are clear."""
+        try:
+            return self.foreign_registry(country).find(name)
+        except sources.NotFoundError as e:
+            options = [f"{country.words[0]}: {option}" for option in e.options]
+            raise sources.NotFoundError(str(e), options, e.has_several) from e
+
+    def _find_foreign_isin(self, isin):
+        for country in self.countries:
+            found = self.foreign_registry(country).find_exact(isin)
+            if found is not None:
+                return found
+        raise sources.NotFoundError(f"The tool did not find a fund with the ISIN {isin}. Give its name.")
+
+    def _find_in_india(self, name):
         registry = self.registry()
         if registry.schemes:
             isin = self._isin_of_symbol(name, registry)
@@ -155,6 +237,8 @@ class Anveshi:
             ValueError: The month is not correct.
         """
         scheme = self.find(name)
+        if scheme.country:
+            return self._get_foreign(scheme, month)
         months = self._months_to_try(month)
         first_problem = ""
         for candidate in months:
@@ -177,6 +261,46 @@ class Anveshi:
             first_problem = "the official page does not show a file for this fund that the tool can read"
         page = sources.AMC_PAGES.get(scheme.amc)
         raise sources.UserStepError(scheme.amc, months[0], first_problem, page)
+
+    def _get_foreign(self, scheme, month):
+        """Returns the portfolio of a fund of another country."""
+        if month:
+            check_month(month)
+        country = self._country_of(scheme)
+        try:
+            found = country.portfolio(scheme, month or "")
+        except sources.RefusedError as e:
+            found = self.store.find(scheme.name, month)
+            if found is None or found.get("country") != country.name:
+                raise
+            self.notes.append(f"The tool used a saved portfolio, because a newer one was not available: {e}.")
+        if found is None:
+            wanted = ""
+            if month:
+                wanted = f" for {month}. There is one for each quarter"
+            raise ValueError(f"{scheme.name} ({country.name}) does not have a public portfolio{wanted}.")
+        self._add_industries(found)
+        found["amc"] = scheme.amc
+        found["category"] = scheme.category
+        found["sectors"] = sectors(found["holdings"])
+        return found
+
+    def _add_industries(self, found):
+        """Adds industries that the source does not give. The Swedish files have them for many companies."""
+        if any(holding["industry"] for holding in found["holdings"]):
+            return
+        first = self.countries[0]
+        self.foreign_registry(first)  # This gets the file, if it is not here.
+        known = first.sectors()
+        for holding in found["holdings"]:
+            if holding["type"] == "equity":
+                holding["industry"] = known.get(holding["isin"])
+
+    def _country_of(self, scheme):
+        for country in self.countries:
+            if country.name == scheme.country:
+                return country
+        raise ValueError(f"The tool does not have funds of this country: {scheme.country}.")
 
     def _months_to_try(self, month):
         this_month = self.today.isoformat()[:7]
@@ -250,6 +374,9 @@ class Anveshi:
             sources.NotFoundError: No fund agrees with the name, or several do.
         """
         scheme = self.find(name)
+        if scheme.country:
+            answer = self._country_of(scheme).about(scheme)
+            return {"scheme": scheme.name, "country": scheme.country, **answer}
         facts = sources.AmfiFacts(self.client, scheme, self.today, self.notes)
         return facts.about(scheme.plans_for(name))
 
@@ -285,7 +412,7 @@ class Anveshi:
         if self.exchange.is_down():
             raise sources.RefusedError(self.exchange.problem)
         raise sources.NotFoundError(
-            f"{scheme.name} is not in the exchange price files. Only ETFs and shares have an exchange price."
+            f"{scheme.name} is not in the price files of NSE and BSE. Only ETFs and shares have an exchange price."
         )
 
     def _add_nav(self, quote, scheme):
@@ -316,7 +443,11 @@ class Anveshi:
         """
         after = self.get(name, new)
         if not old:
-            old = add_months(after["as_of"][:7], -1)
+            months = 1
+            for country in self.countries:
+                if after.get("country") == country.name:
+                    months = country.months_between
+            old = add_months(after["as_of"][:7], -months)
         before = self.get(name, old)
         if before["as_of"] >= after["as_of"]:
             raise ValueError(f"The first month must be before the second: {before['as_of']}, {after['as_of']}.")
@@ -474,6 +605,12 @@ class Anveshi:
         Raises:
             readers.ParseError: The file does not have a portfolio.
         """
+        for country in self.countries:
+            if country.can_read(name):
+                saved = country.import_file(name, data)
+                self.foreign_lists.pop(country.name, None)
+                self.store.save_list("", [], country.list_file)  # The tool makes the list again from the new file.
+                return saved
         saved = []
         self.without_date = []
         portfolios = list(readers.PortfolioReader().read(name, data))
@@ -589,32 +726,40 @@ class Store:
         new_path.write_text(json.dumps(content, indent=1, ensure_ascii=False) + "\n", "utf-8")
         new_path.replace(path)
 
+    def write_bytes(self, name="", data=b""):
+        """Saves a file as it is."""
+        self.write(f"{name}.json", {"bytes": len(data)})  # This checks and makes the folder.
+        (self.root / f"{name}.json").unlink()
+        new_path = self.root / f"{name}.new"
+        new_path.write_bytes(data)
+        new_path.replace(self.root / name)
+
     # The list of funds.
 
-    def read_list(self):
-        """Returns the saved list of funds: its date and its schemes.
+    def read_list(self, file=LIST_FILE):
+        """Returns a saved list of funds: its date and its schemes.
 
         If there is no list, the date is "" and there are no schemes.
         """
-        saved = readers.read_json(self.root / LIST_FILE)
+        saved = readers.read_json(self.root / file)
         # A list from another version of the tool can have other fields.
         if not isinstance(saved, dict) or saved.get("version") != anveshi.__version__:
             return {"date": "", "schemes": []}
         schemes = []
         for item in saved["schemes"]:
-            scheme = sources.Scheme(item["name"], item["amc"], item["category"], item["isins"], item["plans"])
-            schemes.append(scheme)
+            schemes.append(sources.Scheme(**item))
         return {"date": saved["date"], "schemes": schemes}
 
-    def save_list(self, date="", schemes=()):
+    def save_list(self, date="", schemes=(), file=LIST_FILE):
         """Saves the list of funds.
 
         Args:
             date: Today, as YYYY-MM-DD.
             schemes: The funds.
+            file: Name of the file. Each country has one.
         """
         items = [vars(scheme) for scheme in schemes]
-        self.write(LIST_FILE, {"version": anveshi.__version__, "date": date, "schemes": items})
+        self.write(file, {"version": anveshi.__version__, "date": date, "schemes": items})
 
     # The portfolios.
 
@@ -628,6 +773,8 @@ class Store:
             raise readers.ParseError(f"{portfolio['scheme']}: the file does not give a statement date")
         month = portfolio["as_of"][:7]
         file = _file_name_of(portfolio["scheme"])
+        if portfolio.get("country"):
+            file = _file_name_of(f"{portfolio['country']} {readers.plain_name(portfolio['scheme'])}")
         self.write(f"{month}/{file}.json", portfolio)
 
     def find(self, name="", month=""):
@@ -656,6 +803,8 @@ class Store:
             saved_name = portfolio["scheme"]
             if saved_name.lower() == name.lower():  # Some ETFs have a file for Growth and one for IDCW.
                 return portfolio
+            if portfolio.get("country"):  # In other countries, a name that is almost the same is another fund.
+                continue
             if readers.key(saved_name) == readers.key(name):
                 same_name.append(portfolio)
             if readers.loose_key(saved_name) == readers.loose_key(name):
@@ -933,8 +1082,10 @@ def is_fund(position):
 
 
 def sectors(holdings=()):
-    """Adds up the weights of holdings by industry, largest first."""
+    """Adds up the weights of holdings by industry, largest first. Empty if the source does not give industries."""
     total = {}
+    if not any(holding["industry"] for holding in holdings):
+        return []
     for holding in holdings:
         industry = holding["industry"]
         if not industry:
@@ -952,10 +1103,12 @@ SHORT_HOUSES = {
     "Baroda BNP Paribas": "Baroda BNP",
     "Canara Robeco": "Canara",
     "Franklin India": "Franklin",
+    "Länsförsäkringar": "LF",
     "ICICI Prudential": "ICICI",
     "Mirae Asset": "Mirae",
     "Motilal Oswal": "Motilal",
     "Nippon India": "Nippon",
+    "Swedbank Robur": "Robur",
 }
 
 
@@ -996,6 +1149,8 @@ class Comparison:
         Args:
             funds: Portfolios from `Anveshi.get`.
         """
+        if len({fund.get("country", "") for fund in funds}) > 1:
+            funds = [_with_large_industries(fund) for fund in funds]
         self.funds = funds
         self.letters = "ABCDE"[: len(funds)]
 
@@ -1004,7 +1159,8 @@ class Comparison:
 
         Returns:
             A dict with funds, pairs (highest overlap first), shared (holdings
-            that two or more funds have), in_all_count, industries and warnings.
+            that two or more funds have), in_all_count, industries, sources (only
+            for countries other than India) and warnings.
         """
         industries = self._industries()
         shared = self._shared()
@@ -1015,6 +1171,7 @@ class Comparison:
             "shared": shared,
             "in_all_count": len(in_all),
             "industries": industries,
+            "sources": sorted({fund["source"] for fund in self.funds if fund.get("source")}),
             "warnings": self._warnings(),
         }
 
@@ -1097,7 +1254,7 @@ class Comparison:
     def _same_industries(self, industries, first, second):
         """Returns the overlap of industries: the smaller weight of each one, added up.
 
-        None if one of the funds has no shares.
+        None if one of the funds has no shares, or if its source does not give industries.
         """
         same = 0.0
         total = {first: 0.0, second: 0.0}
@@ -1138,6 +1295,12 @@ class Comparison:
                 "The funds have data from different months, so the overlap is not exact."
                 f" To compare one month, add --month {min(months)}."
             )
+        if len({fund.get("country", "") for fund in self.funds}) > 1:
+            warnings.append(
+                "The funds are from different countries, so the industries are in 11 large groups. A company can have"
+                " a code for each country, for example Infosys in India and in the USA. The tool does not count such a"
+                " company as the same."
+            )
         for fund in self.funds:
             compared = sum(holding["weight_pct"] for holding in fund["holdings"] if holding["weight_pct"] > 0)
             if compared < 10:
@@ -1153,6 +1316,52 @@ class Comparison:
             for warning in fund["warnings"]:
                 warnings.append(f"{fund['scheme']}: {warning}")
         return warnings
+
+
+# Each country has its own list of industries. To compare countries, the tool uses the 11 groups in the Swedish files.
+# The first line that agrees counts.
+LARGE_INDUSTRIES = (
+    ("Real estate", r"realty|real estate|reit"),
+    ("Health care", r"pharma|health|biotech|drug|medical|life science"),
+    (
+        "Information technology",
+        r"software|semicond|computer|it - |^it |information|technology hardware|electronic comp",
+    ),
+    ("Utilities", r"^power|^gas$|electric util|other util|utilities"),
+    ("Communication", r"telecom|media|entertain|interactive|cable|wireless|film|communication"),
+    ("Financials", r"bank|financ|insur|capital market|payment|holdings$|asset manage"),
+    ("Energy", r"petrol|^oil|fuel|coal|energy|exploration"),
+    (
+        "Daily goods",
+        r"food|beverage|fmcg|household prod|personal prod|tobacco|cigar|staples|non durables|drink|distill",
+    ),
+    ("Materials", r"cement|metal|chemical|fertili|paper|mineral|mining|industrial gases|^gold|^silver|material"),
+    (
+        "Industrials",
+        r"industrial|capital goods|aerospace|construct|electrical|commercial|transport|railroad|^road|diversified",
+    ),
+    (
+        "Consumer goods and services",
+        r"auto|consumer|retail|leisure|hotel|restaurant|textile|apparel|footwear|appliance",
+    ),
+)
+
+
+def large_industry(name=""):
+    """Returns which of the 11 groups an industry is in, or None if the tool does not know."""
+    if name in sweden.SECTORS.values():
+        return name
+    for group, words in LARGE_INDUSTRIES:
+        if re.search(words, name.lower()):
+            return group
+    return None
+
+
+def _with_large_industries(fund):
+    holdings = []
+    for holding in fund["holdings"]:
+        holdings.append({**holding, "industry": large_industry(holding["industry"] or "")})
+    return {**fund, "holdings": holdings}
 
 
 def _with_one_code_for_metal(fund):

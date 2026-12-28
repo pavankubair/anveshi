@@ -35,13 +35,14 @@ import traceback
 import urllib.parse
 
 import anveshi
+from anveshi import readers
 from anveshi import sources
 
 HOST = "127.0.0.1"
 USUAL_PORT = 8765
 MAX_UPLOAD_BYTES = 64_000_000
 MAX_SUGGESTIONS = 12
-ABOUT = "See what is inside an Indian mutual fund or ETF"
+ABOUT = "See what is inside a mutual fund or ETF"
 IDLE_SECONDS = 30 * 60  # The page says each half minute that it is open.
 
 
@@ -104,11 +105,14 @@ class WebApp:
 
     def suggest(self, data):
         """Returns names of funds that have all the words that the user typed."""
-        words = _text(data, "text").lower().split()
+        words = readers.plain_name(_text(data, "text")).lower().split()
         names = []
         if words:
-            for scheme in self.tool.registry().schemes:
-                name = scheme.name.lower()
+            schemes = list(self.tool.registry().schemes)
+            for country in self.tool.countries:  # Only the saved lists: a suggestion must come at once.
+                schemes += self.tool.foreign_registry(country, False).schemes
+            for scheme in schemes:
+                name = readers.plain_name(scheme.name).lower()
                 if all(word in name for word in words):
                     names.append(scheme.name)
         names.sort(key=len)  # The shortest name is usually the one that people mean.

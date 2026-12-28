@@ -227,6 +227,226 @@ def f(tmp_path):
 
 
 # -----------------------------------------------------------------------------
+# Sweden and the USA
+# -----------------------------------------------------------------------------
+
+APPLE, VOLVO, NOTE = "US0378331005", "SE0000115446", "SE0000000001"
+FI_PAGE = "https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/"
+FI_FILE = "https://www.fi.se/FondInnehavLista/download?filnamn=Fondinnehav_"
+
+
+def fi_fund(number, name, isin, rows, size=1000, date="2026-09-30"):
+    """A file in the layout of FI. Each row: group, name, ISIN, amount, value, industry code."""
+    items = ""
+    for group, title, code, amount, value, sector in rows:
+        field = "Nominellt_belopp" if title == "A bond" else "Antal"
+        items += (
+            f"<FinansielltInstrument><Tillgångsslag_enligt_LVF_5_kap>{group}</Tillgångsslag_enligt_LVF_5_kap>"
+            f"<Instrumentnamn>{title}</Instrumentnamn><ISIN-kod_instrument>{code}</ISIN-kod_instrument>"
+            f"<{field}>{amount}</{field}><Marknadsvärde_instrument>{value}</Marknadsvärde_instrument>"
+            f"<Bransch><Branschkod_instrument>{sector}</Branschkod_instrument></Bransch></FinansielltInstrument>"
+        )
+    body = (
+        '<VärdepappersfondInnehav xmlns="http://schemas.fi.se/x">'
+        f"<Rapportinformation><Kvartalsslut>{date}</Kvartalsslut></Rapportinformation>"
+        "<Bolagsinformation><Fondbolag_namn>Test AB</Fondbolag_namn></Bolagsinformation>"
+        f"<Fondinformation><Fond_institutnummer>{number}</Fond_institutnummer><Fond_ISIN-kod>{isin}</Fond_ISIN-kod>"
+        f"<Fond_namn>{name}</Fond_namn><Förvaltningsavgift><UtanAndelsklasser><Förvaltningsavgift_fast>0.4"
+        "</Förvaltningsavgift_fast></UtanAndelsklasser></Förvaltningsavgift>"
+        f"<Fondförmögenhet>{size}</Fondförmögenhet><Likvida_medel>50</Likvida_medel>"
+        f"<FinansiellaInstrument>{items}</FinansiellaInstrument></Fondinformation><Fondinformation /></VärdepappersfondInnehav>"
+    )
+    return f"Test AB\\{name}_{number}_VPFO_2026Q3_x.xml", body
+
+
+def fi_zip(*funds):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as z:
+        for name, body in funds:
+            z.writestr(name, body)
+    return data.getvalue()
+
+
+SHARE = "ÖverlåtbartVärdepapper"
+SWEDISH = (
+    (SHARE, "Volvo", VOLVO, 10, 300, "20"),
+    (SHARE, "Volvo", VOLVO, 5, 100, "20"),  # On loan.
+    (SHARE, "Apple", APPLE, 1, 200, "45"),
+    (SHARE, "A bond", NOTE, 100, 100, "0"),
+    ("DerivatinstrumentSamtTeknikerOchInstrument", "Future", "", 1, 0, ""),
+)
+Q3 = fi_zip(
+    fi_fund("60001", "Test Sverige", "SE0000000019", SWEDISH),
+    fi_fund("60002", "Test Closed", "SE0000000027", (), size=0),
+)
+Q2 = fi_zip(fi_fund("60001", "Test Sverige", "", ((SHARE, "Volvo", VOLVO, 5, 900, "20"),), date="2026-06-30"))
+
+NPORT = """<edgarSubmission xmlns="http://www.sec.gov/edgar/nport"><formData><genInfo><seriesName>BIG FUND</seriesName>
+<seriesId>S000000002</seriesId><repPdEnd>2026-12-31</repPdEnd><repPdDate>2026-09-30</repPdDate></genInfo><invstOrSecs>
+<invstOrSec><name>Apple Inc</name><title>Apple Inc</title><cusip>037833100</cusip><identifiers><isin value="US0378331005"/>
+</identifiers><balance>2</balance><valUSD>60</valUSD><pctVal>60.0</pctVal><assetCat>EC</assetCat>
+<issuerCat>CORP</issuerCat><invCountry>US</invCountry></invstOrSec>
+<invstOrSec><name>Microsoft Corp</name><title>N/A</title><cusip>594918104</cusip><identifiers/><balance>1</balance>
+<valUSD>30</valUSD><pctVal>30.0</pctVal><assetCat>EC</assetCat><issuerCat>CORP</issuerCat><invCountry>US</invCountry></invstOrSec>
+<invstOrSec><name>Cash Fund</name><title>Cash Fund</title><cusip>000000000</cusip><identifiers/><pctVal>8.0</pctVal>
+<assetCat>STIV</assetCat><issuerCat>RF</issuerCat><invCountry>US</invCountry></invstOrSec>
+<invstOrSec><name>Secret</name><title>Secret</title><identifiers/><pctVal>2.0</pctVal><assetCat>EC</assetCat>
+<invCountry>KY</invCountry></invstOrSec></invstOrSecs></formData></edgarSubmission>"""
+
+SEC_NAMES = """Reporting File Number,CIK Number,Entity Name,Entity Org Type,Series ID,Series Name,Class ID,Class Name,Class Ticker
+811-1,0000000036,BIG TRUST,30,S000000001,Growth Fund,C000000001,Investor,GROWX
+811-1,0000000036,BIG TRUST,30,S000000002,Big 500 Index Fund,C000000002,ETF Shares,
+811-2,0000000037,OTHER TRUST,30,S000000003,Growth Fund,C000000003,Investor,
+"""
+SEC_FILES = "https://www.sec.gov/Archives/edgar/data/36"
+SEC = {
+    "https://www.sec.gov/files/investment": SEC_NAMES.encode(),
+    "https://www.sec.gov/files/company_tickers_mf.json": {"data": [[36, "S000000002", "C000000002", "BIG"]]},
+    "https://data.sec.gov/submissions/CIK0000000036.json": {
+        "filings": {
+            "recent": {
+                "form": ["NPORT-P", "N-CEN", "NPORT-P", "NPORT-P"],
+                "reportDate": ["2026-09-30", "2026-09-30", "2026-09-30", "2026-06-30"],
+                "accessionNumber": ["0000000036-26-000003", "x", "0000000036-26-000002", "0000000036-26-000001"],
+            }
+        }
+    },
+    f"{SEC_FILES}/000000003626000003/0000000036-26-000003-index-headers": "&lt;SERIES-ID&gt;S000000001",
+    f"{SEC_FILES}/000000003626000002/0000000036-26-000002-index-headers": "<SERIES-ID>S000000002\n",
+    f"{SEC_FILES}/000000003626000001/0000000036-26-000001-index-headers": "<SERIES-ID>S000000001\n",
+    f"{SEC_FILES}/000000003626000002/primary_doc.xml": NPORT.encode(),
+}
+FI = {
+    f"{FI_FILE}2026Q3": Q3,
+    f"{FI_FILE}2026Q2": Q2,
+    FI_PAGE: '<a href="/FondInnehavLista/download?filnamn=Fondinnehav_2026Q3_2026-12-03 13.39.zip">a</a>'
+    '<a href="/FondInnehavLista/download?filnamn=Fondinnehav_2026Q2_2026-11-12 13.02.zip">b</a>',
+}
+
+
+@pytest.fixture
+def world(f):
+    """The three saved funds of India, and pretend websites of FI and the SEC."""
+
+    class Site(Web):
+        def request(self, method, url, **kw):
+            answer = super().request(method, url, **kw)
+            answer.url = url
+            return answer
+
+    f.client = Site({**SEC, **FI})
+    for country in f.countries:
+        country.client = f.client
+    return f
+
+
+def test_a_swedish_fund(world):
+    p = world.get("test sverige")
+    assert p["as_of"] == "2026-09-30" and p["country"] == "Sweden" and p["amc"] == "Test AB"
+    assert weights(p) == {VOLVO: 40, APPLE: 20, NOTE: 10} and p["residual_pct"] == 30
+    assert {h["name"]: h["type"] for h in p["holdings"]} == {"Volvo": "equity", "Apple": "equity", "A bond": "debt"}
+    assert p["holdings"][0]["industry"] == "Industrials" and p["source"] == "Finansinspektionen (FI), 2026-09-30"
+    assert world.get("SE0000000019")["scheme"] == world.get("Sweden: sverige")["scheme"] == "Test Sverige"
+    facts = dict(world.about("test sverige")["facts"])
+    assert facts["Fee"] == "0.4% each year" and facts["ISIN"] == "SE0000000019"
+    with pytest.raises(sources.NotFoundError):
+        world.find("sweden: closed")
+
+
+def test_changes_of_a_swedish_fund_use_the_quarter_before(world):
+    result = world.changes("test sverige")
+    assert (result["from"], result["to"]) == ("2026-06-30", "2026-09-30")
+    assert [h["isin"] for h in result["new"]] == [APPLE, NOTE]
+    with pytest.raises(ValueError, match="one for each quarter"):
+        world.get("test sverige", "2026-08")
+
+
+def test_the_user_can_bring_the_swedish_file(f):
+    saved = f.import_bytes("69d6-Fondinnehav_2026Q3_2026-12-03_13.39.zip", Q3)  # The website refuses here.
+    assert [fund["scheme"] for fund in saved] == ["Test Sverige"]
+    assert f.get("test sverige")["as_of"] == "2026-09-30"
+    with pytest.raises(readers.ParseError):
+        f.import_bytes("Fondinnehav_2026Q3.zip", b"text")
+
+
+def test_an_american_fund(world):
+    p = world.get("big")
+    assert p["scheme"] == "Big 500 Index Fund" and p["as_of"] == "2026-09-30" and p["country"] == "USA"
+    assert weights(p) == {APPLE: 60, "US5949181045": 30}  # The second ISIN comes from the CUSIP.
+    assert [h["name"] for h in p["holdings"]] == ["Apple Inc", "Microsoft Corp"]
+    assert p["holdings"][0]["industry"] == "Information technology"  # From the Swedish files.
+    assert [row["kind"] for row in p["other"]] == ["cash", "unidentified"] and "no ISIN" in p["warnings"][0]
+    asked = len(world.client.asked)
+    assert world.get("big")["scheme"] == p["scheme"]  # The saved portfolio: only the list of documents is new.
+    assert len(world.client.asked) == asked + 1
+    assert dict(world.about("big")["facts"])["Symbols"] == "BIG"
+
+
+def test_american_funds_with_the_same_name_show_the_trust(world):
+    with pytest.raises(sources.NotFoundError) as e:
+        world.find("usa: growth fund")
+    assert e.value.options == ["usa: Growth Fund (BIG TRUST)", "usa: Growth Fund (OTHER TRUST)"]
+    with pytest.raises(sources.NotFoundError) as e:
+        world.find("trust fund")
+    assert e.value.options == ["usa: Growth Fund (BIG TRUST)", "usa: Growth Fund (OTHER TRUST)"]
+    assert world.find(e.value.options[1]).code == "0000000037/S000000003"
+
+
+def test_american_names_must_agree_exactly(world):
+    names = ["S&P 500 ETF", "S&P 500 Growth ETF", "Quality Dividend", "Quality", "Growth Fund (A)", "Growth Fund (B)"]
+    funds = [sources.Scheme(name, "Trust", country="USA", code=f"1/{name}") for name in names]
+    registry = sources.SchemeRegistry(funds, False)
+    assert [registry.find(name).name for name in names] == names
+    for number, name in enumerate(names):
+        world.store.save({
+            "scheme": name,
+            "as_of": "2026-09-30",
+            "country": "USA",
+            "holdings": [],
+            "residual_pct": number,
+            "warnings": [],
+        })
+    assert [world.store.find(name)["residual_pct"] for name in names] == list(range(6))
+    assert world.store.find("S&P 500") is None and world.store.find("Growth Fund") is None
+
+
+def test_india_comes_first(world):
+    assert world.find("example flexi").country == ""
+    assert world.client.asked == []  # No question to other countries.
+
+
+def test_funds_of_two_countries(world, capsys):
+    both = world.compare(["usa: big", "test sverige"])
+    assert both["pairs"][0]["overlap_pct"] == 20 and both["pairs"][0]["same_industries_pct"] == 20
+    assert both["sources"] == ["Finansinspektionen (FI), 2026-09-30", "SEC, Form N-PORT, 2026-09-30"]
+    assert "different countries" in both["warnings"][0]
+    mixed = world.compare(["example large", "test sverige"])
+    assert {row["industry"] for row in mixed["industries"]} >= {"Financials", "Industrials"}
+
+
+@pytest.mark.parametrize(
+    "name, group",
+    [
+        ("Banks", "Financials"),
+        ("IT - Software", "Information technology"),
+        ("Electrical Equipment", "Industrials"),
+        ("Pharmaceuticals & Biotechnology", "Health care"),
+        ("Auto Components", "Consumer goods and services"),
+        ("Diversified FMCG", "Daily goods"),
+        ("Power", "Utilities"),
+        ("Realty", "Real estate"),
+        ("Broadline Retail", "Consumer goods and services"),
+        ("Telecom - Services", "Communication"),
+        ("Petroleum Products", "Energy"),
+        ("Cement & Cement Products", "Materials"),
+        ("Something else", None),
+    ],
+)
+def test_large_industries(name, group):
+    assert core.large_industry(name) == group
+
+
+# -----------------------------------------------------------------------------
 # Portfolio
 # -----------------------------------------------------------------------------
 
@@ -957,7 +1177,7 @@ def test_comparison_uses_names_and_explains_itself(f, capsys, monkeypatch):
     cli.CompareCommand(f, ui.UI()).show(f.compare(["example flexi", "example large"]))
     out = capsys.readouterr().out
     assert "FLEXI" in out and "LARGE" in out and "IN BOTH %" in out and " A %" not in out
-    assert "How to read this" in out and "if you put 100 rupees in each, 30" in out
+    assert "How to read this" in out and "if you put the same amount in each, 30%" in out
     cli.CompareCommand(f, ui.UI()).show(f.compare(THREE))
     out = capsys.readouterr().out
     assert "AND THIS FUND" in out and "What only this fund has" in out and " A %" not in out

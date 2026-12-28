@@ -9,9 +9,9 @@ sources           gets data from AMCs, AMFI, NSE and BSE
 readers           reads portfolios, factsheets and statements
 """
 
-__version__ = "0.18.0"
+__version__ = "0.19.0"
 
 PERSONAL_USE = (
     "For personal, non-commercial use. The data belongs to its source: the"
-    " fund house, AMFI or the exchange. Do not republish or sell it."
+    " fund house, AMFI, the exchange, FI or the SEC. Do not republish or sell it."
 )

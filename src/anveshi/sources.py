@@ -54,11 +54,13 @@ class NotFoundError(LookupError):
 
     Attributes:
         options: Names to offer to the user. Can be empty.
+        has_several: True if several funds have all the words. False if the options are only similar.
     """
 
-    def __init__(self, message="", options=None):
+    def __init__(self, message="", options=None, has_several=False):
         super().__init__(message)
         self.options = options or []
+        self.has_several = has_several
 
 
 class UserStepError(RuntimeError):
@@ -124,14 +126,20 @@ class Scheme:
         category: SEBI category, for example "Equity Scheme - Flexi Cap Fund".
         isins: ISINs of all its plans.
         plans: One dict for each NAV: isins, plan, option, nav and date.
+        country: "" for India. Other countries have only a name, a fund house, a code and symbols.
+        code: How the authority of that country identifies the fund.
+        symbols: Its symbols on the exchange, for example VOO.
     """
 
-    def __init__(self, name="", amc="", category="", isins=(), plans=()):
+    def __init__(self, name="", amc="", category="", isins=(), plans=(), country="", code="", symbols=()):
         self.name = name
         self.amc = amc
         self.category = category
         self.isins = list(isins)
         self.plans = list(plans)
+        self.country = country
+        self.code = code
+        self.symbols = list(symbols)
 
     def plans_for(self, query=""):
         """Returns the plans that a question is about.
@@ -165,10 +173,24 @@ class Scheme:
 
 
 class SchemeRegistry:
-    """All funds in AMFI's daily NAV file."""
+    """All funds of one country. For India, they come from AMFI's daily NAV file."""
 
-    def __init__(self, schemes=()):
+    def __init__(self, schemes=(), is_india=True):
+        """Sets the list and how to compare names.
+
+        Args:
+            schemes: The funds.
+            is_india: In India, Growth and Direct are options of each fund, so they do not help to find it. In other
+                countries, they are a part of the name.
+        """
         self.schemes = schemes
+        self.key = readers.key
+        self.loose_key = readers.loose_key
+        self.quiet_words = ("fund", "plan", "direct", "growth")
+        if not is_india:
+            self.key = readers.plain_key
+            self.loose_key = readers.plain_key
+            self.quiet_words = ("fund",)
 
     def find(self, query=""):
         """Finds the one fund that a name or an ISIN means.
@@ -187,15 +209,29 @@ class SchemeRegistry:
         code = query.upper()
         if code.startswith("INF") and readers.is_isin(code):
             return self._find_isin(code)
-        if not readers.key(query):
+        if not self.key(query):
             raise NotFoundError("Give the name of a fund.")
-        same_name = [s for s in self.schemes if readers.key(s.name) == readers.key(query)]
-        if len(same_name) == 1:
-            return same_name[0]
-        almost_same_name = [s for s in self.schemes if readers.loose_key(s.name) == readers.loose_key(query)]
+        exact = self.find_exact(query)
+        if exact is not None:
+            return exact
+        almost_same_name = [s for s in self.schemes if self.loose_key(s.name) == self.loose_key(query)]
         if len(almost_same_name) == 1:
             return almost_same_name[0]
         return self._find_words(query)
+
+    def find_exact(self, query=""):
+        """Returns the one fund with exactly this name, ISIN or symbol, or None. Capital letters do not matter."""
+        symbol = query.strip().upper()
+        for scheme in self.schemes:
+            if symbol in scheme.symbols or symbol in scheme.isins:
+                return scheme
+        for scheme in self.schemes:  # First letter for letter: "Optimal" and "Optimal +" are two funds.
+            if scheme.name.lower() == query.strip().lower():
+                return scheme
+        same_name = [scheme for scheme in self.schemes if self.key(scheme.name) == self.key(query)]
+        if len(same_name) == 1:
+            return same_name[0]
+        return None
 
     def _find_isin(self, isin):
         for scheme in self.schemes:
@@ -206,10 +242,10 @@ class SchemeRegistry:
     def _find_words(self, query):
         """Finds the fund that has all the words, or raises with choices."""
         words = []
-        for word in re.findall(r"[a-z0-9]+", query.lower()):
-            if word not in ("fund", "plan", "direct", "growth"):
+        for word in re.findall(r"[a-z0-9]+", readers.plain_name(query).lower()):
+            if word not in self.quiet_words:
                 words.append(word)
-        hits = [scheme for scheme in self.schemes if _has_words(scheme.name, words)]
+        hits = [scheme for scheme in self.schemes if _has_words(self.key(scheme.name), words)]
         if len(hits) == 1:
             return hits[0]
         short_query = query[:80]
@@ -217,18 +253,17 @@ class SchemeRegistry:
             names = [scheme.name for scheme in hits]
             names.sort()
             names.sort(key=len)  # The shortest name is usually the best one.
-            raise NotFoundError(f"More than one fund agrees with “{short_query}”. Select one.", names[:10])
-        names = {readers.key(scheme.name): scheme.name for scheme in self.schemes}
-        similar_keys = difflib.get_close_matches(readers.key(query), names, n=5, cutoff=0.6)
+            raise NotFoundError(f"More than one fund agrees with “{short_query}”. Select one.", names[:10], True)
+        names = {self.key(scheme.name): scheme.name for scheme in self.schemes}
+        similar_keys = difflib.get_close_matches(self.key(query), names, n=5, cutoff=0.6)
         similar_names = [names[key] for key in similar_keys]
         raise NotFoundError(f"The tool did not find a fund with the name “{short_query}”.", similar_names)
 
 
-def _has_words(name, words):
-    """Returns True if a name has all the words. False if there are no words."""
+def _has_words(key, words):
+    """Returns True if the key of a name has all the words. False if there are no words."""
     if not words:
         return False
-    key = readers.key(name)
     for word in words:
         if word not in key:
             return False
@@ -363,7 +398,7 @@ def amc_from_name(name=""):
 # -----------------------------------------------------------------------------
 
 
-USER_AGENT = f"anveshi/{anveshi.__version__} (personal portfolio research)"
+USER_AGENT = f"anveshi/{anveshi.__version__} (personal portfolio research; https://github.com/pavankubair/anveshi)"
 ROBOT_NAME = "anveshi"  # The name that a robots.txt file can use for this tool.
 MAX_DOWNLOAD_BYTES = 300_000_000
 
@@ -378,6 +413,7 @@ class WebClient:
         self.session.headers["User-Agent"] = USER_AGENT
         self.delay = delay
         self.last_request = 0.0
+        self.delays = {"www.sec.gov": 0.2, "data.sec.gov": 0.2}  # The SEC permits 10 requests each second.
         self.robots = {}
         self.pages = {}
         self.down = {}  # Host: why it could not be reached.
@@ -473,7 +509,7 @@ class WebClient:
         host = urllib.parse.urlparse(url).netloc
         if host in self.down:
             raise RefusedError(self.down[host])
-        wait = self.last_request + self.delay - time.monotonic()
+        wait = self.last_request + min(self.delay, self.delays.get(host, self.delay)) - time.monotonic()
         if wait > 0:
             time.sleep(wait)
         self.last_request = time.monotonic()
@@ -999,6 +1035,8 @@ BSE = "https://www.bseindia.com"
 WEBSITES = {
     "AMFI, list of funds": NAV_FILE,
     "AMFI, facts": AMFI_API,
+    "FI, Sweden": "https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/",
+    "SEC, USA": "https://www.sec.gov/files/company_tickers_mf.json",
     "NSE": NSE,
     "BSE": BSE,
     "HDFC": "https://cms.hdfcfund.com/en/hdfc/api/v2/disclosures/monthfortportfolio",

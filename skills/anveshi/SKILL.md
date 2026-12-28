@@ -1,6 +1,6 @@
 ---
 name: anveshi
-description: Get official facts on an Indian mutual fund or ETF from its name. Use for holdings, sectors, NAV, expense ratio, returns, risk, monthly changes, overlap or closing price.
+description: Get official facts on a mutual fund or ETF of India, Sweden or the USA from its name. Use for holdings, sectors, NAV, expense ratio, returns, risk, monthly changes, overlap or closing price.
 ---
 
 # Anveshi: Find your fund
@@ -22,6 +22,7 @@ If the `anveshi` MCP tools are available, use them. Otherwise use the `anveshi` 
 
 - **Several funds agree with the name:** let the user choose. Do not guess.
 - **Direct or Regular not given:** show both plans. Holdings are the same for both.
+- **Sweden and the USA:** the same commands. There is one portfolio for each quarter, not each month. If the name is in several countries, India comes first: write `"sweden: NAME"` or `"usa: NAME"`. Funds of different countries can be compared. Give the date of each fund, the source and the warnings.
 - **Fund manager:** not in `about`. If the user has the factsheet or SID, use `read`. If not, say that you do not have it.
 - **Overlap:** give the percentage of each pair, and the data date of each fund. `new_pct` is the part of a fund that no other fund here has. `same_industries_pct` shows if two funds make the same bet with different shares. Do not call it good or bad: what is usual depends on the category.
 - **Something does not work:** run `anveshi --json doctor`. It names each fault and the step that repairs it.

@@ -27,6 +27,7 @@ import os
 import pathlib
 import re
 import statistics
+import unicodedata
 import zipfile
 import zlib
 
@@ -199,6 +200,20 @@ def key(name=""):
     name = re.sub(r"\(.*?\)", " ", name)  # Without the text in brackets.
     name = PLAN_WORDS.split(name)[0]
     return re.sub(r"[^a-z0-9]", "", name)
+
+
+def plain_key(name=""):
+    """Returns the letters and digits of a name. For funds of other countries: there, "Growth" is a part of the name.
+
+    Not each keyboard has "å" and "ö", so these become "a" and "o".
+    """
+    return re.sub(r"[^a-z0-9]", "", plain_name(name).lower().replace("&", " and "))
+
+
+def plain_name(name=""):
+    """Returns a name with only the letters a to z, for the name of a file: "Räntefond (B)" becomes "Rantefond B"."""
+    letters = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return re.sub(r"[()]", " ", letters)
 
 
 def loose_key(name=""):

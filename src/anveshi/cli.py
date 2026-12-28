@@ -101,6 +101,7 @@ class GetCommand(Command):
             result["scheme"],
             [
                 ["Fund house", result["amc"]],
+                ["Country", result.get("country", "India")],
                 ["Date", result["as_of"]],
                 ["Holdings", len(result["holdings"])],
                 ["Cash, derivatives and other", f"{result['residual_pct']:.2f}%"],
@@ -113,6 +114,8 @@ class GetCommand(Command):
         )
         _show_not_shown(self.ui, len(result["holdings"]), self.max_rows)
         _show_sectors(self.ui, result["sectors"])
+        if result.get("source"):
+            self.ui.text(f"Source: {result['source']}")
         if result.get("source_url"):
             self.ui.text(f"Source: {result['source_url']}")
         for warning in result["warnings"]:
@@ -134,6 +137,11 @@ class AboutCommand(Command):
 
     def show(self, result):
         """See base class."""
+        if result.get("country"):
+            self.ui.facts(
+                result["scheme"], [["Country", result["country"]], ["Date", result["as_of"]], *result["facts"]]
+            )
+            return
         size = "not available"
         if result["aum_crore"]:
             size = f"₹{result['aum_crore']:,.0f} crore"
@@ -282,6 +290,8 @@ class CompareCommand(Command):
             self._show_two(result)
         else:
             self._show_several(result, names)
+        if result["sources"]:
+            self.ui.text(f"Source: {'; '.join(result['sources'])}")
         for warning in result["warnings"]:
             self.ui.warning(warning)
 
@@ -349,7 +359,7 @@ class CompareCommand(Command):
         if overlap not in ("0", "100"):
             rows.append([
                 f"{overlap}%",
-                f"{both}: if you put 100 rupees in each, {overlap} rupees of each buy the same {word}.",
+                f"{both}: if you put the same amount in each, {overlap}% of it buys the same {word}.",
             ])
         rows.append(["100%", f"The funds own the same {word} in the same amounts."])
         if pair["same_industries_pct"] is not None:
@@ -551,7 +561,8 @@ class ImportCommand(Command):
                 status = "check"
             rows.append([fund["scheme"], fund["as_of"], fund["holdings"], status])
         if rows:
-            self.ui.table("Saved", ["Fund", "Date", "Holdings", "Status"], rows)
+            self.ui.table("Saved", ["Fund", "Date", "Holdings", "Status"], rows[: self.max_rows])
+            _show_not_shown(self.ui, len(rows), self.max_rows)
         for error in result["errors"]:
             self.ui.error(f"Not imported: {error}")
 
@@ -1052,7 +1063,7 @@ class FullScreen:
                 ["Escape", "Go back."],
                 ["a, d", "Add or remove a fund."],
                 ["q", "Close the screen."],
-                ["Same stocks %", "If you put 100 rupees in each fund, this many of each buy the same stocks."],
+                ["Same stocks %", "If you put the same amount in each fund, this part of it buys the same stocks."],
                 ["In both %", "The smaller of the two weights. All of them together are the overlap."],
                 ["New %", "The part of a fund that no other fund here has."],
                 ["Same industries", "Different shares can still be the same bet. This shows it."],
@@ -1427,6 +1438,9 @@ class SelfTest:
         self._test("Share price, INE090A01021", self._price, "INE090A01021")
         self._test("BSE price file", self._bse_prices)
         self._test("NSE splits and bonus issues", self._corporate_actions)
+        self._test("Sweden, Avanza Zero", self._holdings, "Avanza Zero")
+        self._test("USA by its symbol, VOO", self._holdings, "usa: voo")
+        self._test("USA and Sweden, overlap", self._two_countries)
         counts = ", ".join(f"{k} {v}" for k, v in self.counts.items())
         self._write(f"{counts} (MANUAL: the website does not permit automatic downloads)")
         self.report.write_text("\n".join(self.lines) + "\n", "utf-8")
@@ -1523,6 +1537,12 @@ class SelfTest:
             f"{pair['overlap_pct']}% in {pair['shared_count']} shared holdings,"
             f" same industries {pair['same_industries_pct']}%"
         )
+
+    def _two_countries(self):
+        pair = self.tool.compare(["usa: voo", "Avanza USA"])["pairs"][0]
+        if pair["overlap_pct"] < 30:
+            raise ValueError(f"only {pair['overlap_pct']}% overlap of two funds with American shares")
+        return f"{pair['overlap_pct']}%, same industries {pair['same_industries_pct']}%"
 
     def _symbol(self):
         return self.tool.find("NIFTYBEES").name
@@ -1621,6 +1641,9 @@ def _password(options):
 
 
 def _show_sectors(look, sectors):
+    if not sectors:
+        look.text("Industries: the source does not give them for this fund.")
+        return
     rows = [[s["industry"], s["weight_pct"], look.bar(s["weight_pct"])] for s in sectors[:10]]
     look.table("Industries", ["Industry", "Weight %", "0% to 100%"], rows)
 
@@ -1688,7 +1711,7 @@ def _pair_facts(look, pair):
     rows = [["Same stocks", f"{look.bar(pair['overlap_pct'], 30)} {pair['overlap_pct']:.0f}%"]]
     same = pair["same_industries_pct"]
     if same is None:
-        rows.append(["Same industries", "not known, because a fund has no shares"])
+        rows.append(["Same industries", "not known: no shares, or no industries given"])
     else:
         rows.append(["Same industries", f"{look.bar(same, 30)} {same:.0f}%"])
     return rows

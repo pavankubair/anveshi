@@ -1,13 +1,14 @@
 # Anveshi: Find your fund
 
-Type the name of an Indian mutual fund or ETF. Anveshi shows you what is inside it.
+Type the name of a mutual fund or ETF of **India, Sweden or the USA**. Anveshi shows you what is inside it.
 
 It is free, and it works on **Windows, macOS and Linux**. You do not need an account, a broker or a login. It only
 **shows** information: it cannot buy, sell or move your money.
 
 It shows the holdings, the industries, the NAV, the expense ratio, what the fund manager bought and sold, and the overlap
-of 2 to 5 funds. The facts come from the monthly portfolio files of the fund houses (AMCs), AMFI, NSE and BSE. AI
-assistants such as Claude can use it too, as an MCP server.
+of 2 to 5 funds. The facts come from official sources. For India: the monthly portfolio files of the fund houses
+(AMCs), AMFI, NSE and BSE. For Sweden: Finansinspektionen. For the USA: the SEC. AI assistants such as Claude can use it
+too, as an MCP server.
 
 <!-- mcp-name: io.github.pavankubair/anveshi -->
 
@@ -15,7 +16,8 @@ assistants such as Claude can use it too, as an MCP server.
 |---|---|
 | Install it | [Getting started](#getting-started): [Windows](#windows), [macOS](#macos), [Linux](#linux) |
 | Look at a fund, or compare two | [Use Anveshi](#use-anveshi) |
-| Know if my fund house works | [Fund houses](#fund-houses) |
+| Look at a fund of Sweden or the USA | [Sweden and the USA](#sweden-and-the-usa) |
+| Know if my fund house in India works | [Fund houses](#fund-houses) |
 | Repair, update or remove it | [Help](#help) |
 | Understand a word or a number | [Good to know](#good-to-know) |
 | Use it with Claude | [Use it with an AI assistant](#use-it-with-an-ai-assistant) |
@@ -190,6 +192,7 @@ Open a **new** terminal window, type a question, and press **Enter**:
 | What did the fund manager buy and sell? | `anveshi changes icici prudential multicap` |
 | Are my two funds almost the same? | `anveshi compare "icici prudential multicap" "parag parikh flexi cap"` |
 | What is the price of an ETF? | `anveshi price niftybees` |
+| What is in a Swedish or American fund? | `anveshi get avanza zero` or `anveshi get voo` |
 | What else can it do? | `anveshi help` |
 
 Capital letters do not matter. If several funds have almost the same name, Anveshi shows a list. Type the question again
@@ -256,8 +259,8 @@ With data of 31 August 2026 (`--month 2026-08 --top 5`):
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ How to read this ───────────────────────────────────────────────────────────╮
 │ 0%          The funds do not share stocks.                                   │
-│ 11%         Multi Cap and Nifty 50 ETF: if you put 100 rupees in each, 11    │
-│             rupees of each buy the same stocks.                              │
+│ 11%         Multi Cap and Nifty 50 ETF: if you put the same amount in each,  │
+│             11% of it buys the same stocks.                                  │
 │ 100%        The funds own the same stocks in the same amounts.               │
 │ Industries  The same scale, for the kind of business. Funds can own          │
 │             different banks, but both own banks.                             │
@@ -316,6 +319,43 @@ For three funds or more, the tool shows each pair in one line, the highest overl
 - **Bonds:** two bonds of the same company are different holdings, because each one has its own ISIN.
 
 </details>
+
+### Sweden and the USA
+
+The same questions work for funds of Sweden and the USA. You can also compare funds of different countries:
+
+```bash
+anveshi get avanza zero                         # Sweden, by name or ISIN
+anveshi about avanza zero                       # its fee, size, benchmark and risk
+anveshi get voo                                 # USA, by name or symbol
+anveshi changes avanza zero                     # what the manager bought and sold in the last quarter
+anveshi compare "usa: voo" "avanza usa" "mirae asset s&p 500 top 50 etf"
+```
+
+If a name is in several countries, India comes first. To select the country, write it before the name: `"sweden: NAME"` or
+`"usa: NAME"`.
+
+| | India | Sweden | USA |
+|---|---|---|---|
+| Source | Each fund house | Finansinspektionen (FI) | SEC, Form N-PORT |
+| New holdings | Each month | Each quarter, about two months later | Each quarter, about two months later |
+| `get`, `changes`, `compare` | Yes | Yes | Yes |
+| `about` | NAV, expense ratio, size, returns, risk | Fee, size, benchmark, risk | Only the trust and the symbols |
+| `price` | Yes | No | No |
+
+- **The first question takes longer.** For Sweden, the tool gets one file with all the funds (7 MB), and saves it. For the
+  USA, it looks for the document of your fund in the list of its trust. For a very large trust, this can take some minutes.
+- **If FI does not give its file:** download the newest file from
+  [this page](https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/). Then drop it on the page in the
+  browser, or run `anveshi import FILE`.
+- **ETFs from Ireland and Luxembourg are not there.** Most ETFs that people buy in Europe are registered in one of these
+  countries, for example those with an ISIN that starts with IE or LU. FI also does not publish special funds
+  (specialfonder).
+- **One company can have two codes.** Infosys has one ISIN in India and another one in the USA. The tool compares the codes,
+  so it does not count such a company as the same.
+- **Industries:** each country has its own list. If you compare two countries, the tool puts the industries in 11 large
+  groups. The SEC does not give industries, so for American funds they come from the Swedish files. A small American company
+  can have none.
 
 ### Full screen in the terminal
 
@@ -420,13 +460,14 @@ project into the folder `.claude/skills` in your home folder.
 
 ### Which ones work?
 
-This is what happened on one computer in Sweden in December 2026. It can be different on your computer.
+This is about funds of India. It is what happened on one computer in Sweden in December 2026. It can be different on your
+computer.
 
 | Fund house | Does Anveshi get the file itself? |
 |---|---|
 | ICICI Prudential, JM Financial, Motilal Oswal, Parag Parikh (PPFAS), quant | Yes |
-| Zerodha | It should. The last repair is not tested on the real website yet |
-| SBI | Its website answered with an error (HTTP 502). Try it. If it does not work, get the file yourself |
+| Zerodha | Yes, from GitHub's computers |
+| SBI | Yes, from GitHub's computers. On the computer in Sweden, its website answered with an error (HTTP 502) |
 | HDFC, HSBC, Invesco, Nippon India (also NIFTYBEES) | No. Get the file yourself |
 | All others | Anveshi tries. If it does not work, it shows you the steps |
 
@@ -578,7 +619,7 @@ You see the Growth option unless you add `idcw`.
 This is a free utility to look at your own funds. Nobody makes money from it.
 
 - **The code** is open source under the MIT licence.
-- **The data** is not. It belongs to the fund houses, AMFI and the exchanges, and their website terms apply to you.
+- **The data** is not. It belongs to the fund houses, AMFI, the exchanges, FI and the SEC, and their website terms apply to you.
   Most of them permit personal use only. Do not republish, sell or host the data for other people
   without their consent.
 
@@ -659,6 +700,8 @@ With `-e`, the command runs from this folder, so `git pull` updates it.
 |---|---|---|
 | `core.py` | Answers each question and saves data | `Anveshi`, `Store` |
 | `sources.py` | Gets data from AMCs, AMFI, NSE and BSE | `AmcSource`, `SchemeRegistry` |
+| `sweden.py` | Gets and reads the files of Finansinspektionen | `Sweden`, `read_portfolio` |
+| `usa.py` | Gets and reads the files of the SEC | `Usa`, `read_portfolio` |
 | `readers.py` | Reads portfolios, factsheets and statements | `PortfolioReader`, `FundDocument` |
 | `cli.py` | Commands, the full screen, the doctor and the self-test | `Command`, `FullScreen`, `Doctor` |
 | `ui.py` | The common look, without fund code | `UI`, `Screen` |
@@ -695,20 +738,22 @@ macOS and Linux, and it runs the installation boxes of this page on a new comput
 ### Publish a version
 
 Change the version in `__init__.py`, `pyproject.toml` and this file, merge that into `main`, then run
-`gh release create v0.18.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
+`gh release create v0.19.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
 
 GitHub then sends the version to [PyPI](https://pypi.org/project/anveshi/) and to the
 [MCP Registry](https://registry.modelcontextprotocol.io): see `.github/workflows/publish.yml`. A version number can be used
 only one time there.
 
-### Status: version 0.18.0, prototype
+### Status: version 0.19.0, prototype
 
 GitHub tests each change on Windows, macOS and Linux. On 28 December 2026, real funds of ICICI Prudential, Parag Parikh,
 SBI and Zerodha also worked on Windows and macOS there. Tell us if something looks wrong on your computer.
 
 | Information | Source | Tested on |
 |---|---|---|
-| Holdings, sectors, monthly changes | AMC files | 830 real portfolios from 19 AMCs; about 98% passed every check |
+| Holdings and facts, Sweden | FI, one file for each quarter | All 688 funds of the third quarter of 2026: the totals agree with those of FI |
+| Holdings, USA | SEC, Form N-PORT | Made-up files in the layout of the SEC. Not tested on the real website yet |
+| Holdings, sectors, monthly changes, India | AMC files | 830 real portfolios from 19 AMCs; about 98% passed every check |
 | NAV, category, plans | AMFI daily file | The current file layout |
 | Expense ratio | AMFI | The current data layout |
 | Fund size, benchmark, returns, risk | AMFI fund performance | Sample answers; AMFI does not document this one |
