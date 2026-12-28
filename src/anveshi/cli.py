@@ -419,9 +419,8 @@ class WhoCommand(Command):
         for warning in result["warnings"]:
             self.ui.warning(warning)
         if result["others"]:
-            self.ui.info(
-                f"Similar names: {', '.join(result['others'][:4])}. If you mean one of these, type its name or ISIN."
-            )
+            names = ", ".join(result["others"][:4]).rstrip(".")
+            self.ui.info(f"Similar names: {names}. If you mean one of these, type its name or ISIN.")
 
     def _show_owners(self, result):
         has_older_files = any(fund["change"] for fund in result["funds"])
@@ -440,6 +439,7 @@ class WhoCommand(Command):
         if result["sold"]:
             rows = [[_with_country(fund), fund["old_weight_pct"], _day(fund["as_of"])] for fund in result["sold"]]
             self.ui.table("Funds that sold all of it", ["Fund", "Before %", "Holdings of"], rows[: self.max_rows])
+            _show_not_shown(self.ui, len(rows), self.max_rows)
         if has_older_files:
             self.ui.text(
                 "Manager: the change in the number of shares since the file before this one."

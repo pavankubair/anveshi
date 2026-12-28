@@ -797,6 +797,12 @@ def test_who_on_the_screen(owners, monkeypatch, capsys):
     command.show(command.run(cli._parser().parse_args(["who", "reliance", "--searched"])))
     out = capsys.readouterr().out
     assert "Each fund that was searched" in out and "SBI Unsaved Fund" in out
+    result = owners.who("reliance")
+    result["sold"] *= 30
+    result["others"] = ["Reliance Ltd."]
+    command.show(result)
+    err = capsys.readouterr().err
+    assert "5 more. To see all of them, put --top 30" in err and "Ltd. If you mean" in err
     owners.fund_list = sources.SchemeRegistry([])
     command.show(command.run(cli._parser().parse_args(["who", "reliance"])))
     out = capsys.readouterr().out
