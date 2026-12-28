@@ -1,0 +1,2699 @@
+% Copyright 2026 The Anveshi contributors. SPDX-License-Identifier: MIT
+%
+% Anveshi User Guide. This file makes docs/anveshi-user-guide.pdf.
+%
+% To make the PDF again, go to this folder and run:
+%   latexmk -xelatex -auxdir=/tmp/anveshi-guide -outdir=.. anveshi-user-guide.tex
+% You need TeX Live. The text uses the usual font of LaTeX (Latin Modern). The results of the terminal use DejaVu Sans Mono,
+% because the usual font does not have the characters for frames.
+%
+% The first part of this file sets the look. The text starts at "The book".
+% A test compares this file with the program: each command, option, tool and setting must be here.
+
+\documentclass[11pt,twoside,openany]{book}
+
+% ----------------------------------------------------------------------------------------------------------------------
+% The look
+% ----------------------------------------------------------------------------------------------------------------------
+
+\newcommand{\guideversion}{0.22.0}   % The version of Anveshi. A test compares it with the program.
+\newcommand{\guidedate}{December 2026}
+
+\usepackage[paperwidth=190mm,paperheight=250mm,inner=23mm,outer=21mm,top=25mm,bottom=22mm,headheight=16pt,headsep=8mm,
+  footskip=11mm]{geometry}
+\usepackage{fontspec}
+\setmonofont{DejaVu Sans Mono}[Scale=0.86]            % For results, because they have frames.
+\newfontfamily\typed{Latin Modern Mono}[BoldFont={Latin Modern Mono Light 10 Bold}]               % For the words that the reader types.
+\usepackage{newunicodechar}
+\newfontfamily\rupee{DejaVu Serif}[Scale=0.88]
+\newunicodechar{₹}{{\rupee ₹}}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs,longtable,array,colortbl}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+\usepackage{fancyhdr}
+\usepackage[explicit,nobottomtitles*]{titlesec}
+\usepackage{titletoc}
+\usepackage{needspace}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{makeidx,multicol}
+\usepackage[bookmarksnumbered]{hyperref}
+\makeindex
+
+% The colours of the logo: black, white and yellow. "bronze" is the same yellow, dark enough to read on white paper.
+\definecolor{ink}{HTML}{0E0F12}
+\definecolor{gold}{HTML}{FFC928}
+\definecolor{bronze}{HTML}{8A6100}
+\definecolor{coal}{HTML}{25272D}
+\definecolor{grey}{HTML}{6B6E75}
+\definecolor{line}{HTML}{D9D6CE}
+\definecolor{paper}{HTML}{F8F6F1}
+\definecolor{cream}{HTML}{FFF6DC}
+
+\hypersetup{pdftitle={Anveshi User Guide}, pdfauthor={Pavan Kubair and the Anveshi contributors},
+  pdfsubject={Version \guideversion}, colorlinks=true, linkcolor=bronze, urlcolor=bronze}
+
+\color{ink}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt plus 1pt minus 1pt}
+\linespread{1.06}
+\raggedbottom
+\emergencystretch=3em
+\setlist{itemsep=2pt,topsep=3pt,parsep=0pt,leftmargin=1.5em}
+\setlist[itemize,1]{label=\raisebox{0.2ex}{\tikz\fill[gold] (0,0) circle[radius=2.1pt];}}
+\setlist[enumerate,1]{label=\textcolor{bronze}{\bfseries\arabic*.}}
+\setcounter{tocdepth}{1}
+\setcounter{secnumdepth}{1}
+\renewcommand{\bottomtitlespace}{0.17\textheight}
+
+% The logo: a line that climbs, and the yellow point that it finds. One unit is 1/100 of its width. The numbers are the
+% same as in page.html.
+\newcommand{\logo}[2]{% The width, and the colour of the line.
+  \begin{tikzpicture}[x=0.01*#1,y=-0.01*#1,baseline=(current bounding box.south)]
+  \draw[#2,line width=0.145*#1,line cap=round,line join=round] (25.5,73.3) -- (50,26.3) -- (63.85,52.86);
+  \fill[gold] (74.5,71.95) circle[radius=0.086*#1];
+  \end{tikzpicture}}
+
+% A field of points, as on the cover. The points inside the logo are large and white. Everything else is small and grey.
+% #1: left edge of the logo, #2: its top, #3: its width, all in mm. #4: the first row of points, in mm from the top.
+\newcommand{\pointfield}[4]{%
+  \foreach \row in {0,...,58} {
+    \pgfmathsetmacro{\py}{#4+4.4*\row}
+    \ifdim\py pt<228pt
+      \foreach \col in {0,...,43} {
+        \pgfmathsetmacro{\px}{1.2+4.4*\col}
+        \pgfmathsetmacro{\lx}{10*(\px-(#1))/#3}
+        \pgfmathsetmacro{\ly}{10*(\py-(#2))/#3}
+        % How far is this point from the two lines of the logo?
+        \pgfmathsetmacro{\ta}{max(0,min(1,((\lx-2.55)*2.45-(\ly-7.33)*4.7)/28.09))}
+        \pgfmathsetmacro{\tb}{max(0,min(1,((\lx-5)*1.385+(\ly-2.63)*2.656)/8.973))}
+        \pgfmathsetmacro{\da}{veclen(\lx-2.55-2.45*\ta,\ly-7.33+4.7*\ta)}
+        \pgfmathsetmacro{\db}{veclen(\lx-5-1.385*\tb,\ly-2.63-2.656*\tb)}
+        \pgfmathsetmacro{\far}{10*min(\da,\db)-7.25}
+        \pgfmathsetmacro{\dot}{10*veclen(\lx-7.45,\ly-7.195)-10.2}
+        \pgfmathsetmacro{\size}{max(0.42,min(1.95,1.25-0.62*\far))}
+        \ifdim\dot pt>0pt
+          \ifdim\size pt>0.9pt
+            \fill[white] ([xshift=\px mm,yshift=-\py mm]current page.north west) circle[radius=\size mm];
+          \else
+            \fill[coal] ([xshift=\px mm,yshift=-\py mm]current page.north west) circle[radius=0.55mm];
+          \fi
+        \fi
+      }
+    \fi
+  }
+  \fill[gold] ([xshift=(#1)*1mm+0.745*#3mm,yshift=-(#2)*1mm-0.7195*#3mm]current page.north west)
+    circle[radius=0.086*#3mm];}
+
+% The first page of a chapter: a black band with the number, the title and the logo.
+\newcommand{\band}[2]{% The height in mm, and what stands in it.
+  \begin{tikzpicture}[remember picture,overlay]
+  \fill[ink] ([shift={(-2mm,2mm)}]current page.north west) rectangle ([shift={(2mm,-#1mm)}]current page.north east);
+  \begin{scope}
+    \clip (current page.north west) rectangle ([yshift=-#1mm]current page.north east);
+    \begin{scope}[shift={([xshift=112mm,yshift=10mm]current page.north west)},x=0.94mm,y=-0.94mm]
+      \draw[coal,line width=13.6mm,line cap=round,line join=round] (25.5,73.3) -- (50,26.3) -- (63.85,52.86);
+      \fill[gold] (74.5,71.95) circle[radius=8.1mm];
+    \end{scope}
+  \end{scope}
+  \fill[gold] ([yshift=-#1mm]current page.north west) rectangle ([yshift=-#1mm-1.1mm]current page.north east);
+  #2
+  \end{tikzpicture}}
+\newcommand{\chapterband}[1]{%
+  \band{72}{%
+    \node[anchor=south west,inner sep=0,text=gold] at ([xshift=23mm,yshift=-33mm]current page.north west)
+      {\fontsize{15}{18}\selectfont\MakeUppercase{\chaptername}};
+    \node[anchor=north west,inner sep=0,text=gold] at ([xshift=22mm,yshift=-15mm]current page.north west) {};
+    \node[anchor=north west,inner sep=0,text=white,text width=104mm,align=flush left,font=\bfseries]
+      at ([xshift=23mm,yshift=-39mm]current page.north west) {\fontsize{25}{30}\selectfont\bfseries #1\par};
+    \node[anchor=south west,inner sep=0,text=gold] at ([xshift=52mm,yshift=-33.2mm]current page.north west)
+      {\fontsize{40}{40}\selectfont\bfseries\thechapter};}}
+\newcommand{\plainband}[1]{%
+  \band{46}{%
+    \node[anchor=south west,inner sep=0,text=white,font=\bfseries] at ([xshift=23mm,yshift=-37mm]current page.north west)
+      {\fontsize{25}{29}\selectfont #1};}}
+\titleformat{\chapter}[block]{}{}{0pt}{\chapterband{#1}}
+\titleformat{name=\chapter,numberless}[block]{}{}{0pt}{\plainband{#1}}
+\titlespacing*{\chapter}{0pt}{0pt}{46mm}
+\titlespacing*{name=\chapter,numberless}{0pt}{0pt}{20mm}
+\titleformat{\section}{\Large\bfseries}{\textcolor{bronze}{\thesection}}{0.7em}{#1}
+\titleformat{name=\section,numberless}{\Large\bfseries}{}{0pt}{#1}
+\titleformat{\subsubsection}{\bfseries\color{bronze}}{}{0pt}{#1}
+\titlespacing*{\section}{0pt}{15pt plus 3pt}{4pt}
+\titlespacing*{\subsubsection}{0pt}{9pt plus 1pt}{1pt}
+
+% The first page of a part: a full black page.
+\newcommand{\bookpart}[3]{% Its number, its name, and one sentence.
+  \clearpage\thispagestyle{empty}\phantomsection\addcontentsline{toc}{part}{Part #1\quad #2}
+  \begin{tikzpicture}[remember picture,overlay]
+  \fill[ink] ([shift={(-2mm,-2mm)}]current page.south west) rectangle ([shift={(2mm,2mm)}]current page.north east);
+  \begin{scope}
+    \clip (current page.south west) rectangle (current page.north east);
+    \begin{scope}[shift={([xshift=-22mm,yshift=-68mm]current page.north west)},x=2.3mm,y=-2.3mm]
+      \draw[coal,line width=33mm,line cap=round,line join=round] (25.5,73.3) -- (50,26.3) -- (63.85,52.86);
+      \fill[gold] (74.5,71.95) circle[radius=19.8mm];
+    \end{scope}
+  \end{scope}
+  \node[anchor=north west,text=gold,inner sep=0] at ([xshift=23mm,yshift=-30mm]current page.north west)
+    {\fontsize{17}{20}\selectfont PART #1};
+  \node[anchor=north west,text=white,inner sep=0,text width=140mm,align=flush left,font=\bfseries]
+    at ([xshift=23mm,yshift=-41mm]current page.north west) {\fontsize{34}{39}\selectfont\bfseries #2\par};
+  \node[anchor=north west,text=white,inner sep=0,text width=112mm,align=flush left]
+    at ([xshift=23mm,yshift=-62mm]current page.north west) {\fontsize{13}{18}\selectfont\itshape #3\par};
+  \end{tikzpicture}\clearpage}
+
+% Top and bottom of each page. A black mark at the edge shows the chapter, so that you find it in a printed book.
+\newcommand{\edgemark}{}
+\newcommand{\drawedge}[1]{% #1: 1 for the right edge, -1 for the left edge.
+  \begin{tikzpicture}[remember picture,overlay]
+  \pgfmathsetmacro{\down}{36+11*(\value{edge}-1)}
+  \ifnum#1>0
+    \fill[ink] ([xshift=-8mm,yshift=-\down mm]current page.north east) rectangle ++(8mm,-9.4mm);
+    \node[text=gold,font=\bfseries\small] at ([xshift=-4mm,yshift=-\down mm-4.7mm]current page.north east) {\thechapter};
+  \else
+    \fill[ink] ([yshift=-\down mm]current page.north west) rectangle ++(8mm,-9.4mm);
+    \node[text=gold,font=\bfseries\small] at ([xshift=4mm,yshift=-\down mm-4.7mm]current page.north west) {\thechapter};
+  \fi
+  \end{tikzpicture}}
+\newcounter{edge}
+\newif\ifedge
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\newcommand{\pagepoint}{\raisebox{0.35ex}{\tikz\fill[gold] (0,0) circle[radius=2pt];}}
+\fancyhead[LE]{\small\bfseries\thepage\hspace{0.7em}\pagepoint\hspace{0.7em}\normalfont\small\color{grey}\nouppercase{\leftmark}%
+  \ifedge\drawedge{-1}\fi}
+\fancyhead[RO]{\ifedge\drawedge{1}\fi\small\color{grey}\nouppercase{\rightmark}\hspace{0.7em}\pagepoint\hspace{0.7em}%
+  \color{ink}\bfseries\thepage}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[LE]{\small\bfseries\thepage}\fancyfoot[RO]{\small\bfseries\thepage}}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{#1}\stepcounter{edge}}
+\renewcommand{\sectionmark}[1]{\markright{\thesection\quad #1}}
+
+% The table of contents.
+\titlecontents{part}[0pt]{\addvspace{15pt}\bfseries\color{bronze}}{}{}{\hfill}[\vspace{1pt}{\color{gold}\titlerule[1.2pt]}]
+\titlecontents{chapter}[1.9em]{\addvspace{7pt}\bfseries}{\contentslabel{1.9em}}{\hspace*{-1.9em}}
+  {\hfill\contentspage}
+\titlecontents{section}[4.9em]{\small}{\contentslabel{3em}}{}{\enspace\titlerule*[0.6em]{\color{line}.}\contentspage}
+
+% Words that the reader types or sees.
+\newcommand{\code}[1]{{\typed\detokenize{#1}}}
+\newcommand{\val}[1]{\textit{#1}}                % The reader replaces this word with a value.
+\newcommand{\key}[1]{\tcbox[on line,boxsep=1pt,left=3pt,right=3pt,top=0.5pt,bottom=0.5pt,colback=paper,colframe=grey,
+  boxrule=0.4pt,arc=2pt]{\footnotesize #1}}
+\DeclareUrlCommand\file{\def\UrlFont{\typed}}
+\renewcommand{\UrlFont}{\typed}
+\AtBeginDocument{\def\UrlBigBreaks{}\def\UrlBreaks{\do\/\do\?\do\&\do\=\do\#}\mathchardef\UrlBigBreakPenalty=10000 }  % Not after "https:".
+
+% Boxes. "cmd" is what the reader types, and "answer" is what Anveshi answers.
+\newtcolorbox{cmdbox}{enhanced,colback=ink,colframe=ink,coltext=white,boxrule=0pt,arc=2pt,left=16pt,right=7pt,top=4pt,
+  bottom=4pt,before skip=7pt,after skip=7pt,
+  overlay={\fill[gold] ([xshift=8pt,yshift=-11.2pt]frame.north west) circle[radius=2.2pt];}}
+\tcbset{answerlook/.style={enhanced,breakable,colback=paper,colframe=line,boxrule=0.5pt,arc=2pt,left=7pt,right=2pt,top=4pt,
+  bottom=4pt,before skip=7pt,after skip=9pt}}
+\newtcolorbox{outbox}[1][]{answerlook,overlay unbroken={\besidemarks},#1}
+\newenvironment{cmd}{\Needspace{6\baselineskip}\VerbatimEnvironment\begin{cmdbox}\begin{Verbatim}[formatcom=\typed,
+  fontsize=\footnotesize]}{\end{Verbatim}\end{cmdbox}}
+\newenvironment{longcmd}{\Needspace{6\baselineskip}\VerbatimEnvironment\begin{cmdbox}\begin{Verbatim}[formatcom=\typed,
+  fontsize=\scriptsize]}{\end{Verbatim}\end{cmdbox}}  % For lines with more than 82 characters.
+\newenvironment{answer}{\Needspace{6\baselineskip}\VerbatimEnvironment\begin{outbox}[]\begin{Verbatim}[
+  fontsize=\footnotesize,baselinestretch=0.94]}{\end{Verbatim}\end{outbox}}
+\newenvironment{wholeanswer}{\VerbatimEnvironment\begin{outbox}[breakable=false]\begin{Verbatim}[
+  fontsize=\footnotesize,baselinestretch=0.94]}{\end{Verbatim}\end{outbox}}  % Stays on one page.
+\newcommand{\besidemarks}{}  % Numbers beside a result. The first tutorial sets them.
+% The full screen has 110 columns, so its letters are smaller.
+\newenvironment{wideanswer}{\VerbatimEnvironment\begin{outbox}[left=4pt]\begin{Verbatim}[
+  fontsize=\fontsize{7.0}{8.4}\selectfont]}{\end{Verbatim}\end{outbox}}
+
+\newcommand{\sign}[1]{\tikz[baseline=(s.base)]\node[circle,fill=gold,text=ink,inner sep=0pt,minimum size=11pt,
+  font=\bfseries\footnotesize] (s) {#1};}
+\newtcolorbox{note}[1][Note]{enhanced,breakable,colback=paper,colframe=ink,boxrule=0pt,leftrule=3pt,arc=0pt,
+  left=9pt,right=9pt,top=5pt,bottom=5pt,before upper={\sign{i}\enspace\textbf{#1.}\ },before skip=9pt,after skip=9pt}
+\newtcolorbox{caution}{enhanced,breakable,colback=cream,colframe=gold,boxrule=0pt,leftrule=3pt,arc=0pt,
+  left=9pt,right=9pt,top=5pt,bottom=5pt,before upper={\tikz[baseline=(s.base)]\node[circle,fill=ink,text=gold,inner sep=0pt,
+  minimum size=11pt,font=\bfseries\footnotesize] (s) {!};\enspace\textbf{Caution.}\ },before skip=9pt,after skip=9pt}
+
+% What the reader learns, at the start of a chapter. What to keep in mind, at the end of it.
+\newenvironment{goals}{\begin{tcolorbox}[enhanced,colback=white,colframe=white,boxrule=0pt,borderline north={1.2pt}{0pt}{gold},
+  borderline south={0.5pt}{0pt}{line},sharp corners,left=0pt,right=0pt,top=7pt,bottom=6pt,after skip=10pt]
+  \textbf{In this chapter, you learn}\begin{itemize}}{\end{itemize}\end{tcolorbox}}
+\newenvironment{keypoints}{\Needspace{9\baselineskip}\begin{tcolorbox}[enhanced,colback=ink,colframe=ink,coltext=white,boxrule=0pt,
+  arc=2pt,left=12pt,right=12pt,top=8pt,bottom=8pt,before skip=14pt]
+  {\color{gold}\bfseries\large Key points}\begin{itemize}}{\end{itemize}\end{tcolorbox}}
+
+% Tables. The numbers are the parts of the width of the text.
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1\linewidth}}
+\renewcommand{\arraystretch}{1.16}
+\setlength{\heavyrulewidth}{0.9pt}
+\setlength{\tabcolsep}{4.5pt}
+\newcommand{\head}[1]{#1\\\arrayrulecolor{gold}\midrule[1.2pt]\arrayrulecolor{ink}}
+% "tab" stays on one page. "longtab" can continue on the next page, and repeats its first line there.
+\newenvironment{tab}[1]{\par\vspace{3pt}\begingroup\small\noindent\begin{tabular}{@{}#1@{}}\toprule}
+  {\bottomrule\end{tabular}\par\endgroup\vspace{8pt}}
+\setlength{\LTpre}{3pt}
+\setlength{\LTpost}{8pt}
+\setlength{\LTleft}{0pt}
+\newenvironment{longtab}[1]{\par\renewcommand{\head}[1]{##1\\\arrayrulecolor{gold}\midrule[1.2pt]\arrayrulecolor{ink}\endhead}%
+  \small\begin{longtable}{@{}#1@{}}\toprule}{\bottomrule\end{longtable}\normalsize}
+
+% One command in the command reference: its name and one sentence.
+\newcommand{\command}[2]{\Needspace{12\baselineskip}\section{\texorpdfstring{{\typed\bfseries #1}}{#1}}\label{cmd:#1}%
+  \index{#1@{\typed #1} (command)}\textit{#2}}
+\newcommand{\related}[1]{\par\vspace{4pt}\textcolor{bronze}{\textbf{See also}}\enspace #1}
+\newcommand{\cmdlink}[1]{\hyperref[cmd:#1]{{\typed #1}}}
+
+% One step of a tutorial.
+\newlist{steps}{enumerate}{1}
+\setlist[steps]{label=\protect\sign{\arabic*},leftmargin=2em,labelsep=0.65em,itemsep=5pt}
+
+% The index, in two columns below the black band.
+\makeatletter
+\renewenvironment{theindex}{\chapter*{Index}\small\setlength{\parskip}{0pt}\let\item\@idxitem\begin{multicols}{2}\raggedright}
+  {\end{multicols}}
+\makeatother
+
+% Pictures.
+\usepackage[labelfont={bf,color=bronze},textfont=it,font=small,skip=7pt]{caption}
+\tikzset{fund/.style={draw=ink,fill=white,rounded corners=2pt,minimum height=9mm,align=center,font=\small,line width=0.8pt},
+  dark/.style={fund,fill=ink,text=white}, found/.style={fund,fill=gold,draw=gold},
+  way/.style={-{Stealth[length=2.4mm]},line width=0.9pt,draw=ink}}
+
+% ----------------------------------------------------------------------------------------------------------------------
+% The book
+% ----------------------------------------------------------------------------------------------------------------------
+
+\begin{document}
+\frontmatter
+
+% The cover. Each point is a fund. The logo is made of the points that you look at, and the yellow one is yours.
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+\fill[ink] ([shift={(-2mm,-2mm)}]current page.south west) rectangle ([shift={(2mm,2mm)}]current page.north east);
+\pointfield{0}{66}{186}{78.4}
+\node[anchor=north west,text=white,inner sep=0] at ([xshift=21mm,yshift=-22mm]current page.north west)
+  {\fontsize{62}{62}\selectfont Anveshi};
+\fill[gold] ([xshift=21.5mm,yshift=-48mm]current page.north west) rectangle ++(24mm,-1.2mm);
+\node[anchor=north west,text=white,inner sep=0] at ([xshift=21.5mm,yshift=-55mm]current page.north west)
+  {\fontsize{22}{26}\selectfont The User Guide};
+\node[anchor=north west,text=gold,inner sep=0] at ([xshift=21.5mm,yshift=-66mm]current page.north west)
+  {\fontsize{13}{17}\selectfont\itshape See what is really inside your mutual funds and ETFs};
+\node[anchor=south west,text=white,inner sep=0] at ([xshift=21.5mm,yshift=9.5mm]current page.south west)
+  {\fontsize{13}{15}\selectfont Pavan Kubair};
+\node[anchor=south east,text=white,inner sep=0] at ([xshift=-21mm,yshift=9.5mm]current page.south east)
+  {\fontsize{11}{13}\selectfont First edition \quad\textcolor{gold}{\textbullet}\quad Version \guideversion};
+\end{tikzpicture}
+\clearpage
+
+% The title page.
+\thispagestyle{empty}
+\begin{center}
+\vspace*{26mm}
+{\fontsize{44}{48}\selectfont Anveshi\par}
+\vspace{4mm}
+{\color{gold}\rule{26mm}{1.4pt}\par}
+\vspace{5mm}
+{\fontsize{20}{24}\selectfont The User Guide\par}
+\vspace{7mm}
+{\large\itshape India \enspace\textcolor{gold}{\textbullet}\enspace Sweden \enspace\textcolor{gold}{\textbullet}\enspace USA\par}
+\vspace{26mm}
+{\large Pavan Kubair\par}
+{\small and the Anveshi contributors\par}
+\vfill
+\logo{22mm}{ink}
+\par\vspace{4mm}
+{\small First edition, for version \guideversion\par\guidedate\par}
+\vspace*{4mm}
+\end{center}
+\clearpage
+
+% The legal page.
+\thispagestyle{empty}
+{\small
+\vspace*{\fill}
+\textbf{Anveshi: The User Guide}\\
+First edition, \guidedate. For version \guideversion{} of Anveshi.
+
+Copyright 2026 The Anveshi contributors. The program and this guide are released under the MIT licence. The full text is in the
+file \file{LICENSE} of the project. The file \file{THIRD_PARTY_NOTICES.md} lists the work of others that Anveshi uses.
+
+\textbf{The data is not open source.} It belongs to the fund houses, the Association of Mutual Funds in India (AMFI), the
+exchanges NSE and BSE, Finansinspektionen (FI) and the U.S. Securities and Exchange Commission (SEC). Use it for personal,
+non-commercial purposes only. Do not republish or sell it.\index{personal use}
+
+\textbf{No advice.} Anveshi shows facts from official documents. It does not give investment advice, and it does not tell
+you what to buy or sell. For advice, speak to a registered investment adviser.
+
+\textbf{No warranty.} The program is provided ``as is''. Compare important numbers with the official document. Each answer
+names its date, and most answers name the address of the document.
+
+Anveshi is an independent project. It is not connected to or approved by any of the organisations named in this guide. Their
+names and marks belong to their owners.
+
+\textbf{Revision history}
+
+\begin{tab}{L{0.14}L{0.2}L{0.58}}
+\head{\textbf{Version} & \textbf{Date} & \textbf{What changed in this guide}}
+0.22.0 & December 2026 & First edition.\\
+\end{tab}
+Newest version: \url{https://github.com/pavankubair/anveshi}. This book is set in Latin Modern, with \LaTeX.
+}
+\clearpage
+
+{\hypersetup{linkcolor=ink}\tableofcontents}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter*{Preface}
+\addcontentsline{toc}{chapter}{Preface}
+\markboth{Preface}{Preface}
+
+You put money in a fund. But do you know what it buys with it? Every fund must tell you. The answer is just hard to find: in a spreadsheet, on a page that few people visit, in a layout that is different for every fund house.
+
+\emph{Anveshi} is a Sanskrit word for someone who seeks. That is what this tool does. You give it a name, and it finds the official
+document, reads it, and shows you the answer in plain words. It never guesses, it tells you where each number comes from, and it does
+not tell you what to buy.
+
+This guide describes Anveshi completely: how to install it, how to use it, what every command does, where the data comes from
+and how each number is calculated. You do not need any knowledge of finance or programming for Parts I and II.
+
+\section*{Find your way}
+\begin{tab}{L{0.55}L{0.4}}
+\head{\textbf{If you want to} & \textbf{Read}}
+Install Anveshi & Chapter~\ref{ch:install}\\
+Learn it with real examples & Chapter~\ref{ch:tutorials}\\
+Use it with the mouse, in a browser & Chapter~\ref{ch:page}\\
+Look up a command or an option & Chapter~\ref{ch:commands}\\
+Ask questions through Claude or another assistant & Chapter~\ref{ch:assistants}\\
+Know how a number is calculated & Chapter~\ref{ch:methods}\\
+Solve a problem, or understand a message & Chapter~\ref{ch:messages}\\
+Use the results in a script & Section~\ref{sec:scripts} and Appendix~\ref{app:json}\\
+Find the meaning of a word & The glossary on page~\pageref{glossary}\\
+See everything on one page & The quick reference on page~\pageref{quick}\\
+\end{tab}
+
+\section*{Conventions}
+What you type is white on black, after a yellow point. Press \key{Enter} at the end of each line:
+\begin{cmd}
+anveshi get parag parikh flexi cap
+\end{cmd}
+
+What Anveshi answers is on a light background. Long tables are shortened to fit the page:
+\begin{answer}
+╭─ Avanza Zero ────────────────────────────────────────────────────────────────╮
+│ Country          Sweden                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+\end{answer}
+
+The command reference uses this notation:\index{notation}
+\begin{tab}{L{0.27}L{0.68}}
+\head{\textbf{Notation} & \textbf{Meaning}}
+\code{compare} & Type this word exactly as it is.\\
+\val{FUND} & Replace this word with your own value.\\
+{[}\code{--month} \val{MONTH}{]} & The part in square brackets is optional.\\
+\val{FILE} \ldots & You can give more than one.\\
+\key{Enter} & A key on your keyboard.\\
+\end{tab}
+
+\begin{note}A note adds useful information.\end{note}
+\begin{caution}A caution helps you avoid a wrong result.\end{caution}
+
+The results in this guide are real, from portfolios of 31~August and 30~September 2026, unless the text says that an example
+is made up. Your results will show newer data.
+
+\clearpage
+\mainmatter
+\edgetrue
+
+\bookpart{I}{Getting started}{Install Anveshi, and answer your first ten questions.}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{Introduction}\label{ch:intro}
+
+\begin{goals}
+\item what Anveshi can tell you about a fund, and what it cannot;
+\item how it gets from a name to an answer;
+\item which countries it covers, and how fresh the data is.
+\end{goals}
+
+\section{What Anveshi does}
+A mutual fund or an exchange-traded fund (ETF) invests your money in many companies. Every fund must publish what it owns, but
+the documents are spread over many websites, in many different layouts. \emph{Anveshi} means ``seeker''. You give it the name
+of a fund. It finds the official document, reads it, checks it, and shows you the answer. Figure~\ref{fig:coins} is one such
+answer: more than a quarter of the money in this fund is in banks.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=5.1mm,y=-5.1mm]
+\node[anchor=east,font=\small] at (-0.3,0) {Banks};
+\foreach \i in {1,...,27} \fill[gold] ({0.56*\i},0) circle[radius=1.15mm];
+\node[anchor=west,font=\bfseries\small] at (15.47,0) {₹27};
+\node[anchor=east,font=\small] at (-0.3,1) {Pharmaceuticals};
+\foreach \i in {1,...,7} \fill[ink] ({0.56*\i},1) circle[radius=1.15mm];
+\node[anchor=west,font=\bfseries\small] at (4.2700000000000005,1) {₹7};
+\node[anchor=east,font=\small] at (-0.3,2) {Auto components};
+\foreach \i in {1,...,7} \fill[ink] ({0.56*\i},2) circle[radius=1.15mm];
+\node[anchor=west,font=\bfseries\small] at (4.2700000000000005,2) {₹7};
+\node[anchor=east,font=\small] at (-0.3,3) {Software};
+\foreach \i in {1,...,6} \fill[ink] ({0.56*\i},3) circle[radius=1.15mm];
+\node[anchor=west,font=\bfseries\small] at (3.7100000000000004,3) {₹6};
+\node[anchor=east,font=\small] at (-0.3,4) {Insurance};
+\foreach \i in {1,...,6} \fill[ink] ({0.56*\i},4) circle[radius=1.15mm];
+\node[anchor=west,font=\bfseries\small] at (3.7100000000000004,4) {₹6};
+\node[anchor=east,font=\small] at (-0.3,5) {Construction};
+\foreach \i in {1,...,5} \fill[ink] ({0.56*\i},5) circle[radius=1.15mm];
+\node[anchor=west,font=\bfseries\small] at (3.1500000000000004,5) {₹5};
+\node[anchor=east,font=\small] at (-0.3,6) {Retailing};
+\foreach \i in {1,...,5} \fill[ink] ({0.56*\i},6) circle[radius=1.15mm];
+\node[anchor=west,font=\bfseries\small] at (3.1500000000000004,6) {₹5};
+\node[anchor=east,font=\small] at (-0.3,7) {All other industries};
+\foreach \i in {1,...,36} \fill[grey] ({0.56*\i},7) circle[radius=1.15mm];
+\node[anchor=west,font=\bfseries\small] at (20.510000000000005,7) {₹36};
+\node[anchor=east,font=\small] at (-0.3,8) {Cash and other};
+\fill[grey] (0.56,8) circle[radius=1.15mm];
+\node[anchor=west,font=\bfseries\small] at (0.91,8) {₹1};
+\end{tikzpicture}
+\caption{Where ₹100 in SBI Large Cap goes: each circle is ₹1 (31 August 2026, rounded)}\label{fig:coins}
+\end{figure}
+
+\begin{tab}{L{0.44}L{0.18}L{0.32}}
+\head{\textbf{Your question} & \textbf{Command} & \textbf{Details}}
+What is inside a fund? & \cmdlink{get} & Tutorial \ref{tut:get}\\
+Are two funds almost the same? & \cmdlink{compare} & Tutorials \ref{tut:two} to \ref{tut:countries}\\
+What did the manager buy and sell? & \cmdlink{changes} & Tutorial \ref{tut:changes}\\
+Which funds own a company? & \cmdlink{who} & Tutorial \ref{tut:who}\\
+What does a fund cost, and what did it return? & \cmdlink{about} & Section \ref{cmd:about}\\
+What do I own through all my funds? & \cmdlink{lookthrough} & Tutorial \ref{tut:look}\\
+What does this factsheet say? & \cmdlink{read} & Tutorial \ref{tut:read}\\
+What was the last price of an ETF? & \cmdlink{price} & Section \ref{cmd:price}\\
+\end{tab}
+
+\section{What Anveshi does not do}
+\begin{itemize}
+\item It does not show live prices, news or forecasts.
+\item It does not give advice, and it does not call a fund ``good'' or ``bad''.
+\item It cannot buy, sell or move money. It has no connection to your broker or bank.
+\item It does not cover individual companies. It knows which funds own a company, but not the company's own results.
+\end{itemize}
+
+\section{How it works}
+Figure~\ref{fig:flow} shows what happens when you ask a question. Everything runs on your own computer. Anveshi has no server
+of its own.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=5mm and 7mm,
+  box/.style={draw=ink,rounded corners=2pt,minimum height=12mm,text width=25mm,align=center,font=\small},
+  arrow/.style={-{Stealth},thick,draw=ink}]
+\node[box,fill=gold] (name) {You type a\\name};
+\node[box,right=of name] (find) {Find the fund\\in the\\official list};
+\node[box,right=of find] (saved) {Is its portfolio\\saved here?};
+\node[box,right=of saved] (answer) {Calculate and\\show the answer};
+\node[box,below=14mm of saved] (get) {Get the official\\file};
+\node[box,right=of get] (check) {Read, check\\and save it};
+\draw[arrow] (name) -- (find);
+\draw[arrow] (find) -- (saved);
+\draw[arrow] (saved) -- node[above,font=\footnotesize]{yes} (answer);
+\draw[arrow] (saved) -- node[left,font=\footnotesize]{no} (get);
+\draw[arrow] (get) -- (check);
+\draw[arrow] (check) -- (answer);
+\end{tikzpicture}
+\caption{From a name to an answer}\label{fig:flow}
+\end{figure}
+
+\begin{enumerate}
+\item \textbf{Find the fund.} Anveshi compares your words with the official lists of funds. If several funds match, it asks you
+  to choose. It never guesses.
+\item \textbf{Look at the saved data.} A portfolio that Anveshi has read before is on your computer already. It is not
+  downloaded again.
+\item \textbf{Get the official file.} The first question about a fund needs the internet.
+\item \textbf{Read and check it.} Anveshi finds the columns in the file, and checks that the weights add up. A file that looks
+  wrong gets a warning (Section~\ref{sec:checks}).
+\item \textbf{Answer.} You see the result with the date of the data.
+\end{enumerate}
+
+\section{Three ways to use it}
+All three use the same data and give the same numbers.
+\begin{tab}{L{0.2}L{0.36}L{0.38}}
+\head{\textbf{Way} & \textbf{Good for} & \textbf{Start}}
+Browser page & Everyone, with mouse and keyboard & Open \textbf{Anveshi} in your computer's menu, or type \code{anveshi web}\\
+Terminal & Quick questions and scripts & Type \code{anveshi} and a command\\
+AI assistant & Questions in your own words & Add Anveshi to Claude, Cursor or another assistant (Chapter~\ref{ch:assistants})\\
+\end{tab}
+
+The terminal also has a full screen with windows and keys (Chapter~\ref{ch:screen}).
+
+\section{Countries}\label{sec:countries}\index{countries}
+\begin{tab}{L{0.17}L{0.25}L{0.25}L{0.25}}
+\head{ & \textbf{India} & \textbf{Sweden} & \textbf{USA}}
+Funds & All in AMFI's list & All in FI's file: 688 funds in September 2026 & Funds and ETFs in the SEC's lists\\
+Holdings from & Each fund house & FI & SEC, Form N-PORT\\
+Published & Every month & Every quarter & Every quarter\\
+Delay & About 10 days & About 2 months & About 2 months\\
+Industries & Yes & Yes & From the Swedish files\\
+\code{about} & NAV, cost, size, returns, risk & Fee, size, benchmark, risk & Trust and symbols\\
+\code{price} & ETFs and shares & No & No\\
+Special step & Some files you download yourself & None & Your email address, once\\
+\end{tab}
+
+Most ETFs that are sold in Europe are registered in Ireland or Luxembourg. Their ISINs start with IE or LU, and
+Anveshi does not have them.\index{Ireland and Luxembourg}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{Installation and setup}\label{ch:install}
+
+\begin{goals}
+\item how to install Anveshi on Windows, macOS and Linux;
+\item how to check that it works;
+\item how to update it, and how to remove it.
+\end{goals}
+
+\section{What you need}\index{requirements}
+\begin{tab}{L{0.24}L{0.7}}
+\head{\textbf{Requirement} & \textbf{Details}}
+Computer & Windows 10 or 11, macOS 12 or newer, or Linux. Phones are not supported.\\
+Internet & For the installation, and for the first question about each fund.\\
+Disk space & 200~MB free.\\
+Python & Version 3.10 or newer. The installation below gets it for you.\\
+Browser & For the browser page: any current browser.\\
+Terminal & For the full screen: at least 60 columns and 16 lines. For two windows: 110 columns.\\
+\end{tab}
+
+\section{Install on Windows}\index{installation!Windows}
+\begin{steps}
+\item Press the \key{Windows key}, type \code{powershell}, and press \key{Enter}. A window with text opens.
+\item Copy these three lines into the window, and press \key{Enter}. If Windows warns you about pasting more than one line,
+  click \textbf{Paste anyway}.
+\end{steps}
+\begin{longcmd}
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+& "$HOME\.local\bin\uv.exe" tool install --force --upgrade --python 3.13 --with pip anveshi
+& "$HOME\.local\bin\anveshi.exe" web --add-to-menu
+\end{longcmd}
+\begin{steps}[resume]
+\item Wait until you see \code{Anveshi is in the menu of applications now}. Close the window.
+\item Press the \key{Windows key}, type \code{anveshi}, and press \key{Enter}. The page opens in your browser. A small window
+  with text also opens. Leave it open: it is Anveshi at work.
+\end{steps}
+
+\section{Install on macOS and Linux}\index{installation!macOS}\index{installation!Linux}
+\begin{steps}
+\item Open the terminal. On macOS, press \key{Command} and \key{Space}, type \code{terminal}, and press \key{Return}. On most
+  Linux computers, press \key{Ctrl}, \key{Alt} and \key{T}.
+\item Copy these three lines into the terminal, and press \key{Enter}:
+\end{steps}
+\begin{cmd}
+curl -LsSf https://astral.sh/uv/install.sh | sh
+~/.local/bin/uv tool install --force --upgrade --python 3.13 --with pip anveshi
+~/.local/bin/anveshi web --add-to-menu
+\end{cmd}
+\begin{steps}[resume]
+\item Wait until you see \code{Anveshi is in the menu of applications now}. Close the terminal.
+\item Open \textbf{Anveshi} from the menu of your computer.
+\end{steps}
+
+If Linux says that it cannot find \code{curl}, run \code{sudo apt install -y curl} first.
+
+\section{What the three lines do}
+\begin{enumerate}
+\item The first line installs \href{https://docs.astral.sh/uv/}{uv}, a free program that installs Python programs.
+\item The second line uses uv to install Python and Anveshi, in their own folder. Your other programs do not change.
+\item The third line adds Anveshi to your computer's menu:
+\end{enumerate}
+\begin{tab}{L{0.16}L{0.78}}
+\head{\textbf{System} & \textbf{What is added}}
+Windows & A shortcut in the Start menu\\
+macOS & A small application in \file{~/Applications/Anveshi.app}\\
+Linux & The file \file{~/.local/share/applications/anveshi.desktop}\\
+\end{tab}
+
+\section{Other ways to install}\index{installation!pip}
+\begin{tab}{L{0.36}L{0.58}}
+\head{\textbf{If you already use} & \textbf{Run}}
+uv & \code{uv tool install anveshi}\\
+pip, in a virtual environment & \code{pip install anveshi}\\
+An assistant that can use \code{uvx} & Nothing. See Chapter~\ref{ch:assistants}\\
+\end{tab}
+
+\section{Check the installation}
+Open a \emph{new} terminal, and run:
+\begin{cmd}
+anveshi doctor
+\end{cmd}
+The doctor looks at the program, the saved data, the terminal, the websites and Claude Code. Each line says \code{OK},
+\code{NOTE} or \code{FAULT}. Anveshi works if there is no \code{FAULT}. Section~\ref{sec:doctor} explains each check.
+
+\section{Set up American funds}\label{sec:email}\index{email address}
+The SEC gives data only to programs that send a contact address. The first time you ask for an American fund, Anveshi asks for
+your email address. You can also give it now:
+\begin{cmd}
+anveshi email you@example.com
+\end{cmd}
+Anveshi saves the address on your computer, and sends it only to \code{www.sec.gov}. To delete it, run
+\code{anveshi email --remove}. Funds from India and Sweden do not need it.
+
+\Needspace{12\baselineskip}
+\section{Update}\index{update}
+To get the newest version, run:
+\begin{cmd}
+anveshi update
+\end{cmd}
+Anveshi shows the newest version and what is new, and asks before it installs. Your saved data does not change. To look
+without installing, use \code{anveshi update --check}. Anveshi never looks for updates by itself.
+
+\section{Remove}\index{removal}
+On Windows:
+\begin{cmd}
+& "$HOME\.local\bin\uv.exe" tool uninstall anveshi
+Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Anveshi.lnk"
+\end{cmd}
+On macOS:
+\begin{cmd}
+~/.local/bin/uv tool uninstall anveshi
+rm -r ~/Applications/Anveshi.app
+\end{cmd}
+On Linux:
+\begin{cmd}
+~/.local/bin/uv tool uninstall anveshi
+rm ~/.local/share/applications/anveshi.desktop
+\end{cmd}
+Your saved data stays in the folder \file{.anveshi} in your home folder. Delete that folder too if you no longer need it.
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{Tutorials}\label{ch:tutorials}
+
+\begin{goals}
+\item to look inside a fund, and to compare funds;
+\item to see what a manager bought, and who owns a company;
+\item to see everything you own as one list;
+\item to read a result step by step.
+\end{goals}
+
+Each tutorial answers one real question and takes a few minutes. You can do them in any order. They use the terminal. The
+browser page (Chapter~\ref{ch:page}) gives the same results for Tutorials~\ref{tut:get} to~\ref{tut:changes}.
+
+\section{Look inside a fund}\label{tut:get}
+\textbf{Question:} what does ICICI Prudential Multicap own?
+\begin{steps}
+\item Ask for the fund. You do not need the full name or capital letters. The option \code{--top 6} shows only the six largest
+  holdings.
+\end{steps}
+\begin{cmd}
+anveshi --top 6 get icici prudential multicap
+\end{cmd}
+\renewcommand{\besidemarks}{\node at ($(frame.north east)!0.1586!(frame.south east)+(-13pt,0)$) {\sign{2}};\node at ($(frame.north east)!0.3996!(frame.south east)+(-13pt,0)$) {\sign{3}};\node at ($(frame.north east)!0.7610!(frame.south east)+(-13pt,0)$) {\sign{4}};}
+\begin{wholeanswer}
+╭─ ICICI Prudential Multi Cap Fund ────────────────────────────────────────────╮
+│ Fund house                   ICICI Prudential Mutual Fund                    │
+│ Country                      India                                           │
+│ Date                         2026-08-31                                      │
+│ Holdings                     164                                             │
+│ Cash, derivatives and other  2.02%                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Holdings ───────────────────────────────────────────────────────────────────╮
+│ HOLDING                                   INDUSTRY                  WEIGHT % │
+│ Vedanta Aluminium Metal Ltd.              Non - Ferrous Metals          2.86 │
+│ Apar Industries Ltd.                      Electrical Equipment          2.72 │
+│ BSE Ltd.                                  Capital Markets               2.59 │
+│ Ultratech Cement Ltd.                     Cement & Cement Products      2.45 │
+│ Jindal Steel Ltd.                         Ferrous Metals                2.41 │
+│ Interglobe Aviation Ltd.                  Transport Services            2.21 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Industries ─────────────────────────────────────────────────────────────────╮
+│ INDUSTRY                                      WEIGHT %  0% TO 100%           │
+│ Electrical Equipment                              9.31  ██░░░░░░░░░░░░░░░░░░ │
+│ Industrial Products                               7.97  ██░░░░░░░░░░░░░░░░░░ │
+│ Auto Components                                   7.79  ██░░░░░░░░░░░░░░░░░░ │
+│ Chemicals & Petrochemicals                        6.97  █░░░░░░░░░░░░░░░░░░░ │
+│ Finance                                           6.83  █░░░░░░░░░░░░░░░░░░░ │
+╰──────────────────────────────────────────────────────────────────────────────╯
+\end{wholeanswer}
+\renewcommand{\besidemarks}{}
+\begin{steps}[resume]
+\item Read the first box, beside the same number. The date shows how old the data is. This fund owns 164 things, and 2.02\% of it is cash and
+  derivatives.
+\item Read the holdings. The weight is the part of the fund: ₹2.86 of every ₹100 is in the first company.
+\item Read the industries. The longer the bar, the more of your money is there.
+\end{steps}
+The first time, Anveshi gets the file from the fund house, and this can take a minute. The next time, the answer comes at once.
+
+\textbf{Try next:} add \code{--month} and an older month, for example \code{--month 2026-06}.
+
+\section{Compare two funds}\label{tut:two}
+\textbf{Question:} I own SBI Large Cap and DSP Large Cap. Do I need both?
+\begin{steps}
+\item Give both names. Put each name in quotation marks, because it has spaces.
+\end{steps}
+\begin{cmd}
+anveshi --top 6 compare "sbi large cap" "dsp large cap"
+\end{cmd}
+\begin{answer}
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      ██████████████░░░░░░░░░░░░░░░░ 47%                          │
+│ Same industries  ███████████████████░░░░░░░░░░░ 63%                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ SBI and DSP: 20 shared stocks ──────────────────────────────────────────────╮
+│ STOCK                                                SBI %  DSP %  IN BOTH % │
+│ ICICI Bank Ltd.                                       8.66  10.15       8.66 │
+│ HDFC Bank Ltd.                                        7.78   9.44       7.78 │
+│ Larsen & Toubro Ltd.                                  5.43   4.77       4.77 │
+│ Infosys Ltd.                                          3.66   4.52       3.66 │
+│ Reliance Industries Ltd.                              3.59   4.08       3.59 │
+│ Axis Bank Ltd.                                        3.24   5.86       3.24 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+In both: the smaller of the two numbers, because only that part is the same.
+All the lines together make 47.4%.
+\end{answer}
+\begin{steps}[resume]
+\item Look at \textbf{Same stocks}. It is 47\%: if you put the same amount in each fund, almost half of the money buys the same
+  stocks.
+\item Look at \textbf{Same industries}. It is 63\%. Some of the money that goes to different companies still goes to the same
+  kinds of business.
+\item Look at the shared stocks. The last column, \textbf{In both}, is the smaller of the two weights. All lines together make
+  the overlap (Section~\ref{sec:overlap}).
+\end{steps}
+\begin{note}There is no ``good'' or ``bad'' overlap. Two large cap funds usually share more than two small cap funds, because
+there are fewer large companies to choose from.\end{note}
+
+\section{Find out what each fund adds}\label{tut:several}
+\textbf{Question:} I own three large cap funds. Which one is the most different?
+\begin{longcmd}
+anveshi --top 6 compare "sbi large cap" "dsp large cap" "icici prudential large cap"
+\end{longcmd}
+\begin{answer}
+╭─ How much is the same? Highest first ────────────────────────────────────────╮
+│ THIS FUND  AND THIS FUND  STOCKS %  0% TO 100%                  INDUSTRIES % │
+│ DSP        ICICI                67  ██████████░░░░░                       80 │
+│ SBI        ICICI                52  ████████░░░░░░░                       70 │
+│ SBI        DSP                  47  ███████░░░░░░░░                       63 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ What only this fund has ────────────────────────────────────────────────────╮
+│ FUND   ONLY HERE %  0% TO 100%                                               │
+│ SBI             42  █████████████░░░░░░░░░░░░░░░░░                           │
+│ DSP             27  ████████░░░░░░░░░░░░░░░░░░░░░░                           │
+│ ICICI           20  ██████░░░░░░░░░░░░░░░░░░░░░░░░                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Holdings in 2 funds or more: 48. In all: 19 ────────────────────────────────╮
+│ HOLDING                                        FUNDS   SBI %  DSP %  ICICI % │
+│ ICICI Bank Ltd.                                3 of 3   8.66  10.15     9.34 │
+│ HDFC Bank Ltd.                                 3 of 3   7.78   9.44     7.86 │
+│ Larsen & Toubro Ltd.                           3 of 3   5.43   4.77     4.11 │
+│ Reliance Industries Ltd.                       3 of 3   3.59   4.08     5.59 │
+│ Axis Bank Ltd.                                 3 of 3   3.24   5.86     4.08 │
+│ Bharti Airtel Ltd.                             3 of 3   2.10   5.83     3.98 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+\end{answer}
+\begin{steps}
+\item Look at the pairs. DSP and ICICI share the most: 67\%.
+\item Look at \textbf{What only this fund has}. SBI has the largest part that you cannot find in the other two: 42\%. ICICI
+  adds the least: 20\%.
+\item In the last box, \code{3 of 3} marks the holdings that all three funds own.
+\end{steps}
+
+\section{Compare funds from two countries}\label{tut:countries}
+\textbf{Question:} I own Avanza USA in Sweden, and an S\&P 500 ETF in India. Are they the same?
+\begin{steps}
+\item Write the country before each name, followed by a colon.
+\end{steps}
+\begin{cmd}
+anveshi --top 6 compare "Sweden:avanza usa" "India:mirae asset s&p 500 top 50 etf"
+\end{cmd}
+\begin{answer}
+╭─ What is compared ───────────────────────────────────────────────────────────╮
+│ SHORT NAME                FULL NAME                              HOLDINGS OF │
+│ Avanza USA                Avanza USA                             30 Sep 2026 │
+│ Mirae S&P 500 TOP 50 ETF  Mirae Asset S&P 500 TOP 50 ETF         31 Aug 2026 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      ███████████████████░░░░░░░░░░░ 63%                          │
+│ Same industries  ██████████████████████████░░░░ 85%                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Avanza USA and Mirae S&P 500 TOP…: 45 shared stocks ────────────────────────╮
+│ STOCK                          AVANZA USA %  MIRAE S&P 500 TOP… %  IN BOTH % │
+│ APPLE INC                              7.90                 11.22       7.90 │
+│ NVIDIA CORP                            7.87                 12.89       7.87 │
+│ MICROSOFT CORP                         6.39                  9.09       6.39 │
+│ AMAZON.COM INC                         4.44                  6.13       4.44 │
+│ ALPHABET INC-CL A                      3.35                  4.80       3.35 │
+│ META PLATFORMS INC-CLASS A             2.85                  3.03       2.85 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Source: Finansinspektionen (FI), 2026-09-30
+\end{answer}
+\begin{steps}[resume]
+\item Read the warnings. The two files are from different months, and the industries are in 11 broad groups, because each country
+  has its own list (Section~\ref{sec:industries}).
+\end{steps}
+
+\section{See what the manager bought and sold}\label{tut:changes}
+\textbf{Question:} what changed in SBI Large Cap in one month?
+\begin{cmd}
+anveshi --top 4 changes sbi large cap --from 2026-07 --to 2026-08
+\end{cmd}
+In this example, the July file is \emph{made up}, so the changes are not real:
+\begin{answer}
+SBI Large Cap Fund: 2026-07-31 to 2026-08-31
+╭─ New ────────────────────────────────────────────────────────────────────────╮
+│ HOLDING          WEIGHT %  QUANTITY CHANGE %                                 │
+│ ICICI Bank Ltd.      8.66                                                    │
+│ HDFC Bank Ltd.       7.78                                                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Added ──────────────────────────────────────────────────────────────────────╮
+│ HOLDING                                          WEIGHT %  QUANTITY CHANGE % │
+│ Larsen & Toubro Ltd.                                 5.43              25.00 │
+│ Reliance Industries Ltd.                             3.59              25.00 │
+│ HDFC Life Insurance Company Ltd.                     2.86              25.00 │
+│ Samvardhana Motherson International Ltd.             3.77              11.11 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Cut ────────────────────────────────────────────────────────────────────────╮
+│ HOLDING                                          WEIGHT %  QUANTITY CHANGE % │
+│ Kotak Mahindra Bank Ltd.                             3.65             -16.67 │
+│ Axis Bank Ltd.                                       3.24             -16.67 │
+│ Infosys Ltd.                                         3.66              -9.09 │
+│ Tata Motors Ltd.                                     3.25              -9.09 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+\end{answer}
+\begin{steps}
+\item \textbf{New} holdings were not in the older file. \textbf{Exited} holdings are no longer in the newer one.
+\item \textbf{Added} and \textbf{Cut} show the change in the \emph{number of shares}, not in the weight. A weight also moves
+  when the price moves.
+\item If you leave out \code{--from} and \code{--to}, Anveshi compares the newest file with the one before it.
+\end{steps}
+
+\section{Find the funds that own a company}\label{tut:who}
+\textbf{Question:} which funds own Reliance Industries?
+\begin{steps}
+\item This command searches only the funds that are saved on your computer. If you are new, get a few funds first. Many fund
+  houses put all their funds in one file, so one fund often adds the others.
+\item Ask:
+\end{steps}
+\begin{cmd}
+anveshi --top 6 who reliance industries
+\end{cmd}
+\begin{answer}
+╭─ Reliance Industries Ltd. ───────────────────────────────────────────────────╮
+│ Owned by      146 of the 1172 funds that were searched                       │
+│ Bonds only    2 more funds: they own its bonds, not its shares               │
+│ Not opened    186 funds that mostly own other funds                          │
+│ ISIN          INE002A01018                                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Funds that own it ──────────────────────────────────────────────────────────╮
+│ FUND                                              OF THE FUND %  HOLDINGS OF │
+│ ICICI Prudential Nifty Oil & Gas ETF                      32.43  31 Aug 2026 │
+│ ICICI Prudential Nifty Infrastructure ETF                 20.05  31 Aug 2026 │
+│ ICICI Prudential Nifty50 Value 20 Index Fund              12.36  31 Aug 2026 │
+│ ICICI Prudential Nifty50 Value 20 ETF                     12.35  31 Aug 2026 │
+│ SBI Infrastructure Fund                                   11.55  31 Aug 2026 │
+│ Mirae Asset Nifty Energy ETF                              10.22  31 Aug 2026 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Where Anveshi searched ─────────────────────────────────────────────────────╮
+│ FUND HOUSE OR COUNTRY                        FUNDS       OWN IT  OLDEST FILE │
+│ ICICI Prudential Mutual Fund                 140 of 140      44  31 Aug 2026 │
+│ SBI Mutual Fund                              106 of 107      24  31 Aug 2026 │
+│ Mirae Asset Mutual Fund                      93 of 93        26  31 Aug 2026 │
+│ DSP Mutual Fund                              84 of 84        18  31 Aug 2026 │
+│ Baroda BNP Paribas Mutual Fund               45 of 45        19  31 Aug 2026 │
+│ JM Financial Mutual Fund                     16 of 16         6  31 Aug 2026 │
+│ Sweden                                       688 of 688       9  30 Sep 2026 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+\end{answer}
+\begin{steps}[resume]
+\item Look at \textbf{Funds that own it}. The first ETF has 32.43\% of its money in this company.
+\item Look at \textbf{Where Anveshi searched}, and always look at \textbf{Not searched} on your own screen. A fund house that is
+  not saved can own the company too.
+\end{steps}
+
+\section{See everything you own}\label{tut:look}
+\textbf{Question:} how much do I own of each company, through all my funds together?
+\begin{steps}
+\item Make a file with your holdings, or use a statement from your broker. This small file is enough:
+\end{steps}
+\begin{answer}
+Scheme name,Units,Current value
+SBI Large Cap Fund,1200.5,120000
+ICICI Prudential Multi Cap Fund,150.25,110000
+DSP Large Cap Fund,95,45000
+\end{answer}
+\begin{steps}[resume]
+\item Save it as \code{statement.csv}, and run:
+\end{steps}
+\begin{cmd}
+anveshi --top 8 lookthrough statement.csv
+\end{cmd}
+\begin{answer}
+╭─ Your combined holdings ─────────────────────────────────────────────────────╮
+│ HOLDING                               INDUSTRY            WEIGHT %  HELD VIA │
+│ ICICI Bank Ltd.                       Banks                   5.44         2 │
+│ HDFC Bank Ltd.                        Banks                   4.94         2 │
+│ Larsen & Toubro Ltd.                  Construction            3.15         2 │
+│ Samvardhana Motherson International…  Auto Components         2.51         2 │
+│ Axis Bank Ltd.                        Banks                   2.37         2 │
+│ Infosys Ltd.                          IT - Software           2.34         2 │
+│ Reliance Industries Ltd.              Petroleum Products      2.23         2 │
+│ Kotak Mahindra Bank Ltd.              Banks                   1.99         2 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Industries ─────────────────────────────────────────────────────────────────╮
+│ INDUSTRY                                      WEIGHT %  0% TO 100%           │
+│ Banks                                            17.13  ███░░░░░░░░░░░░░░░░░ │
+│ Auto Components                                   6.11  █░░░░░░░░░░░░░░░░░░░ │
+│ Pharmaceuticals & Biotechnology                   4.62  █░░░░░░░░░░░░░░░░░░░ │
+│ Electrical Equipment                              4.45  █░░░░░░░░░░░░░░░░░░░ │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ What is in this result ─────────────────────────────────────────────────────╮
+│ Covered                          100.00% of the value                        │
+│ Cash, derivatives and other      1.58%                                       │
+│ SBI Large Cap Fund               data of 2026-08-31                          │
+│ ICICI Prudential Multi Cap Fund  data of 2026-08-31                          │
+│ DSP Large Cap Fund               data of 2026-08-31                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+\end{answer}
+\begin{steps}[resume]
+\item \textbf{Weight} is the part of all your money. \textbf{Held via} is the number of your funds that own the company.
+\item Check that \textbf{Covered} is 100\%. If not, a warning names the funds that Anveshi could not open.
+\end{steps}
+Anveshi does not save your statement. Section~\ref{sec:statements} explains which files it can read.
+
+\section{Get a file that programs may not download}\label{tut:file}\index{manual download}
+\textbf{Question:} HDFC does not let programs download its files. How do I see the fund?
+\begin{steps}
+\item Ask for the fund:
+\end{steps}
+\begin{cmd}
+anveshi get hdfc flexi cap
+\end{cmd}
+\begin{answer}
+ANVESHI-WARNING: The tool did not get the file from HDFC Mutual Fund.
+Reason: cms.hdfcfund.com does not permit this automatic download (HTTP 403).
+1. Open this page:
+   https://www.hdfcfund.com/statutory-disclosure/portfolio/monthly-portfolio
+2. Download the monthly portfolio file for 2026-11. It is an Excel file.
+   A PDF is another document.
+3. Run this command: anveshi import FILE
+ANVESHI-WARNING: Or do you want Anveshi to open this page, wait for the file
+and read it? [y/n]
+\end{answer}
+\begin{steps}[resume]
+\item Type \key{y} and press \key{Enter}. The official page opens in its own window.
+\item Click the \textbf{monthly portfolio}. It is an Excel file. Do not take the factsheet: it is a PDF, and it does not have all
+  the holdings.
+\item Wait a moment. Anveshi finds the file, closes the window and shows your answer.
+\end{steps}
+You do this once for each month. The file goes to a folder of Anveshi, not to your downloads. To stop waiting, press
+\key{Ctrl} and \key{C}. Anveshi stops by itself after 15 minutes.
+
+\section{Read a factsheet}\label{tut:read}
+\textbf{Question:} who manages this fund, and what is the exit load? AMFI does not publish this, but the factsheet has it.
+\begin{steps}
+\item Download the factsheet of the fund from its fund house.
+\item Give its name to Anveshi. This example uses a \emph{made-up} factsheet:
+\end{steps}
+\begin{cmd}
+anveshi read factsheet.pdf --fund "example flexi cap"
+\end{cmd}
+\begin{answer}
+╭─ Example Flexi Cap Fund ─────────────────────────────────────────────────────╮
+│ Document                       Factsheet or other document                   │
+│ Date                           2026-11-30                                    │
+│ Pages                          4                                             │
+│ Fund manager (page 3)          Ms. B Sample (since February 01, 2026) and    │
+│                                Mr. D Second (since June 22, 2023)            │
+│ Investment objective (page 3)  To generate capital appreciation from a       │
+│                                portfolio of equity securities.               │
+│ Benchmark (page 3)             NIFTY 500 TRI                                 │
+│ Start date (page 3)            January 01, 1995                              │
+│ Fund size (page 3)             1,02,345.67 crore                             │
+│ Expense ratio (page 3)         Regular: 1.36% Direct: 0.67%                  │
+│ Exit load (page 3)             1% if redeemed within 1 year. Nil after 1     │
+│                                year.                                         │
+│ Minimum investment (page 3)    Rs. 100 and any amount after that             │
+│ Portfolio turnover (page 3)    10.05%                                        │
+│ Standard deviation (page 3)    12.345%                                       │
+│ Beta (page 3)                  0.851                                         │
+│ Sharpe ratio (page 3)          0.912                                         │
+│ Risk (page 3)                  Very high                                     │
+│ Not found                      Category                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+\end{answer}
+\begin{steps}[resume]
+\item Each fact has its page number. Open that page to make sure, because the layout of a PDF can mislead a program.
+\item To look for something else, add the words: \code{anveshi read factsheet.pdf side pocket}.
+\end{steps}
+
+\section{Use Anveshi in a script}\label{sec:scripts}\index{scripts}\index{JSON}
+\textbf{Question:} how do I save the overlap of two funds every month?
+\begin{steps}
+\item Put \code{--json} \emph{before} the command. The result is then data for programs:
+\end{steps}
+\begin{cmd}
+anveshi --json compare "sbi large cap" "dsp large cap" > overlap.json
+\end{cmd}
+\begin{steps}[resume]
+\item Read the number you want. For example, in Python:
+\end{steps}
+\begin{answer}
+import json
+
+with open("overlap.json", encoding="utf-8") as file:
+    result = json.load(file)
+print(result["pairs"][0]["overlap_pct"])
+\end{answer}
+\begin{steps}[resume]
+\item Check the exit code of the command. It is 0 only if the answer is complete (Section~\ref{sec:exit}).
+\end{steps}
+In a script, Anveshi never waits for an answer. If a person must do something, it shows the steps and stops with exit code 1.
+Messages go to the error stream, so the file contains only the result. Appendix~\ref{app:json} lists all fields.
+
+
+\begin{keypoints}
+\item A part of the name is enough. Write a country in front if you need one.
+\item Look at the date first. Every portfolio describes the past.
+\item The overlap is the part of your money that buys the same stocks in both funds.
+\item If something is missing, Anveshi says so. Read the warnings.
+\end{keypoints}
+
+\section{Exercises}\label{sec:exercises}\index{exercises}
+You can solve these with pencil and paper. The answers are in Appendix~\ref{app:answers}.
+\begin{enumerate}
+\item In Tutorial~\ref{tut:two}, SBI has 8.66\% in ICICI Bank and DSP has 10.15\%. Why does the last column show 8.66?
+\item Look at the result of Tutorial~\ref{tut:several}. Which fund adds the least to the other two?
+\item Fund A has 5\% of its money in a company, and fund B has 3\%. They share no other stocks. How large is the overlap?
+  How much of fund A's holding is only in fund A?
+\item A fund had 1,00,000 shares of a company, with a weight of 4\%. A month later it has 2,00,000 shares, and the weight is still
+  4\%. Did the manager buy shares?
+\item You ask \code{who} about a company, and no fund of HDFC is in the answer. Can you say that no HDFC fund owns it?
+\end{enumerate}
+\bookpart{II}{Using Anveshi}{The mouse, the keyboard, or your own words: choose the way that suits you.}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{Naming funds, companies and months}\label{ch:names}
+
+\begin{goals}
+\item the different ways to name a fund, a company and a month;
+\item how Anveshi searches, and why it sometimes asks you to choose;
+\item when Direct and Regular matter.
+\end{goals}
+
+\section{Naming a fund}\label{sec:names}\index{fund name}
+\begin{tab}{L{0.22}L{0.32}L{0.4}}
+\head{\textbf{You can give} & \textbf{Example} & \textbf{Good to know}}
+Part of the name & \code{parag parikh flexi cap} & Capital letters do not matter\\
+The full name & \code{Avanza Zero} & Finds exactly this fund\\
+An ISIN & \code{INF109K014O9} & Finds exactly one fund, and one plan\\
+The symbol of an ETF & \code{NIFTYBEES}, \code{USA:voo} & As on the exchange\\
+A country and a name & \code{Sweden:avanza zero} & Searches only that country\\
+A name from a list & \code{Avanza Zero (Sweden)} & Copy it from Anveshi's own list\\
+\end{tab}
+
+With \code{get}, \code{about}, \code{changes} and \code{price}, you do not need quotation marks. With \code{compare} and
+\code{screen}, put each name that has spaces in quotation marks, because you can give several.
+
+\section{Choosing a country}\index{countries!in a name}
+Write the country before the name, followed by a colon. Capital letters do not matter.
+\begin{tab}{L{0.16}L{0.34}L{0.44}}
+\head{\textbf{Country} & \textbf{You can write} & \textbf{Example}}
+India & \code{India:} & \code{anveshi get India:liquidcase}\\
+Sweden & \code{Sweden:} or \code{SE:} & \code{anveshi get Sweden:avanza zero}\\
+USA & \code{USA:} or \code{US:} & \code{anveshi get USA:voo}\\
+\end{tab}
+This also works on the browser page, in the full screen, with \code{who}, and through an AI assistant.
+
+\section{How Anveshi finds the fund}\index{search order}
+Without a country, Anveshi searches in this order, and stops when it has exactly one fund. India comes first:
+\begin{enumerate}
+\item A fund with exactly this name, ISIN or symbol, in any country.
+\item A word that is the symbol of an Indian ETF on the exchange, such as \code{NIFTYBEES}.
+\item An Indian fund with almost the same name. Small words such as \emph{fund} and \emph{plan} do not count.
+\item Indian funds whose names contain \emph{all} your words, in any order.
+\item The same in Sweden and the USA, if India has no match or several matches.
+\item If nothing matches, funds with a similar spelling.
+\end{enumerate}
+
+If more than one fund matches, you get a list. The shortest names come first:
+\begin{answer}
+ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
+- PLUS Global Index (Sweden)
+- Länsförsäkringar Global Index (Sweden)
+- Handelsbanken Global Index Core (Sweden)
+- Länsförsäkringar Globala Mål Index (Sweden)
+- Handelsbanken Global Index Criteria (Sweden)
+- Alfred Berg Global Corporate Enhanced Index (Sweden)
+- Handelsbanken Global Småbolag Index Criteria (Sweden)
+\end{answer}
+Give more words, or copy one line from the list. Anveshi shows up to 10 names for India, and up to 5 for each other country.
+
+\begin{note}Without your email address, Anveshi cannot search American funds. A search in all countries then skips the USA and
+says so. To search only the USA, write \code{USA:} before the name.\end{note}
+\begin{note}[Tip]If a Swedish or American fund has a name like that of an Indian fund, always write its country.\end{note}
+
+\section{Direct and Regular, Growth and IDCW}\index{Direct plan}\index{Regular plan}\index{Growth}\index{IDCW}
+An Indian fund has plans and options. They all own the same stocks, so \code{get}, \code{compare} and \code{changes} do not
+need them. For \code{about}:
+\begin{tab}{L{0.42}L{0.52}}
+\head{\textbf{You write} & \textbf{You get}}
+\code{icici prudential multicap} & Direct and Regular, with the Growth option\\
+\code{icici prudential multicap direct} & Only the Direct plan\\
+\code{icici prudential multicap idcw} & The IDCW option\\
+The ISIN of a plan & Exactly this plan and option\\
+\end{tab}
+
+\section{Months}\label{sec:months}\index{month}
+Write a month as a year and two digits, for example \code{2026-09}.
+\begin{tab}{L{0.16}L{0.36}L{0.42}}
+\head{\textbf{Country} & \textbf{Months with a portfolio} & \textbf{If you do not give a month}}
+India & Every month & Anveshi tries last month, then the two months before it\\
+Sweden & 03, 06, 09 and 12 & The newest quarter that FI has published\\
+USA & Every third month. It depends on the fund & The newest portfolio in the last three quarters of documents\\
+\end{tab}
+If Anveshi uses an older month because the newest file was not available, a warning gives the reason.
+
+\section{Naming a company}\label{sec:company}\index{company name}
+For \code{who}, give one of these:
+\begin{tab}{L{0.3}L{0.3}L{0.34}}
+\head{\textbf{You can give} & \textbf{Example} & \textbf{Finds}}
+All or part of the name & \code{reliance industries} & Companies with all these words\\
+A short form & \code{tcs}, \code{hdfcbank} & First letters, or the name without spaces\\
+A name with \& & \code{"l&t"} & Larsen \& Toubro\\
+The ISIN of a share & \code{INE002A01018} & Exactly this company\\
+A country and a name & \code{sweden:apple} & Searches only the funds of Sweden\\
+\end{tab}
+Words such as \emph{Ltd}, \emph{Inc} and \emph{Company} do not count. If several companies match, Anveshi takes one only if it is
+clearly the most widely owned: at least five times as many funds own it. The others are then listed under \emph{Similar
+names}. If it is not clear, you get a list.
+
+
+\begin{keypoints}
+\item Without a country, India comes first.
+\item If several funds match, Anveshi asks. It never guesses.
+\item An ISIN always means exactly one fund.
+\end{keypoints}
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{The browser page}\label{ch:page}
+
+\begin{goals}
+\item how to use Anveshi with the mouse;
+\item what the four pages show;
+\item why nobody else can open your page.
+\end{goals}
+
+\section{Open and close the page}
+Open \textbf{Anveshi} from your computer's menu, or run \code{anveshi web}. The page opens in your usual browser.
+
+To stop Anveshi, click \textbf{q: quit}, then \textbf{Stop}. You can also press \key{Ctrl} and \key{C} in the terminal. If you
+only close the page, Anveshi stops by itself after 30 minutes.
+
+\section{Parts of the page}
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{page-overlap.png}
+\caption{The page with three funds}\label{fig:page}
+\end{figure}
+
+\begin{tab}{L{0.24}L{0.7}}
+\head{\textbf{Part} & \textbf{What it does}}
+Top line, left & The four pages: Overlap, Industries, Holdings, Changes\\
+Top line, right & The number of funds, and the newest date of their data\\
+Left window & Select a pair of funds, or one fund. Your choice is orange\\
+Right window & The details of your choice\\
+Bottom line & The keys that work now. You can also click them\\
+\end{tab}
+
+\section{Add and remove funds}
+Click \textbf{Add a fund}, or press \key{a}. Type part of the name, and click the fund in the list. You can use a country, an
+ISIN or a symbol, as in Chapter~\ref{ch:names}. The page holds up to five funds. To remove one, press \key{d}.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.66\linewidth]{page-add.png}
+\caption{Adding a fund}
+\end{figure}
+
+\section{The four pages}
+\begin{tab}{L{0.17}L{0.38}L{0.39}}
+\head{\textbf{Page} & \textbf{Left window} & \textbf{Right window}}
+\textbf{1 Overlap} & The same stocks in per cent for each pair, and what each fund adds & The stocks that the selected pair
+  shares, with the weight in each fund\\
+\textbf{2 Industries} & The same industries in per cent for each pair & The industries that both funds have\\
+\textbf{3 Holdings} & Your funds, with date and number of holdings & Everything that the selected fund owns\\
+\textbf{4 Changes} & Your funds & What the manager bought and sold. Click \textbf{Show what the manager bought and sold}\\
+\end{tab}
+
+\section{When a file is missing}
+Some fund houses let only people download their files. The page then shows a button. Click it, and download the monthly portfolio
+on the official website. Anveshi waits for the file and continues by itself. If you have the file already, drop it on the page.
+
+\section{Security of the page}\index{security}
+\begin{itemize}
+\item The page is only for your own computer. It runs at the address \code{127.0.0.1}, which other computers cannot reach.
+\item Each start creates a new secret key in the address. Anveshi refuses requests without it, so other websites in your browser
+  cannot use it.
+\item The page loads nothing from the internet. All of it comes from Anveshi.
+\end{itemize}
+\begin{caution}Do not put the page on the internet. It is made for one person on one computer, and the data is for personal
+use.\end{caution}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{The full screen}\label{ch:screen}\index{full screen}
+
+\begin{goals}
+\item how to use all four pages in the terminal;
+\item the keys, which also work on the browser page.
+\end{goals}
+
+The full screen shows the same four pages in a terminal. Type \code{anveshi} without a command, or name the funds to start with:
+\begin{cmd}
+anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
+\end{cmd}
+
+\begin{wideanswer}
+ Λ• anveshi   1 Overlap   2 Industries   3 Holdings   4 Changes                         3 funds | 31 Aug 2026
+╭─ Same stocks % ─────────────────────────────────────╮ ╭─ DSP and ICICI: 36 shared stocks (1 to 15 of 36) ──╮
+│ FUND                               SBI   DSP  ICICI │ │ STOCK                    DSP %  ICICI %  IN BOTH % │
+│ SBI Large Cap                        -  47.4   52.5 │ │ ICICI Bank Ltd.          10.15     9.34       9.34 │
+│ DSP Large Cap                     47.4     -   66.9 │ │ HDFC Bank Ltd.            9.44     7.86       7.86 │
+│ ICICI Prudential Large Cap        52.5  66.9      - │ │ Larsen & Toubro Ltd.      4.77     4.11       4.11 │
+╰─────────────────────────────────────────────────────╯ │ Reliance Industries Lt…   4.08     5.59       4.08 │
+╭─ What does each fund add? ──────────────────────────╮ │ Axis Bank Ltd.            5.86     4.08       4.08 │
+│ FUND                          NEW %  0% TO 100%     │ │ Bharti Airtel Ltd.        5.83     3.98       3.98 │
+│ SBI Large Cap                  41.8  ██████░░░░░░░░ │ │ Infosys Ltd.              4.52     2.74       2.74 │
+│ DSP Large Cap                  27.4  ████░░░░░░░░░░ │ │ Ultratech Cement Ltd.     2.67     2.91       2.67 │
+│ ICICI Prudential Large Cap     20.1  ███░░░░░░░░░░░ │ │ Mahindra & Mahindra Li…   5.04     2.47       2.47 │
+╰─────────────────────────────────────────────────────╯ │ Kotak Mahindra Bank Lt…   2.42     2.47       2.42 │
+                                                        │ Maruti Suzuki India Li…   2.39     2.93       2.39 │
+                                                        │ NTPC Limited              2.92     2.00       2.00 │
+                                                        │ Asian Paints Ltd.         2.19     1.55       1.55 │
+                                                        │ DLF Limited               2.10     1.32       1.32 │
+                                                        │ HDFC Life Insurance Co…   2.68     1.07       1.07 │
+                                                        ╰────────────────────────────────────────────────────╯
+ Arrows: select a pair   Enter: all stocks   a: add a fund   d: remove a fund   ?: help   q: quit
+\end{wideanswer}
+
+\section{Keys}\label{sec:keys}\index{keys}
+These keys also work on the browser page.
+\begin{tab}{L{0.26}L{0.68}}
+\head{\textbf{Key} & \textbf{What it does}}
+\key{1} \key{2} \key{3} \key{4} & Overlap, Industries, Holdings, Changes\\
+\key{Arrows} & Select a pair of funds on pages 1 and 2, or a fund on pages 3 and 4\\
+\key{Enter} & Open or close the large window. On page 4, get the changes first\\
+\key{Page Up} \key{Page Down} & Move through a long list\\
+\key{Escape} & Go back\\
+\key{a} & Add a fund\\
+\key{d} & Remove a fund\\
+\key{?} & Help\\
+\key{q} & Quit\\
+\end{tab}
+
+\section{Size of the window}
+\begin{tab}{L{0.36}L{0.58}}
+\head{\textbf{Size of the terminal} & \textbf{What you see}}
+110 columns or more & Two windows next to each other\\
+60 to 109 columns & One window. Press \key{Enter} to go to the second one\\
+Less than 60 columns or 16 lines & A message that asks for a larger window\\
+\end{tab}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{AI assistants}\label{ch:assistants}\index{AI assistants}
+
+\begin{goals}
+\item how to add Anveshi to Claude, Cursor and other assistants;
+\item what you can ask;
+\item which tools the assistant uses, and what it can see.
+\end{goals}
+
+Anveshi is a server for the Model Context Protocol (MCP)\index{MCP}. This is a standard way to give tools to an AI assistant. You
+ask in your own words, the assistant asks Anveshi, and it explains the answer.
+
+\section{Add Anveshi to an assistant}
+\subsubsection*{Claude Code and the Claude desktop app, with the plugin}
+The plugin contains the tools, and a skill that tells Claude when to use them:
+\begin{cmd}
+claude plugin marketplace add pavankubair/anveshi
+claude plugin install anveshi@anveshi
+\end{cmd}
+\subsubsection*{Claude Code, without the plugin}
+\begin{cmd}
+claude mcp add --scope user anveshi -- uvx anveshi mcp
+\end{cmd}
+\subsubsection*{Claude Desktop, Cursor and others}
+Add this to the file in which the assistant lists its MCP servers:
+\begin{answer}
+{"mcpServers": {"anveshi": {"command": "uvx", "args": ["anveshi", "mcp"]}}}
+\end{answer}
+The program \code{uvx} is a part of uv, which the installation in Chapter~\ref{ch:install} includes. If the assistant cannot find
+it, write the full path, for example \file{/home/NAME/.local/bin/uvx}.
+
+\begin{note}The assistant must be able to start a program on your computer. Claude on the web and on a phone cannot do this.\end{note}
+
+\section{Questions you can ask}
+\begin{itemize}
+\item ``What is inside Parag Parikh Flexi Cap?''
+\item ``Is my SBI Large Cap fund almost the same as DSP Large Cap?''
+\item ``What did the manager of ICICI Prudential Multicap buy last month?''
+\item ``Which funds own Reliance?''
+\item ``What can Anveshi do?''
+\end{itemize}
+If your assistant does not think of Anveshi by itself, add this to its instructions: ``For questions about mutual funds or ETFs,
+use Anveshi.''
+
+\section{Tools}\label{sec:tools}\index{tools}
+The assistant selects the tool. You do not have to know these names.
+\begin{tab}{L{0.31}L{0.31}L{0.32}}
+\head{\textbf{Tool} & \textbf{Inputs} & \textbf{Same as}}
+\code{get_fund} & \code{fund}, \code{month}, \code{top} & \cmdlink{get}\\
+\code{who_owns} & \code{company}, \code{top} & \cmdlink{who}\\
+\code{about_fund} & \code{fund} & \cmdlink{about}\\
+\code{exchange_price} & \code{name} & \cmdlink{price}\\
+\code{fund_changes} & \code{fund}, \code{from_month}, \code{to_month} & \cmdlink{changes}\\
+\code{compare_funds} & \code{funds}, \code{month}, \code{top} & \cmdlink{compare}\\
+\code{portfolio_lookthrough} & \code{positions}, \code{month}, \code{top} & \cmdlink{lookthrough}\\
+\code{read_holding_statement} & \code{path} & The first step of \cmdlink{lookthrough}\\
+\code{read_fund_document} & \code{path}, \code{fund}, \code{search} & \cmdlink{read}\\
+\code{import_file} & \code{path} & \cmdlink{import}\\
+\code{what_anveshi_can_do} & \code{available_tools} & \cmdlink{init}, and a list of questions\\
+\end{tab}
+The input \code{top} is the number of rows to return. The default is 50, because an assistant cannot use a very long list. Fields
+such as \code{holdings_total} give the full number.
+
+\section{Status of an answer}\index{status}
+Each answer has the field \code{status}, which tells the assistant what to do next:
+\begin{tab}{L{0.18}L{0.76}}
+\head{\textbf{Status} & \textbf{Meaning}}
+\code{ok} & The result is there.\\
+\code{choose} & Several funds or companies match. The field \code{options} lists them.\\
+\code{not_found} & Nothing matches.\\
+\code{user_step} & You must do something: download a file, or give your email address for American funds.\\
+\code{error} & It did not work. The field \code{message} gives the reason.\\
+\end{tab}
+
+\section{Ready-made questions}\index{prompts}
+Assistants with a menu for prompts show five questions: \emph{What is inside my fund?}, \emph{Are my funds almost the same?},
+\emph{What did the fund manager buy and sell?}, \emph{Which funds own this company?} and \emph{What can Anveshi do?}
+
+\section{What the assistant can see}
+The assistant receives Anveshi's answers, and any file or holdings that you ask it to read. The privacy policy of the assistant
+applies to them. The tools \code{read_holding_statement}, \code{read_fund_document} and \code{import_file} open a file that you name.
+The other tools use only official data, and what you write in your question.
+
+\bookpart{III}{Behind the numbers}{Where the data comes from, and how each number is made.}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{Data sources}\label{ch:sources}
+
+\begin{goals}
+\item who publishes the data, and when;
+\item why you sometimes click a download yourself;
+\item how Anveshi behaves on other websites.
+\end{goals}
+
+Every source publishes on its own calendar, so the newest portfolio is always some weeks old (Figure~\ref{fig:dates}).
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=8.9mm]
+\foreach \y/\name in {1.7/India,0/Sweden and USA} \node[anchor=east,font=\bfseries\small,align=right] at (-0.3,\y) {\name};
+\foreach \y in {1.7,0} \draw[ink,line width=1pt,-{Stealth[length=2.4mm]}] (0,\y) -- (12.2,\y);
+\foreach \m [count=\i from 0] in {Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec} \node[font=\footnotesize,text=grey] at (\i+0.5,-1.05) {\m};
+\foreach \i in {1,...,11} {
+  \draw[ink,fill=white,line width=0.8pt] (\i,1.7) circle[radius=1.5mm];
+  \fill[gold] (\i+0.33,1.7) circle[radius=1.3mm];}
+\foreach \i in {3,6,9} {
+  \draw[ink,fill=white,line width=0.8pt] (\i,0) circle[radius=1.8mm];
+  \fill[gold] (\i+2,0) circle[radius=1.7mm];
+  \draw[ink,line width=0.7pt,-{Stealth[length=1.6mm]}] (\i,0.24) to[bend left=26] (\i+1.95,0.24);}
+\draw[ink,fill=white,line width=0.8pt] (1.9,-1.8) circle[radius=1.5mm]; \node[anchor=west,font=\footnotesize] at (2.15,-1.8) {Date of the portfolio};
+\fill[gold] (6.6,-1.8) circle[radius=1.5mm]; \node[anchor=west,font=\footnotesize] at (6.85,-1.8) {About when you can see it};
+\end{tikzpicture}
+\caption{India publishes every month, about ten days later. Sweden and the USA publish every quarter, about two months later}\label{fig:dates}
+\end{figure}
+
+\section{India}\label{sec:india}\index{India}
+\begin{tab}{L{0.34}L{0.36}L{0.24}}
+\head{\textbf{Information} & \textbf{Source} & \textbf{Anveshi gets it}}
+List of funds, NAV, category, plans & AMFI's NAV file & Once a day, when you ask\\
+Holdings and industries & Portfolio file of the fund house & Once for each month\\
+Expense ratio & AMFI & With each \code{about}\\
+Size, benchmark, returns, risk & AMFI's performance report & With each \code{about}\\
+Closing prices & Daily files of NSE and BSE & With each \code{price}\\
+Splits and bonus issues & Files of NSE & With \code{changes}, if needed\\
+\end{tab}
+Fund houses must publish each portfolio monthly. Most files appear about ten days after the end of the month.
+
+\section{Fund houses that need your help}\index{manual download}\index{HDFC}\index{HSBC}\index{Invesco}\index{Nippon India}
+Each fund house decides if programs may download its files. This was the situation in December 2026:
+\begin{tab}{L{0.6}L{0.34}}
+\head{\textbf{Fund house} & \textbf{How you get its portfolio}}
+ICICI Prudential, JM Financial, Motilal Oswal, Parag Parikh (PPFAS), quant, SBI, Zerodha & Automatically\\
+HDFC, HSBC, Invesco, Nippon India (including NIFTYBEES) & You click the download, and Anveshi reads it\\
+All others & Automatically if the website allows it. If not, you see the steps\\
+\end{tab}
+
+When you say yes, Anveshi opens the official page in its own window of Chrome, Edge, Brave, Chromium or Firefox. The window has
+separate settings, and saves files in Anveshi's folder. Anveshi does not control the window: you see the official website, and you
+click. For Nippon India, the official page shows the address of the file, so the download starts as soon as you agree.
+
+If you only have another browser, such as Safari, the page opens there. Anveshi then watches your downloads folder for new Excel,
+CSV and zip files, and moves the portfolio to its own folder. It does not touch other files.
+
+Appendix~\ref{app:houses} lists the official page of every fund house.
+
+\section{Sweden}\index{Sweden}\index{Finansinspektionen}
+Finansinspektionen (FI), the Swedish financial authority, publishes one zip file for each quarter. It contains every fund: holdings,
+industries, fees, size, benchmark and risk. Anveshi downloads it once (about 7~MB) and saves it. Results name FI and the date,
+because FI asks for this.
+
+Special funds (\emph{specialfonder}) are not in the file.
+
+If the download does not work, get the newest file from
+\href{https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/}{FI's page}, and run \code{anveshi import} with it.
+
+\section{USA}\index{USA}\index{SEC}
+American funds report their holdings to the SEC on Form N-PORT\index{N-PORT}. To find the portfolio of a fund, Anveshi takes these
+steps:
+\begin{enumerate}
+\item It gets the SEC's lists of funds and symbols. It does this once a week.
+\item It gets the index of all documents of a quarter.
+\item It reads the small header of each document of the fund's trust, until it finds the right fund.
+\item It downloads that one portfolio, and saves it.
+\end{enumerate}
+A trust can have many funds, so the first question can take a few minutes. Anveshi remembers what it has read, so the next question
+is faster. Corrected portfolios (Form NPORT-P/A) are not used.
+
+\section{How Anveshi treats websites}\label{sec:polite}\index{robots.txt}
+\begin{itemize}
+\item It uses only official addresses, and only secure connections (https).
+\item It says openly which program it is.
+\item It obeys \file{robots.txt}, the file in which a website says what programs may read.
+\item It waits one second between requests. For the SEC, which allows ten requests per second, it waits 0.2 seconds.
+\item If a website refuses, Anveshi stops and tells you. It does not pretend to be a browser, and it does not work around checks for
+  robots.
+\item If a website does not answer, Anveshi does not try it again for the same question.
+\end{itemize}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{How the numbers are calculated}\label{ch:methods}
+
+\begin{goals}
+\item how Anveshi reads and checks a file;
+\item the formula behind each number, with an example;
+\item what a number does not tell you.
+\end{goals}
+
+\section{Reading a portfolio}\label{sec:reading}
+Every fund house uses its own layout. Anveshi does not know these layouts in advance. It searches the first 40 rows for the row with
+the column names, such as ISIN, quantity, market value and per cent of net assets. Then it sorts each row:
+\begin{tab}{L{0.24}L{0.7}}
+\head{\textbf{Kind of row} & \textbf{How Anveshi recognises it}}
+Holding & It has an ISIN. Two rows with the same ISIN are added together\\
+Cash & It has words such as TREPS, repo, net current assets or margin\\
+Derivative & It has words such as future, option or swap. It does not count as owning the share\\
+Not identified & It has a quantity but no ISIN\\
+Total & It is not counted\\
+\end{tab}
+The kind of security comes from the ISIN. For example, an Indian ISIN that starts with INF is a fund.\index{ISIN} Very small weights
+that the file shows as a sign, such as \# or *, are calculated from the market value.
+
+\section{Checks}\label{sec:checks}\index{checks}\index{warnings}
+After reading, Anveshi tests the result. If a test does not pass, you see a warning, and you decide if you trust the file:
+\begin{tab}{L{0.5}L{0.44}}
+\head{\textbf{Test} & \textbf{Warning if}}
+The file's own total is 100\% & It differs by more than 1 percentage point\\
+Holdings, cash and derivatives make 100\% together & More than 1.5\% is left unexplained\\
+Each weight agrees with its market value & A larger holding differs by more than 5\% from the others\\
+Each holding has a weight & One that is not tiny has none\\
+The file has a date & No date is found. The fund is then not saved\\
+\end{tab}
+
+\section{Overlap: same stocks}\label{sec:overlap}\index{overlap}
+For each stock that both funds own, take the \emph{smaller} of the two weights. Then add them all:
+\[ \text{overlap}(A,B) \;=\; \sum_{i\,\in\,A\cap B} \min\left(a_i,\; b_i\right) \]
+Here $a_i$ and $b_i$ are the weights of stock $i$ in the two funds. This is the method in Annexure~A of
+\href{https://www.sebi.gov.in/legal/circulars/feb-2026/categorization-and-rationalization-of-mutual-fund-schemes_99983.html}{SEBI's
+circular of 26 February 2026}.\index{SEBI}
+
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{scope}
+  \clip (0,0) circle[radius=2.15];
+  \fill[gold] (2.02,0) circle[radius=2.15];
+\end{scope}
+\draw[ink,line width=1.6pt] (0,0) circle[radius=2.15];
+\draw[ink,line width=1.6pt] (2.02,0) circle[radius=2.15];
+\node[font=\bfseries\Large] at (1.01,0.18) {47\%};
+\node[font=\small] at (1.01,-0.32) {in both};
+\node[align=center,font=\small] at (-1.05,0) {other\\stocks\\and cash\\\textbf{53\%}};
+\node[align=center,font=\small] at (3.07,0) {other\\stocks\\and cash\\\textbf{53\%}};
+\node[font=\bfseries] at (-0.9,2.5) {SBI Large Cap};
+\node[font=\bfseries] at (2.95,2.5) {DSP Large Cap};
+\end{tikzpicture}
+\caption{The overlap of two funds: the same amount in each buys 47\% of the same stocks}\label{fig:venn}
+\end{figure}
+
+\Needspace{10\baselineskip}
+\textbf{Example with made-up funds:}
+\begin{tab}{L{0.3}L{0.17}L{0.17}L{0.26}}
+\head{\textbf{Stock} & \textbf{Fund A} & \textbf{Fund B} & \textbf{In both}}
+A bank & 40\% & 25\% & 25\%\\
+An oil company & 30\% & 35\% & 30\%\\
+A software company & 20\% & 10\% & 10\%\\
+A cement company & 10\% & -- & --\\
+A car company & -- & 30\% & --\\
+\midrule
+Together & 100\% & 100\% & \textbf{65\%}\\
+\end{tab}
+The overlap is 65\%, as Figure~\ref{fig:bars} shows. If you put ₹100 in each fund, ₹65 of each buys the same stocks in the same amounts.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1.15mm,y=1mm]
+\foreach \name/\a/\b [count=\n] in {A bank/40/25,An oil company/30/35,A software company/20/10,A cement company/10/0,A car company/0/30} {
+  \pgfmathsetmacro{\both}{min(\a,\b)}
+  \node[anchor=east,font=\small] at (-2,-12*\n) {\name};
+  \fill[gold] (0,-12*\n+0.4) rectangle (\both,-12*\n+4.4);
+  \fill[gold] (0,-12*\n-4.4) rectangle (\both,-12*\n-0.4);
+  \draw[ink,line width=0.8pt] (0,-12*\n+0.4) rectangle (\a,-12*\n+4.4);
+  \draw[ink,line width=0.8pt] (0,-12*\n-4.4) rectangle (\b,-12*\n-0.4);
+  \node[anchor=west,font=\footnotesize] at (\a+0.6,-12*\n+2.4) {A \enspace\a\%};
+  \node[anchor=west,font=\footnotesize] at (\b+0.6,-12*\n-2.4) {B \enspace\b\%};
+}
+\draw[ink,line width=0.8pt] (0,-5) -- (0,-66);
+\end{tikzpicture}
+\caption{The part that counts is yellow: the smaller of the two weights. Together it is 65\%}\label{fig:bars}
+\end{figure}
+
+Some details:
+\begin{itemize}
+\item Stocks are compared by ISIN, not by name. A company with two ISINs, such as Infosys in India and in the USA, counts as two.
+\item Two bonds of the same company are different holdings, because each has its own ISIN.
+\item All bars of gold count as one holding, and so do all bars of silver, because each fund house uses its own code for them.
+\item Negative weights do not count.
+\end{itemize}
+
+\section{What only this fund has}\label{sec:new}\index{new part}
+For each stock in a fund, take its weight, and subtract the largest weight of the same stock in any of the other funds. Add up what is
+left, and count nothing below zero:
+\[ \text{only here}(A) \;=\; \sum_{i\,\in\,A} \max\left(0,\; a_i - \max_{F \neq A} f_i\right) \]
+In the example above, fund A has $15 + 0 + 10 + 10 = 35\%$ that fund B does not have.
+
+\section{Same industries}\label{sec:industries}\index{industries}
+The method is the same as for stocks, with the total weight of each industry in place of single stocks. Only shares count, because
+bonds have no industry. Two funds can own different banks and still both depend on banks. This number shows it.
+
+If the funds are from different countries, Anveshi first sorts the industries into 11 broad groups: energy, materials, industrials,
+consumer goods and services, daily goods, health care, financials, information technology, communication, utilities and real estate.
+The numbers can therefore differ from a comparison within one country.
+
+The SEC does not publish industries. For American funds, Anveshi uses the industry that Swedish funds report for the same company.
+Smaller companies may have none.
+
+\section{Funds that own other funds}\label{sec:fof}\index{fund of funds}
+If more than half of a fund is in other funds, \code{compare} opens those funds first. A gold fund and the gold ETF that it owns then
+show a high overlap. If a fund inside cannot be opened, it stays as one holding, and a warning says so.
+
+\section{Bought and sold}\label{sec:changes}\index{changes}
+Anveshi compares the \emph{number of shares} in two portfolios:
+\[ \text{change} \;=\; 100 \times \left(\frac{\text{shares now}}{\text{shares before}} - 1\right)\% \]
+A change of less than 1\% is not shown.
+
+\subsubsection*{Splits and bonus issues}\index{split}\index{bonus issue}
+A split or a bonus issue gives every owner more shares, but the value stays the same. This is not a purchase. Anveshi suspects one
+if all of these are true:
+\begin{itemize}
+\item There are at least 1.45 times as many shares.
+\item The factor is close to a multiple of one half, such as 1.5, 2 or 5.
+\item The weight is still about the same: between 0.6 and 1.6 times the old one.
+\end{itemize}
+For India, Anveshi then looks in NSE's records for the event, and shows it.
+
+\section{Owners of a company}\label{sec:owners}\index{issuer}
+One company can have several ISINs, for example after a split. For \code{who}, Anveshi compares the part of the ISIN that shows the
+company:
+\begin{tab}{L{0.28}L{0.36}L{0.3}}
+\head{\textbf{ISIN from} & \textbf{Part that is compared} & \textbf{Example}}
+India & First 7 characters & \code{INE002A01018} $\rightarrow$ \code{INE002A}\\
+USA and Canada & First 8 characters & \code{US0378331005} $\rightarrow$ \code{US037833}\\
+Other countries & All 12 characters & \\
+\end{tab}
+
+\section{Everything you own}\label{sec:look}\index{look-through}
+Anveshi multiplies the money you have in each fund by the weight of each holding in it. Then it adds up the same holdings, and the
+shares you own directly (Figure~\ref{fig:look}).
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=5mm]
+\node[found,minimum width=24mm] (you) at (0,0) {Your money};
+\node[dark,minimum width=26mm] (f1) at (4.6,1.6) {Fund A};
+\node[dark,minimum width=26mm] (f2) at (4.6,0) {Fund B};
+\node[dark,minimum width=26mm] (f3) at (4.6,-1.6) {A share\\you own directly};
+\node[fund,minimum width=28mm] (c1) at (9.6,1.6) {A bank};
+\node[fund,minimum width=28mm,line width=1.8pt,draw=gold] (c2) at (9.6,0) {\textbf{One company}};
+\node[fund,minimum width=28mm] (c3) at (9.6,-1.6) {A car company};
+\foreach \f in {f1,f2,f3} \draw[way] (you.east) -- (\f.west);
+\draw[way] (f1.east) -- (c1.west); \draw[way] (f1.east) -- (c2.west);
+\draw[way] (f2.east) -- (c2.west); \draw[way] (f2.east) -- (c3.west); \draw[way] (f3.east) -- (c2.west);
+\end{tikzpicture}
+\caption{One company can reach you in several ways. Anveshi adds them up}\label{fig:look}
+\end{figure}
+
+\textbf{Example with made-up numbers:} you have ₹1,00,000 in a fund that has 8\% in a company, and ₹5,000 of its shares directly. You own
+$8{,}000 + 5{,}000 = 13{,}000$ rupees of the company. That is $13{,}000 / 1{,}05{,}000 = 12.4\%$ of your money.
+
+Funds inside funds are opened too, up to three levels. A share that you own directly needs an ISIN. Without one, it is not added to the
+same share in your funds, and a note tells you.
+
+\section{Returns}\label{sec:returns}\index{returns}
+Returns normally come from AMFI's performance report. If the report is not available, Anveshi calculates them from the NAV:
+\[ \text{return per year} \;=\; 100 \times \left(\left(\frac{\text{NAV now}}{\text{NAV } n \text{ years ago}}\right)^{1/n} - 1\right)\% \]
+\textbf{Example:} the NAV grows from 100 to 133.1 in 3 years. The return is 10\% per year. Anveshi leaves out the IDCW option, because its
+NAV falls when the fund pays out money. Past returns do not show future returns.
+
+\section{Price and NAV of an ETF}\index{NAV}
+An ETF has a price on the exchange and a NAV. For an ETF, \code{price} shows the difference:
+\[ \text{above NAV} \;=\; 100 \times \left(\frac{\text{closing price}}{\text{NAV}} - 1\right)\% \]
+The two can have different dates, so look at both dates.
+
+
+\begin{keypoints}
+\item The overlap adds up the smaller weight of each stock that both funds own.
+\item Bought and sold are about the number of shares, never about the weight.
+\item Each file is checked. If a number does not add up, you see a warning.
+\item All methods are simple enough to repeat with a spreadsheet, and we invite you to do so.
+\end{keypoints}
+\bookpart{IV}{Reference}{Every command, option, file and message.}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{Command reference}\label{ch:commands}
+
+\begin{goals}
+\item how every command is written;
+\item what each argument and option means;
+\item what the exit codes tell a script.
+\end{goals}
+
+\section{Syntax}\label{sec:syntax}\index{syntax}
+\code{anveshi} [\val{global options}] \val{command} [\val{arguments}] [\val{options}]
+
+Global options come \emph{before} the command. The options of a command come after it. For example:
+\begin{cmd}
+anveshi --top 50 get icici prudential multicap --month 2026-09
+\end{cmd}
+Without a command, \code{anveshi} opens the full screen. If that is not possible, for example in a script, it shows an error.
+
+\section{All commands}
+\begin{tab}{L{0.18}L{0.76}}
+\head{\textbf{Command} & \textbf{What it does}}
+\cmdlink{get} & Holdings and industries of a fund\\
+\cmdlink{about} & NAV, expense ratio, size, benchmark, returns and risk\\
+\cmdlink{changes} & What the fund manager bought and sold\\
+\cmdlink{price} & Last closing price of an ETF or a share\\
+\cmdlink{compare} & Overlap of 2 to 5 funds, and their shared holdings\\
+\cmdlink{who} & Which saved funds own a company, and what was not searched\\
+\cmdlink{lookthrough} & Everything you own through your funds\\
+\cmdlink{screen} & The full screen\\
+\cmdlink{web} & The browser page\\
+\cmdlink{read} & Key facts from a factsheet or scheme document\\
+\cmdlink{import} & Read a portfolio file that you downloaded\\
+\cmdlink{init} & Check the setup, and see optional tools\\
+\cmdlink{email} & Your contact address for the SEC\\
+\cmdlink{doctor} & Find out why something does not work\\
+\cmdlink{selftest} & Try everything on the live websites\\
+\cmdlink{update}, \cmdlink{upgrade} & Get the newest version\\
+\cmdlink{help} & Show the commands, or explain one\\
+\cmdlink{mcp} & The server for AI assistants\\
+\end{tab}
+
+\section{Global options}\index{options!global}
+\begin{tab}{L{0.22}L{0.72}}
+\head{\textbf{Option} & \textbf{Meaning}}
+\code{--json} & Print the result as JSON, for programs. Messages still go to the error stream.\\
+\code{--top} \val{NUMBER} & Rows to show in long tables. The default is 25. With \code{--json}, you always get all rows.\\
+\code{--data} \val{FOLDER} & Use another data folder, for this command only (Section~\ref{sec:folder}).\\
+\code{--version} & Show the version.\\
+\code{--help} & Show the same as \code{anveshi help}. After a command, it explains that command.\\
+\end{tab}
+
+\section{Exit codes}\label{sec:exit}\index{exit codes}
+\begin{tab}{L{0.12}L{0.82}}
+\head{\textbf{Code} & \textbf{Meaning}}
+0 & The command did all of its work.\\
+1 & It did not. For example: the fund was not found, a file must be downloaded, or a part of the result is missing.\\
+2 & The command was not written correctly.\\
+130 & You stopped it with \key{Ctrl} and \key{C}.\\
+\end{tab}
+
+\command{about}{NAV, expense ratio, size, benchmark, returns and risk of a fund.}
+\subsubsection*{Syntax}
+\code{anveshi about} \val{FUND}
+\subsubsection*{Arguments}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Argument} & \textbf{Meaning}}
+\val{FUND} & Name, ISIN or symbol. Add \code{direct}, \code{regular} or \code{idcw} to choose a plan or an option.\\
+\end{tab}
+\subsubsection*{Result}
+What you see depends on what each country publishes:
+\begin{tab}{L{0.22}L{0.72}}
+\head{\textbf{Country} & \textbf{Facts}}
+India & Fund house, category, size in crore rupees, benchmark and risk. For each plan: NAV with its date, expense ratio, and
+  returns for 1, 3, 5 and 10 years. Also the returns of the benchmark.\\
+Sweden & Fund house, ISIN, size, the fee of each share class, benchmark, active risk, and the risk of the last 24 months.\\
+USA & Trust, symbols and series ID. The SEC's data does not have the fee.\\
+\end{tab}
+\subsubsection*{Example}
+\begin{cmd}
+anveshi about Sweden:avanza zero
+\end{cmd}
+\begin{answer}
+╭─ Avanza Zero ────────────────────────────────────────────────────────────────╮
+│ Country          Sweden                                                      │
+│ Date             2026-09-30                                                  │
+│ Fund house       Avanza Fonder AB                                            │
+│ ISIN             SE0001718388                                                │
+│ Fund size        SEK 67,818 million                                          │
+│ Fee              0% each year                                                │
+│ Benchmark        Six30 Return Index                                          │
+│ Active risk      0.05%                                                       │
+│ Risk, 24 months  12.72%                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+\end{answer}
+\subsubsection*{Notes}
+\begin{itemize}
+\item Returns for more than one year are \emph{per year}. If AMFI's performance report is not available, Anveshi calculates the
+  returns for 1, 3 and 5 years from the NAV history (Section~\ref{sec:returns}). The result names its source.
+\item If one fact is not available, the others are still shown, and a warning gives the reason.
+\item AMFI does not publish the fund manager. Use \cmdlink{read} with the factsheet.
+\end{itemize}
+\related{\cmdlink{get}, \cmdlink{price}, \cmdlink{read}}
+
+\command{changes}{What the fund manager bought and sold between two dates.}
+\subsubsection*{Syntax}
+\code{anveshi changes} \val{FUND} [\code{--from} \val{MONTH}] [\code{--to} \val{MONTH}]
+\subsubsection*{Arguments and options}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Name} & \textbf{Meaning}}
+\val{FUND} & Name, ISIN or symbol.\\
+\code{--from} \val{MONTH} & The older month. Default: the portfolio before the newer one. That is one month earlier for India,
+  and three months earlier for Sweden and the USA.\\
+\code{--to} \val{MONTH} & The newer month. Default: the newest.\\
+\end{tab}
+\subsubsection*{Result}
+\begin{tab}{L{0.28}L{0.66}}
+\head{\textbf{Table} & \textbf{Holdings in it}}
+New & Not in the older portfolio\\
+Exited & Not in the newer portfolio\\
+Added & At least 1\% more shares\\
+Cut & At least 1\% fewer shares\\
+Probably a split or a bonus issue & Many more shares, but about the same weight. For India, Anveshi also shows NSE's record of
+  the event\\
+\end{tab}
+An empty table is not shown. If only the dates appear, no holding changed by 1\% or more. With \code{--json}, the field
+\code{quantity_unknown} lists holdings for which a file does not give the number of shares.
+\subsubsection*{Examples}
+\begin{cmd}
+anveshi changes parag parikh flexi cap
+anveshi changes USA:voo
+anveshi changes sbi large cap --from 2026-03 --to 2026-09
+\end{cmd}
+Tutorial~\ref{tut:changes} shows a result. Section~\ref{sec:changes} explains the rules.
+\related{\cmdlink{get}, \cmdlink{who}}
+
+\command{compare}{Overlap of 2 to 5 funds or ETFs, and their shared holdings.}
+\subsubsection*{Syntax}
+\code{anveshi compare} \code{"}\val{FUND}\code{"} \code{"}\val{FUND}\code{"} \ldots\ [\code{--month} \val{MONTH}]
+\subsubsection*{Arguments and options}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Name} & \textbf{Meaning}}
+\code{"}\val{FUND}\code{"} & 2 to 5 names, ISINs or symbols, each in quotation marks. They can be from different countries.\\
+\code{--month} \val{MONTH} & Compare this month. Default: the newest of each fund.\\
+\end{tab}
+\subsubsection*{Result}
+\begin{tab}{L{0.36}L{0.2}L{0.38}}
+\head{\textbf{Table} & \textbf{Shown for} & \textbf{Content}}
+What is compared & All & Short name, full name and date of each fund\\
+How much is the same? & All & Same stocks and same industries, for each pair\\
+How to read this & All & The percentages, explained with your own funds\\
+Shared stocks or holdings & 2 funds & Weights in both, and the part that is the same\\
+Industries that both own & 2 funds & The seven most important ones\\
+What only this fund has & 3 to 5 funds & The part that no other fund here has\\
+Holdings in 2 funds or more & 3 to 5 funds & Those that all funds own come first\\
+\end{tab}
+\subsubsection*{Examples}
+\begin{cmd}
+anveshi compare "sbi large cap" "dsp large cap"
+anveshi compare "Sweden:avanza usa" USA:voo --month 2026-09
+\end{cmd}
+Tutorials~\ref{tut:two} to~\ref{tut:countries} show results. Section~\ref{sec:overlap} explains the calculation.
+\subsubsection*{Notes}
+\begin{itemize}
+\item A fund that mainly owns other funds is opened first (Section~\ref{sec:fof}).
+\item A warning appears if the months are different, if less than 80\% of a fund can be compared, or if the funds are from
+  different countries.
+\item If several files are missing, you see the steps for all of them.
+\end{itemize}
+\related{\cmdlink{screen}, \cmdlink{web}, \cmdlink{lookthrough}}
+
+\command{doctor}{Find out why Anveshi does not work. This takes a few seconds.}
+\subsubsection*{Syntax}
+\code{anveshi doctor} [\code{--offline}]
+\subsubsection*{Options}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Option} & \textbf{Meaning}}
+\code{--offline} & Do not try the websites.\\
+\end{tab}
+\subsubsection*{Result}
+A list of checks with \code{OK}, \code{NOTE} or \code{FAULT}, and numbered steps that tell you what to do. The doctor changes
+nothing. It also works if a package is missing. Your user name is replaced by \code{~}, so you can share the text.
+\subsubsection*{Notes}
+The exit code is 1 if there is a \code{FAULT}. Section~\ref{sec:doctor} explains each check.
+\related{\cmdlink{selftest}, \cmdlink{init}}
+
+\command{email}{Your contact address for the SEC. Only American funds need it.}
+\subsubsection*{Syntax}
+\code{anveshi email} [\val{ADDRESS}] [\code{--remove}]
+\subsubsection*{Arguments and options}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Name} & \textbf{Meaning}}
+\val{ADDRESS} & Your email address. Without it, the command shows the saved address.\\
+\code{--remove} & Delete the saved address.\\
+\end{tab}
+\subsubsection*{Notes}
+The address is in the file \file{settings.json} in the data folder. Anveshi sends it only to \code{www.sec.gov}, as a part of each
+request.
+\related{Section~\ref{sec:email}}
+
+\command{get}{Holdings and industries of a fund.}
+\subsubsection*{Syntax}
+\code{anveshi get} \val{FUND} [\code{--month} \val{MONTH}]
+\subsubsection*{Arguments and options}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Name} & \textbf{Meaning}}
+\val{FUND} & Name, ISIN or symbol. Quotation marks are not necessary.\\
+\code{--month} \val{MONTH} & Default: the newest month (Section~\ref{sec:months}).\\
+\end{tab}
+\subsubsection*{Result}
+\begin{tab}{L{0.32}L{0.62}}
+\head{\textbf{Part} & \textbf{Meaning}}
+Fund house, country, date & Who runs the fund, and the date of the portfolio\\
+Holdings & The number of securities with an ISIN\\
+Cash, derivatives and other & What is left of 100\%. It can be negative if a fund uses borrowed money or derivatives\\
+Holdings table & Name, industry and weight, the largest first\\
+Industries table & The ten largest industries\\
+Source & The address of the official document, if Anveshi downloaded it\\
+\end{tab}
+\subsubsection*{Examples}
+\begin{cmd}
+anveshi get parag parikh flexi cap
+anveshi get INF109K014O9
+anveshi get USA:voo --month 2026-06
+anveshi --top 200 get dsp large cap
+\end{cmd}
+\subsubsection*{Notes}
+A warning that starts with ``Check this file'' means that a number in the file does not add up (Section~\ref{sec:checks}).
+\related{\cmdlink{about}, \cmdlink{changes}, \cmdlink{compare}}
+
+\command{help}{Show the commands, or explain one of them.}
+\subsubsection*{Syntax}
+\code{anveshi help} [\val{COMMAND}]
+\subsubsection*{Examples}
+\begin{cmd}
+anveshi help
+anveshi help compare
+\end{cmd}
+
+\command{import}{Read a portfolio file that you downloaded.}
+\subsubsection*{Syntax}
+\code{anveshi import} \val{PATH} \ldots
+\subsubsection*{Arguments}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Argument} & \textbf{Meaning}}
+\val{PATH} & One or more files or folders. In a folder, Anveshi reads all Excel, CSV and zip files, also in the folders inside
+  it.\\
+\end{tab}
+\subsubsection*{Files that it can read}
+\begin{tab}{L{0.36}L{0.58}}
+\head{\textbf{File} & \textbf{Content}}
+\code{.xlsx}, \code{.xlsm}, \code{.xls}, \code{.csv} & Monthly portfolios of Indian fund houses. One file can have many funds\\
+\code{.zip} & The same files, packed\\
+FI's zip file & All Swedish funds of a quarter. Do not change its name: Anveshi recognises the file by it\\
+\end{tab}
+Files of the type \code{.xlsb} are not supported. Save them again as \code{.xlsx}.
+\subsubsection*{Result}
+A table with each fund, its date, the number of holdings, and \code{ok} or \code{check}. The word \code{check} means that a test
+did not pass. Ask for the fund with \cmdlink{get} to see the warning.
+\subsubsection*{Example}
+\begin{cmd}
+anveshi import ~/Downloads/portfolio-november.xlsx
+\end{cmd}
+\begin{note}[Tip]Type \code{anveshi import} and one space, then drag the file onto the terminal window. The terminal writes the
+name for you.\end{note}
+\subsubsection*{Notes}
+One bad file does not stop the others. The exit code is 1 if a file could not be read.
+\related{Tutorial~\ref{tut:file}}
+
+\command{init}{Check the setup, and see optional tools.}
+\subsubsection*{Syntax}
+\code{anveshi init}
+\subsubsection*{Result}
+The requirements, the data folder, and the list of Indian funds. It also looks for two kinds of tools that work well next to
+Anveshi: the MCP server of a broker, for your holdings, and an NSE or BSE server, for live prices. Anveshi does not need them.
+\subsubsection*{Notes}
+To find these tools, \code{init} reads the \emph{names} of the servers in the settings of Claude and Cursor. It does not read
+their other settings, which can contain secrets.
+\related{\cmdlink{doctor}}
+
+\command{lookthrough}{Everything you own through your funds, as one list.}
+\subsubsection*{Syntax}
+\code{anveshi lookthrough} \val{FILE} [\code{--month} \val{MONTH}] [\code{--ask-password}]
+\subsubsection*{Arguments and options}
+\begin{tab}{L{0.22}L{0.72}}
+\head{\textbf{Name} & \textbf{Meaning}}
+\val{FILE} & A statement as CSV, Excel, PDF or JSON. Use \code{-} to read CSV or JSON from standard input.\\
+\code{--month} \val{MONTH} & Use the portfolios of this month. Default: the newest of each fund.\\
+\code{--ask-password} & Ask for the password of a PDF. You do not see it while you type.\\
+\end{tab}
+\subsubsection*{Result}
+\begin{tab}{L{0.32}L{0.62}}
+\head{\textbf{Part} & \textbf{Meaning}}
+Your combined holdings & Each company, with its part of all your money, and through how many of your holdings you own it\\
+Industries & The same, for the kinds of business\\
+Covered & The part of your money in funds that Anveshi could open, and in shares\\
+Not covered (warning) & Funds that Anveshi could not open. They are not estimated\\
+\end{tab}
+\subsubsection*{Examples}
+\begin{cmd}
+anveshi lookthrough statement.xlsx
+anveshi lookthrough cas.pdf --ask-password
+cat holdings.json | anveshi --json lookthrough -
+\end{cmd}
+\subsubsection*{Notes}
+Your statement is not saved, logged or sent. Section~\ref{sec:statements} explains the columns, and Section~\ref{sec:look} the
+calculation.
+\related{\cmdlink{compare}, \cmdlink{who}}
+
+\command{mcp}{The server for AI assistants.}
+\subsubsection*{Syntax}
+\code{anveshi mcp}
+\subsubsection*{Notes}
+You do not type this command yourself. An AI assistant starts it, and speaks to it through standard input and output
+(Chapter~\ref{ch:assistants}). The older command \code{anveshi-mcp} does the same.
+
+\command{price}{Last closing price of an Indian ETF or share.}
+\subsubsection*{Syntax}
+\code{anveshi price} \val{NAME}
+\subsubsection*{Arguments}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Argument} & \textbf{Meaning}}
+\val{NAME} & The name of an ETF, or the ISIN or symbol of an ETF or a share.\\
+\end{tab}
+\subsubsection*{Result}
+The closing price, the exchange, the date, and the change in per cent since the closing price before it. If you give an ETF by its
+name or ISIN, you also see its NAV, and how far the price is above or below it.
+\subsubsection*{Examples}
+\begin{cmd}
+anveshi price niftybees
+anveshi price INE090A01021
+\end{cmd}
+\subsubsection*{Notes}
+\begin{itemize}
+\item This is a closing price, not a live price. Anveshi looks at NSE first, and then at BSE.
+\item The price and the NAV can have different dates.
+\end{itemize}
+\related{\cmdlink{about}}
+
+\command{read}{Key facts from a factsheet or scheme document.}
+\subsubsection*{Syntax}
+\code{anveshi read} \val{FILE} [\val{WORDS}] [\code{--fund} \code{"}\val{NAME}\code{"}] [\code{--ask-password}]
+\subsubsection*{Arguments and options}
+\begin{tab}{L{0.22}L{0.72}}
+\head{\textbf{Name} & \textbf{Meaning}}
+\val{FILE} & A PDF, CSV or Excel file. A scheme document is also called SID, for Scheme Information Document.\\
+\val{WORDS} & Look for these words instead of the key facts. You see up to eight places, with page numbers.\\
+\code{--fund} \code{"}\val{NAME}\code{"} & The fund, if the document describes several.\\
+\code{--ask-password} & Ask for the password of a PDF.\\
+\end{tab}
+\subsubsection*{Key facts}
+Category, fund manager, investment objective, benchmark, start date, fund size, expense ratio, exit load, minimum investment,
+portfolio turnover, standard deviation, beta, Sharpe ratio and risk. Anveshi also says which facts it did not find.
+\subsubsection*{Examples}
+\begin{cmd}
+anveshi read factsheet.pdf
+anveshi read factsheet.pdf --fund "parag parikh flexi cap"
+anveshi read sid.pdf side pocket
+\end{cmd}
+\subsubsection*{Notes}
+Compare each fact with the page that Anveshi names. Tutorial~\ref{tut:read} shows a result.
+\related{\cmdlink{about}}
+
+\command{screen}{The full screen, with windows and keys.}
+\subsubsection*{Syntax}
+\code{anveshi screen} [\code{"}\val{FUND}\code{"} \ldots] [\code{--month} \val{MONTH}]
+\subsubsection*{Arguments and options}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Name} & \textbf{Meaning}}
+\code{"}\val{FUND}\code{"} & Up to 5 funds to start with, each in quotation marks.\\
+\code{--month} \val{MONTH} & Use this month. Default: the newest of each fund.\\
+\end{tab}
+Chapter~\ref{ch:screen} explains the windows and the keys.
+\related{\cmdlink{web}}
+
+\command{selftest}{Try every part of Anveshi on the live websites, and write a report.}
+\subsubsection*{Syntax}
+\code{anveshi selftest} [\code{"}\val{FUND}\code{"} \ldots]
+\subsubsection*{Arguments}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Argument} & \textbf{Meaning}}
+\code{"}\val{FUND}\code{"} & Other funds to try as well, each in quotation marks.\\
+\end{tab}
+\subsubsection*{Result}
+Each test ends with one of these words. The report is in the file \file{anveshi-report.txt}, in the folder where you run the
+command.
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Word} & \textbf{Meaning}}
+\code{PASS} & It works.\\
+\code{MANUAL} & It works, but only a person may download the file, or your email address is missing.\\
+\code{FAIL} & Something is wrong. The line gives the reason.\\
+\end{tab}
+\subsubsection*{Notes}
+The test takes a few minutes, because Anveshi waits between requests. The report contains no personal data, so you can attach it to
+a bug report.
+\related{\cmdlink{doctor}}
+
+\command{update}{Get the newest version of Anveshi.}
+\subsubsection*{Syntax}
+\code{anveshi update} [\code{--check}]
+\subsubsection*{Options}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Option} & \textbf{Meaning}}
+\code{--check} & Only show if there is a newer version.\\
+\end{tab}
+\subsubsection*{Notes}
+\begin{itemize}
+\item Anveshi compares your version with the newest release on GitHub, and asks before it installs.
+\item If an assistant is open, close it and start it again after the update.
+\item If you work with the source code, run \code{git pull} instead.
+\end{itemize}
+
+\command{upgrade}{The same as \code{update}.}
+\subsubsection*{Syntax}
+\code{anveshi upgrade} [\code{--check}]
+
+\command{web}{The browser page.}
+\subsubsection*{Syntax}
+\code{anveshi web} [\code{--add-to-menu}] [\code{--no-browser}] [\code{--port} \val{PORT}]
+\subsubsection*{Options}
+\begin{tab}{L{0.22}L{0.72}}
+\head{\textbf{Option} & \textbf{Meaning}}
+\code{--add-to-menu} & Add Anveshi to your computer's menu. The page does not open.\\
+\code{--no-browser} & Show the address, but do not open the browser.\\
+\code{--port} \val{PORT} & Use this port. Default: 8765, or any free port if that one is in use.\\
+\end{tab}
+Chapter~\ref{ch:page} explains the page.
+\related{\cmdlink{screen}}
+
+\command{who}{Which of your saved funds own a company, and what was not searched.}
+\subsubsection*{Syntax}
+\code{anveshi who} \val{COMPANY} [\code{--searched}]
+\subsubsection*{Arguments and options}
+\begin{tab}{L{0.2}L{0.74}}
+\head{\textbf{Name} & \textbf{Meaning}}
+\val{COMPANY} & Name, short form or ISIN (Section~\ref{sec:company}).\\
+\code{--searched} & Also show the name of every fund that was searched, and the funds of the same fund houses that are not
+  saved.\\
+\end{tab}
+\subsubsection*{Result}
+\begin{tab}{L{0.32}L{0.62}}
+\head{\textbf{Part} & \textbf{Meaning}}
+Owned by & How many of the searched funds own shares of the company\\
+Bonds only & Funds that own its bonds, but not its shares\\
+Not opened & Funds that mainly own other funds. They can own the company through those\\
+Not searched & Fund houses and countries without a saved fund\\
+Funds that own it & The largest weight first\\
+Manager & Shown if an older portfolio is saved: the change in the number of shares\\
+Funds that sold all of it & In the older portfolio, but not in the newest\\
+Where Anveshi searched & Funds, owners and the oldest file, for each fund house or country\\
+\end{tab}
+\subsubsection*{Examples}
+\begin{cmd}
+anveshi who reliance industries
+anveshi who sweden:apple
+anveshi who tcs --searched
+\end{cmd}
+\subsubsection*{Notes}
+\begin{itemize}
+\item This command does not download portfolios. To add a fund house, get one of its funds. If FI's file is saved, all Swedish
+  funds are searched.
+\item A warning appears if a file is older than 120 days.
+\end{itemize}
+\related{\cmdlink{get}, \cmdlink{changes}}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{Files and settings}\label{ch:files}
+
+\begin{goals}
+\item where Anveshi keeps its files;
+\item which settings you can change;
+\item what a statement must look like.
+\end{goals}
+
+\section{The data folder}\label{sec:folder}\index{data folder}
+Anveshi keeps everything in one folder: \file{.anveshi} in your home folder. You can delete it at any time. Anveshi then gets the
+files again when you ask. Files that you downloaded yourself, and your email address, you must give again.
+\begin{longtab}{L{0.4}L{0.54}}
+\head{\textbf{File or folder} & \textbf{Content}}
+\file{2026-09/} & The portfolios of one month, one JSON file for each fund\\
+\file{schemes.json} & The list of Indian funds, from today or the last day you used it\\
+\file{schemes-sweden.json}, \file{schemes-usa.json} & The lists of Swedish and American funds. Anveshi gets them again after a week\\
+\file{sweden-2026Q3.zip} & FI's file for one quarter\\
+\file{sectors-sweden.json} & The industry of each company, from FI's file\\
+\file{documents-usa-2026Q4.json} & The numbers of all American portfolios of one quarter\\
+\file{headers-usa.json} & Which American document belongs to which fund\\
+\file{settings.json} & Your email address for the SEC\\
+\file{files/} & Portfolio files that you downloaded in Anveshi's window\\
+\file{browser/} or \file{browser-firefox/} & The separate settings of that window\\
+\end{longtab}
+On Ubuntu, a browser that is installed as a snap package may not write in hidden folders. Its files and settings are then in
+\file{snap/NAME/common/anveshi} in your home folder.
+
+Your holding statements, factsheets and questions are never saved.
+
+\subsubsection*{Use another folder}
+\begin{cmd}
+anveshi --data /media/disk/anveshi get USA:voo
+\end{cmd}
+To use it always, set the variable \code{ANVESHI_DATA}. The option \code{--data} is stronger than the variable.
+
+\section{Environment variables}\index{environment variables}
+\begin{tab}{L{0.28}L{0.66}}
+\head{\textbf{Variable} & \textbf{Meaning}}
+\code{ANVESHI_DATA} & The data folder\\
+\code{NO_COLOR} & Any value turns colours off\\
+\code{FORCE_COLOR} & Any value turns colours on, also in a file or a pipe\\
+\code{HTTPS_PROXY} & The address of a proxy, if your network needs one\\
+\code{TESSDATA_PREFIX} & A folder with the language file for text recognition, if your computer may not download it\\
+\end{tab}
+
+\section{Statements that Anveshi can read}\label{sec:statements}\index{statement}
+Anveshi does not look for the name of a broker. It looks for columns. A statement needs:
+\begin{itemize}
+\item a column with the \textbf{name or the ISIN} of each holding, and
+\item a column with the \textbf{value}, or two columns with the \textbf{quantity and the price}.
+\end{itemize}
+\begin{tab}{L{0.16}L{0.78}}
+\head{\textbf{Column} & \textbf{Names that Anveshi knows (examples)}}
+ISIN & ISIN\\
+Name & Scheme name, fund name, company name, instrument, security, stock, symbol\\
+Value & Current value, market value, present value, closing value, Cur. val, valuation\\
+Quantity & Quantity available, closing balance, balance units, quantity, qty, units\\
+Price & Last price, LTP, NAV, closing price, market price\\
+\end{tab}
+Columns with what you \emph{paid}, such as average cost or invested, are not used.
+
+\begin{tab}{L{0.16}L{0.78}}
+\head{\textbf{Format} & \textbf{Good to know}}
+CSV, Excel & If several sheets have the same holding, the first one counts\\
+PDF & Consolidated account statements (CAS) of registrars and depositories. For a password, use \code{--ask-password}\\
+Scanned PDF & Anveshi uses text recognition (OCR). Compare the values with your statement\\
+JSON & A list of holdings. Each has \code{name} or \code{isin}, and \code{value}, or \code{quantity} and \code{price}\\
+\end{tab}
+\begin{caution}If a table has an ISIN column, fill it in for \emph{every} row. Anveshi takes a row without an ISIN for a heading or a
+total, and leaves it out without a warning. If you do not know the ISINs, remove the whole column, and use the names.\end{caution}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{Messages and problems}\label{ch:messages}
+
+\begin{goals}
+\item what the three kinds of messages mean;
+\item what to do for each message;
+\item how to report a problem.
+\end{goals}
+
+\section{Kinds of messages}\index{messages}
+\begin{tab}{L{0.27}L{0.14}L{0.53}}
+\head{\textbf{Start of the line} & \textbf{Colour} & \textbf{Meaning}}
+\code{ANVESHI-INFO} & Green & Useful information. You do not have to do anything\\
+\code{ANVESHI-WARNING} & Orange & Read this before you use the result, or do the step that it describes\\
+\code{ANVESHI-ERROR} & Red & The command could not finish. The text gives the reason\\
+\end{tab}
+
+\section{Common problems}\index{problems}
+\begin{tab}{L{0.36}L{0.58}}
+\head{\textbf{What you see} & \textbf{What to do}}
+The terminal does not recognise \code{anveshi} & Close the terminal, and open a new one. If that does not help, install again\\
+Anveshi is not in the menu & Run \code{anveshi web --add-to-menu}. On Linux, log out and log in again\\
+The page does not open & Run \code{anveshi web}, and copy the address that it shows into your browser\\
+Nothing happens for a long time & Wait two minutes. American funds can take longer the first time. To stop, press \key{Ctrl} and \key{C}\\
+Frames look like \code{+--} and \code{|} & Your terminal does not use UTF-8. Run \code{anveshi doctor} for the command\\
+Something else & Run \code{anveshi doctor}. It names the problem and the step that solves it\\
+\end{tab}
+
+\section{Messages and what to do}
+A word in italics changes from case to case.
+\subsubsection*{Finding a fund or a company}
+\begin{longtab}{L{0.45}L{0.49}}
+\head{\textbf{Message} & \textbf{Meaning and action}}
+More than one fund agrees with ``\textit{name}''. Select one. & Copy one line from the list, or add more words\\
+The tool did not find a fund with the name ``\textit{name}''. & Look at the similar names below the message. Try fewer words. Funds from
+  Ireland and Luxembourg are not covered\\
+AMFI's list does not contain the ISIN \textit{ISIN}. & Check the ISIN on your statement. A closed fund is not in the list\\
+Two names mean the same fund & Give different funds. Direct and Regular own the same stocks\\
+Put the name of each fund in quotation marks. & Without them, each word counts as a fund\\
+More than one company agrees with ``\textit{name}''. & Give more of the name, or the ISIN of the share\\
+There are no saved funds to search. & Get some funds first, for example with \code{anveshi get}\\
+\end{longtab}
+\subsubsection*{Getting a file}
+\begin{longtab}{L{0.45}L{0.49}}
+\head{\textbf{Message} & \textbf{Meaning and action}}
+The tool did not get the file from \textit{fund house}. & The next line gives the reason. Follow the numbered steps
+  (Tutorial~\ref{tut:file})\\
+\textit{website} does not permit this automatic download (HTTP 403) & Only a person may get this file. Answer \key{y}, or do the steps\\
+\textit{website} does not permit automated access to this address (robots.txt) & The same\\
+\textit{website} has a problem at this moment (HTTP 502). Try again later & The website has a fault. Try again tomorrow\\
+\textit{website} could not be reached & Check your internet connection. Try without a VPN\\
+A newer file was not available & Anveshi used an older month. The text gives the reason. You can import the newer file yourself\\
+The SEC of the USA gives data only to programs that send a contact email address. & Run \code{anveshi email} with your address\\
+\textit{fund} does not have a public portfolio for \textit{month}. & Sweden and the USA publish once a quarter
+  (Section~\ref{sec:months})\\
+\end{longtab}
+\subsubsection*{Reading a file}
+\begin{longtab}{L{0.45}L{0.49}}
+\head{\textbf{Message} & \textbf{Meaning and action}}
+\textit{file} is a PDF. The tool needs an Excel or CSV file here. & You probably have the factsheet. Download the monthly portfolio. For
+  facts in a PDF, use \code{anveshi read}\\
+\textit{file} is a web page, not an Excel file. & The website sent an error page. Download the file again\\
+\textit{file} is damaged or has a password. & Download it again, or save a copy without the password\\
+.xlsb is not supported & Open the file in Excel or LibreOffice, and save it as \code{.xlsx}\\
+\textit{file} does not contain a portfolio table with ISINs and weights & This is another report. Download the monthly portfolio\\
+This PDF has a password & Add \code{--ask-password}. For a CAS, the email with the statement usually explains the password\\
+This PDF is a scan. & Connect to the internet once, so that Anveshi can get a language file\\
+The tool did not find holdings in \textit{file}. & Look at the columns in Section~\ref{sec:statements}\\
+\end{longtab}
+\subsubsection*{Warnings about a result}
+\begin{longtab}{L{0.45}L{0.49}}
+\head{\textbf{Message} & \textbf{Meaning and action}}
+Check this file: \textit{\ldots} & A test did not pass (Section~\ref{sec:checks}). Compare the result with the official file\\
+The funds have data from different months & Add the \code{--month} that the message gives\\
+The tool could compare only \textit{70}\% of \textit{fund}. & The rest is cash, derivatives, or has no ISIN. The overlap is only about the
+  part that was compared\\
+\textit{fund} keeps almost all its money in cash & An overlap of 0\% is normal\\
+Not covered: \textit{fund} & This fund is not in your combined list. Get it with \code{anveshi get}, and try again\\
+Some files are old & Get these funds again, to have newer portfolios\\
+\end{longtab}
+\subsubsection*{The program}
+\begin{longtab}{L{0.45}L{0.49}}
+\head{\textbf{Message} & \textbf{Meaning and action}}
+There is no command ``\textit{word}''. & To ask about a fund, write \code{get} before its name\\
+The tool cannot save in the data folder & You may not write there, or it is a file. Use \code{--data} with another folder\\
+Do you want to install what is missing now? & A package is missing. Answer \key{y}\\
+The tool has a fault. Report this text & This is a mistake in Anveshi. Please report it (Section~\ref{sec:report})\\
+\end{longtab}
+
+\section{The checks of the doctor}\label{sec:doctor}\index{doctor}
+\begin{tab}{L{0.24}L{0.7}}
+\head{\textbf{Check} & \textbf{What it looks at}}
+Anveshi, Command & The version, and if the terminal starts this copy or another one\\
+Python, Packages & The versions, and if each package works\\
+Folder, Disk & If Anveshi may write in the data folder, and if 200~MB are free\\
+Portfolios, Damaged files & How many portfolios are saved, and files that cannot be read\\
+List of funds & The date and the size of the list of Indian funds\\
+Full screen, Frames, Colours & What your terminal can show\\
+Websites & If each website answers, and if its \file{robots.txt} allows Anveshi. A \code{NOTE} is normal for websites that allow only
+  people\\
+Claude Code & If Claude Code is installed, and knows Anveshi\\
+\end{tab}
+
+\section{Report a problem}\label{sec:report}\index{bug report}
+\begin{steps}
+\item Run \code{anveshi doctor}. If it finds nothing, run \code{anveshi selftest}.
+\item Open \url{https://github.com/pavankubair/anveshi/issues/new}.
+\item Write what you did and what you saw. Paste the text, or attach \file{anveshi-report.txt}.
+\end{steps}
+\begin{caution}Everyone can read the issue. Never include passwords, folio numbers, your PAN or your statement.\end{caution}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{Known limits}\label{ch:limits}\index{limits}
+
+\begin{goals}
+\item what the numbers cannot show;
+\item which questions need another source.
+\end{goals}
+\begin{itemize}
+\item Holdings are from the end of a month or a quarter. The fund can own something else today.
+\item Futures are not offset against shares. An arbitrage fund therefore looks more invested than it is.
+\item Holdings without an ISIN are reported, but not compared.
+\item A company with a different ISIN in each country counts as different companies in \code{compare}.
+\item Prices are closing prices.
+\item The name of the fund manager comes only from a factsheet or scheme document that you provide.
+\item If a fund house changes its website or builds its links with JavaScript, Anveshi may not find the file. It then shows the steps to
+  get it yourself.
+\item For the USA, there are no fees, returns or risk numbers.
+\item The browser page and the full screen do not have \code{who}, \code{about}, \code{price}, \code{read} and \code{lookthrough}.
+  Use the terminal or an assistant.
+\end{itemize}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\appendix
+\renewcommand{\chaptername}{Appendix}
+
+\chapter{Results as JSON}\label{app:json}\index{JSON}
+
+With \code{--json}, each result is one JSON object in UTF-8. Weights and other percentages are numbers, not text. Dates have the form
+\code{2026-09-30}. A value that is not available is \code{null}. New versions can add fields, so a script should ignore fields that it
+does not know.
+
+Commands that use fund data also have \code{tool_notes}, a list of messages, and \code{use}, the terms for the data.
+
+\subsubsection*{A portfolio (\code{get})}
+\begin{tab}{L{0.27}L{0.67}}
+\head{\textbf{Field} & \textbf{Meaning}}
+\code{scheme}, \code{amc} & Name of the fund and of its fund house\\
+\code{category} & Category in AMFI's list. Empty for other countries\\
+\code{country} & \code{Sweden} or \code{USA}. Not present for India\\
+\code{as_of} & Date of the portfolio\\
+\code{holdings} & List, the largest weight first (see the next table)\\
+\code{other} & Cash, derivatives and rows without an ISIN: \code{name}, \code{kind}, \code{weight_pct}\\
+\code{isin_weight_pct} & Sum of the weights of all holdings\\
+\code{residual_pct} & The rest, up to 100\\
+\code{sectors} & List of \code{industry} and \code{weight_pct}\\
+\code{warnings} & Tests that did not pass. Empty if all is well\\
+\code{source}, \code{source_url} & Who published the data, and where\\
+\end{tab}
+
+\subsubsection*{One holding}
+\begin{tab}{L{0.27}L{0.67}}
+\head{\textbf{Field} & \textbf{Meaning}}
+\code{isin}, \code{name} & Code and name of the security\\
+\code{industry} & Industry, or \code{null}. For bonds in Indian files, this is often the rating\\
+\code{type} & \code{equity}, \code{debt}, \code{fund} or \code{reit/invit}\\
+\code{quantity}, \code{value} & As in the source. Indian files usually give the value in lakh rupees; FI gives it in kronor\\
+\code{weight_pct} & Part of the fund, in per cent\\
+\end{tab}
+
+\textbf{Example.} The start of the result of \code{anveshi --json get avanza zero}:
+\begin{answer}
+{
+ "scheme": "Avanza Zero",
+ "as_of": "2026-09-30",
+ "country": "Sweden",
+ "source": "Finansinspektionen (FI), 2026-09-30",
+ "holdings": [
+  {
+   "isin": "SE0015811963",
+   "name": "INVESTOR AB-B SHS",
+   "industry": "Financials",
+   "type": "equity",
+   "quantity": 15161405.0,
+   "value": 6152498149.0,
+   "weight_pct": 9.072104
+  }
+ ...
+\end{answer}
+
+\subsubsection*{A comparison (\code{compare})}
+\begin{tab}{L{0.27}L{0.67}}
+\head{\textbf{Field} & \textbf{Meaning}}
+\code{funds} & For each fund: \code{letter} (A to E), \code{scheme}, \code{short_name}, \code{as_of}, \code{holdings_count} and \code{new_pct},
+  the part that only this fund has\\
+\code{pairs} & For each pair, the highest overlap first: \code{pair} (for example \code{A + B}), \code{first}, \code{second},
+  \code{overlap_pct}, \code{shared_count} and \code{same_industries_pct}\\
+\code{shared} & Holdings in two funds or more: \code{isin}, \code{name}, \code{type}, \code{fund_count}, and \code{weights_pct} with the
+  letter of each fund\\
+\code{in_all_count} & How many holdings are in all of the funds\\
+\code{industries} & \code{industry}, \code{weights_pct}, and \code{largest}, the largest holding in each fund\\
+\code{sources}, \code{warnings} & Lists of text\\
+\end{tab}
+
+\subsubsection*{Changes (\code{changes})}
+\begin{tab}{L{0.33}L{0.61}}
+\head{\textbf{Field} & \textbf{Meaning}}
+\code{scheme}, \code{from}, \code{to} & The fund, and the two dates\\
+\code{new}, \code{exited} & Lists of \code{isin}, \code{name}, \code{weight_pct}\\
+\code{added}, \code{cut} & The same, with \code{old_weight_pct} and \code{quantity_change_pct}\\
+\code{possible_split_or_bonus} & The same, with \code{symbol}, \code{exchange_record} and \code{confirmed}\\
+\code{quantity_unknown} & Holdings whose number of shares is not in both files\\
+\end{tab}
+
+\subsubsection*{Owners (\code{who})}
+\begin{tab}{L{0.27}L{0.67}}
+\head{\textbf{Field} & \textbf{Meaning}}
+\code{company}, \code{isins} & The company that Anveshi found\\
+\code{funds} & The owners: \code{scheme}, \code{country}, \code{as_of}, \code{weight_pct}, \code{change}, and if there is an older file,
+  \code{compared_with} and \code{quantity_change_pct}\\
+\code{sold} & Funds that owned it before\\
+\code{bonds_only}, \code{funds_of_funds} & Numbers of funds\\
+\code{others} & Other companies that match the name\\
+\code{searched_count}, \code{searched} & The funds that were searched\\
+\code{coverage} & For each place: \code{searched}, \code{all}, \code{owners}, \code{oldest} and \code{newest}\\
+\code{not_searched}, \code{missing} & What was not searched\\
+\end{tab}
+
+\subsubsection*{Combined holdings (\code{lookthrough})}
+\begin{tab}{L{0.36}L{0.58}}
+\head{\textbf{Field} & \textbf{Meaning}}
+\code{total_value}, \code{covered_pct} & All your money in the file, and the part that Anveshi could open\\
+\code{holdings} & As above, with \code{value}, and \code{via}: the part that comes through each fund\\
+\code{sectors} & List of \code{industry} and \code{weight_pct}\\
+\code{funds}, \code{not_covered} & Funds that were opened, and funds that were not\\
+\code{cash_derivatives_other_pct} & Cash and derivatives in your funds\\
+\code{problems}, \code{notes} & Lists of messages\\
+\end{tab}
+
+\subsubsection*{Other commands}
+\begin{tab}{L{0.17}L{0.77}}
+\head{\textbf{Command} & \textbf{Main fields}}
+\code{about} & India: \code{plans} (each with \code{plan}, \code{option}, \code{nav}, \code{date}, \code{expense_ratio_pct} and
+  \code{returns_pct}), \code{aum_crore}, \code{benchmark}, \code{risk}. Other countries: \code{as_of} and \code{facts}\\
+\code{price} & \code{exchange}, \code{symbol}, \code{isin}, \code{date}, \code{close}, \code{day_change_pct}. For an ETF also \code{nav},
+  \code{nav_date} and \code{above_nav_pct}\\
+\code{read} & \code{fund}, \code{date}, \code{pages}, \code{facts} (each with \code{value} and \code{page}), \code{not_found}. For a search:
+  \code{matches}\\
+\code{import} & \code{saved} and \code{errors}\\
+\code{doctor} & \code{version}, \code{faults} and \code{checks}\\
+\end{tab}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{Official pages of Indian fund houses}\label{app:houses}\index{fund houses}
+
+These are the pages with the portfolio files, as Anveshi knows them in version \guideversion. If a page has moved, please report it
+(Section~\ref{sec:report}).
+{\footnotesize\renewcommand{\small}{\footnotesize}
+\begin{longtab}{L{0.21}L{0.76}}
+\head{\textbf{Fund house} & \textbf{Page}}
+360 ONE & \url{https://www.360.one/asset/mutual-funds/downloads/}\\
+Abakkus & \url{https://www.abakkusmf.com/statutory-disclosures.html#}\\
+Aditya Birla Sun Life & \url{https://mutualfund.adityabirlacapital.com/forms-and-downloads/portfolio}\\
+AlphaGrep & \url{https://www.alphagrepmf.ai/home}\\
+Angel One & \url{https://www.angelonemf.com/downloads}\\
+ASK & \url{https://www.askmutualfund.com}\\
+Axis & \url{https://www.axismf.com/statutory-disclosures}\\
+Bajaj Finserv & \url{https://www.bajajamc.com/downloads?statutory-disclosures=}\\
+Bandhan & \url{https://bandhanmutual.com/statutory-disclosures/scheme-portfolios/monthly-and-half-yearly}\\
+Bank of India & \url{https://www.boimf.in/investor-corner#t2}\\
+Baroda BNP Paribas & \url{https://www.barodabnpparibasmf.in/downloads/monthly-portfolio-scheme}\\
+Canara Robeco & \url{https://www.canararobeco.com/documents/statutory-disclosures/scheme-dashboard/scheme-monthly-portfolio/}\\
+Capitalmind & \url{https://capitalmindmf.com/statutory-disclosures.html#}\\
+Carnelian & \url{https://www.carnelianmf.com}\\
+Choice & \url{https://choicemf.com/disclosures/monthly-portfolio}\\
+DSP & \url{https://www.dspim.com/about-us/mandatory-disclosure/portfolio-disclosures}\\
+Edelweiss & \url{https://www.edelweissmf.com/statutory/portfolio-of-schemes}\\
+Franklin Templeton & \url{https://www.franklintempletonindia.com/investor/reports?firstFilter-12}\\
+Groww & \url{https://growwmf.in/statutory-disclosure/portfolio}\\
+HDFC & \url{https://www.hdfcfund.com/statutory-disclosure/portfolio/monthly-portfolio}\\
+Helios & \url{https://www.heliosmf.in/portfolio-disclosure/}\\
+HSBC & \url{https://www.assetmanagement.hsbc.co.in/en/mutual-funds/investor-resources/information-library#&accordion1446811090=2}\\
+ICICI Prudential & \url{https://www.icicipruamc.com/news-and-media/downloads?currentTabFilter=Disclosures&&subCatTabFilter=MonthlyPortfolioDisclosures}\\
+IL\&FS (IDF) & \url{https://www.ilfsinfrafund.com}\\
+Invesco & \url{https://invescomutualfund.com/literature-and-form?tab=Complete}\\
+ITI & \url{https://www.itiamc.com/statuory-disclosure}\\
+Jio BlackRock & \url{https://www.jioblackrockamc.com/statutory-disclosure/disclosures/monthly-portfolio-disclosure}\\
+JM Financial & \url{https://www.jmfinancialmf.com/downloads/Portfolio-Disclosure/Monthly-Portfolio-of-Schemes}\\
+Kotak Mahindra & \url{https://www.kotakmf.com/Information/statutory-disclosure}\\
+Lakshya & \url{https://www.lakshyafunds.com}\\
+LIC & \url{https://www.licmf.com/downloads/monthly-portfolio}\\
+Mahindra Manulife & \url{https://www.mahindramanulife.com/downloads#mandatory-disclosures}\\
+Mirae Asset & \url{https://www.miraeassetmf.co.in/downloads/portfolio}\\
+Monarch & \url{https://monarchamc.in/}\\
+Motilal Oswal & \url{https://www.motilaloswalmf.com/downloads/scheme-portfolio-details}\\
+Navi & \url{https://navi.com/mutual-fund/downloads/portfolio}\\
+Nippon India & \url{https://mf.nipponindiaim.com/investor-service/downloads/factsheet-portfolio-and-other-disclosures}\\
+NJ & \url{https://downloads.njmutualfund.com/njmf_download.php?nme=127}\\
+Nuvama & \url{https://nuvamamutualfund.com/}\\
+Old Bridge & \url{https://oldbridgemf.com/statutory-disclosures.html}\\
+PGIM India & \url{https://www.pgimindia.com/mutual-funds/disclosures/Portfolios/Monthly-Portfolio}\\
+PPFAS & \url{https://amc.ppfas.com/downloads/portfolio-disclosure/}\\
+quant & \url{https://quantmutual.com/statutory-disclosures}\\
+Quantum & \url{https://www.QuantumAMC.com}\\
+Samco & \url{https://www.samcomf.com/StatutoryDisclosure}\\
+SBI & \url{https://www.sbimf.com/portfolios}\\
+Shriram & \url{https://www.shriramamc.in/investor-statutory-disclosures}\\
+Sundaram & \url{https://www.sundarammutual.com/Monthly-Fortnightly-Adhoc-Portfolios}\\
+Tata & \url{https://www.tatamutualfund.com/schemes-related}\\
+Taurus & \url{https://www.taurusmutualfund.com/monthly-portfolio}\\
+The Wealth Company & \url{https://www.wealthcompanyamc.in/literature-forms/portfolio-documents/monthly/}\\
+Trust & \url{https://www.trustmf.com/disclosures?activeTab=portfolio-disclosures}\\
+Unifi & \url{https://unifimf.com/statutorydocuments/#monthly-portfolio-disclosure}\\
+Union & \url{https://unionmf.com/about-us/downloads/monthly-portfolio}\\
+UTI & \url{https://www.utimf.com/downloads/consolidate-all-portfolio-disclosure}\\
+WhiteOak Capital & \url{https://mf.whiteoakamc.com/regulatory-disclosures/scheme-portfolios}\\
+Zerodha CASE & \url{https://www.zerodhacasefunds.com/resources/disclosures}\\
+Zerodha & \url{https://www.zerodhacasefunds.com/resources/disclosures}\\
+\end{longtab}}
+
+% ----------------------------------------------------------------------------------------------------------------------
+\chapter{Privacy}\label{app:privacy}\index{privacy}
+
+Anveshi has no server of its own. Nobody, including the authors, receives your funds, your documents, your questions or statistics about
+how you use it.
+\begin{tab}{L{0.32}L{0.62}}
+\head{\textbf{What} & \textbf{Where it goes}}
+Your questions & Stay on your computer\\
+Your statements and factsheets & Are read on your computer, and not saved\\
+Your email address & Is saved on your computer, and sent only to \code{www.sec.gov}\\
+Your internet address & Is visible to the official websites, as with every visit to a website\\
+What you ask an AI assistant & Goes to that assistant. Its own privacy policy applies\\
+\end{tab}
+The full privacy policy is in the file \file{docs/data.md} of the project.
+
+
+\chapter{Answers to the exercises}\label{app:answers}
+These are the answers to the exercises in Section~\ref{sec:exercises}.
+\begin{enumerate}
+\item The overlap counts the \emph{smaller} of the two weights, because only that part is the same in both funds. The smaller one is
+  8.66.
+\item ICICI. Only 20\% of it is not in the other two funds. This is a fact about the holdings. It does not say which fund is better.
+\item The overlap is 3\%. The other 2\% of fund A's holding is only in fund A.
+\item Probably not. Twice as many shares with the same weight looks like a split, or a bonus issue of one free share for each share.
+  Anveshi lists it separately.
+\item No. \code{who} searches only the funds that are saved on your computer. First look at \emph{Not searched}. If HDFC is there, get one
+  of its funds, and ask again.
+\end{enumerate}
+% ----------------------------------------------------------------------------------------------------------------------
+\clearpage\edgefalse
+\chapter*{Glossary}\label{glossary}
+\addcontentsline{toc}{chapter}{Glossary}
+\markboth{Glossary}{Glossary}
+\begin{longtab}{L{0.25}L{0.69}}
+\head{\textbf{Word} & \textbf{Meaning}}
+Active risk & How much the returns of a fund differ from its benchmark\\
+AMC & Asset management company: the company that runs a fund. Also called fund house\\
+AMFI & Association of Mutual Funds in India\\
+AUM & Assets under management: the size of a fund\\
+Benchmark & The index with which a fund compares itself\\
+Bonus issue & A company gives its owners free extra shares\\
+CAS & Consolidated account statement: one statement of all your Indian funds\\
+Crore, lakh & 1 crore = 10 million. 1 lakh = 100,000\\
+Derivative & A contract, such as a future or an option, whose value depends on something else\\
+Direct plan & The plan without a distributor. It costs less than the Regular plan\\
+ETF & Exchange-traded fund: a fund that you buy and sell on the exchange, like a share\\
+Exit load & A charge if you sell a fund early\\
+Expense ratio & What the fund house takes each year, in per cent of your money\\
+Factsheet & A short monthly document about a fund\\
+FI & Finansinspektionen, the Swedish financial authority\\
+Fund of funds & A fund that owns other funds\\
+Growth option & The fund keeps its profits, so the NAV grows\\
+Holding & Something that a fund owns, such as shares or a bond\\
+IDCW option & Income distribution cum capital withdrawal: the fund pays out money from time to time\\
+ISIN & A code of 12 characters for one security, the same all over the world\\
+MCP & Model Context Protocol: how an AI assistant uses tools\\
+NAV & Net asset value: the value of one unit of a fund\\
+N-PORT & The form on which American funds report their holdings to the SEC\\
+NSE, BSE & The two large stock exchanges of India\\
+Overlap & The part that two funds have in common\\
+Portfolio & All holdings of a fund on one date\\
+Regular plan & The plan with a distributor. It costs more than the Direct plan\\
+Scheme & Another word for a mutual fund in India\\
+SEBI & Securities and Exchange Board of India\\
+SEC & U.S. Securities and Exchange Commission\\
+SID & Scheme Information Document: the full description of an Indian fund\\
+Split & One share becomes several, each with a smaller value\\
+TREPS & A loan for a very short time. For a fund, it is like cash\\
+Weight & The part of a fund that is in one holding, in per cent\\
+\end{longtab}
+
+
+\clearpage
+\edgefalse
+\chapter*{Quick reference}\label{quick}
+\addcontentsline{toc}{chapter}{Quick reference}
+\markboth{Quick reference}{Quick reference}
+{\footnotesize\renewcommand{\small}{\footnotesize}
+\begin{tab}{L{0.40}L{0.56}}
+\head{\textbf{Your question} & \textbf{Type}}
+What is inside a fund? & \code{anveshi get parag parikh flexi cap}\\
+What was inside in June? & \code{anveshi get USA:voo --month 2026-06}\\
+Are two funds almost the same? & \code{anveshi compare "sbi large cap" "dsp large cap"}\\
+What did the manager buy and sell? & \code{anveshi changes USA:voo}\\
+Which funds own a company? & \code{anveshi who reliance industries}\\
+What does it cost, what did it return? & \code{anveshi about sbi large cap}\\
+What was the last price of an ETF? & \code{anveshi price niftybees}\\
+What do I own in total? & \code{anveshi lookthrough statement.xlsx}\\
+What does the factsheet say? & \code{anveshi read factsheet.pdf}\\
+\end{tab}
+\begin{minipage}[t]{0.48\linewidth}
+\begin{tab}{L{0.50}L{0.44}}
+\head{\multicolumn{2}{@{}l@{}}{\textbf{Before the command}}}
+\code{--top 50} & Show 50 rows\\
+\code{--json} & For a script\\
+\code{--data} \val{FOLDER} & Another folder\\
+\end{tab}
+\begin{tab}{L{0.50}L{0.44}}
+\head{\multicolumn{2}{@{}l@{}}{\textbf{Countries}}}
+\code{India:} & Every month\\
+\code{Sweden:} & 03, 06, 09, 12\\
+\code{USA:} & Every quarter\\
+\end{tab}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+\begin{tab}{L{0.50}L{0.44}}
+\head{\multicolumn{2}{@{}l@{}}{\textbf{Other ways}}}
+\code{anveshi} & The full screen\\
+\code{anveshi web} & The browser page\\
+\code{anveshi import} & Add a file\\
+\end{tab}
+\begin{tab}{L{0.50}L{0.44}}
+\head{\multicolumn{2}{@{}l@{}}{\textbf{If it does not work}}}
+\code{anveshi doctor} & Find the cause\\
+\code{anveshi update} & Newest version\\
+\code{anveshi help} & All commands\\
+\end{tab}
+\end{minipage}
+
+\subsubsection*{Keys of the page and the full screen}
+\key{1} Overlap \enspace \key{2} Industries \enspace \key{3} Holdings \enspace \key{4} Changes \enspace \key{a} Add \enspace
+\key{d} Remove \enspace \key{Enter} Large window \enspace \key{?} Help \enspace \key{q} Quit
+}
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Index}
+\markboth{Index}{Index}
+{\small\printindex}
+
+
+% The back cover.
+\clearpage
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+\fill[ink] (current page.south west) rectangle (current page.north east);
+\node[anchor=north west,text=gold,inner sep=0,text width=140mm,align=flush left] at ([xshift=23mm,yshift=-30mm]current page.north west)
+  {\fontsize{25}{32}\selectfont\itshape You know the names of your funds. Do you know what is inside?\par};
+\node[anchor=north west,text=white,inner sep=0,text width=140mm,align=justify] at ([xshift=23mm,yshift=-62mm]current page.north west)
+  {\fontsize{11.5}{17}\selectfont Two funds with different names can buy almost the same shares. The official documents show it, but they are hard to
+  find and hard to read. Anveshi finds them for you, reads them, and answers in plain words. It is free, it runs on your own computer,
+  and it never asks for your broker or your password.\par};
+\node[anchor=north west,text=white,inner sep=0,text width=140mm] at ([xshift=23mm,yshift=-106mm]current page.north west)
+  {\fontsize{11.5}{17}\selectfont\textcolor{gold}{\bfseries This guide shows you how to}
+  \begin{itemize}[itemsep=4pt,topsep=6pt]
+  \item see every holding of a fund, in India, Sweden and the USA
+  \item measure how much your funds overlap
+  \item follow what a fund manager buys and sells
+  \item find the funds that own a company
+  \item ask all this in your own words, through an AI assistant
+  \end{itemize}};
+\node[anchor=south west,inner sep=0] at ([xshift=23mm,yshift=24mm]current page.south west) {\logo{30mm}{white}};
+\node[anchor=south east,text=white,inner sep=0,align=right] at ([xshift=-21mm,yshift=26mm]current page.south east)
+  {\fontsize{11}{16}\selectfont Free and open source\\\textcolor{gold}{github.com/pavankubair/anveshi}};
+\node[anchor=south west,text=white,inner sep=0,text width=146mm,align=flush left] at ([xshift=23mm,yshift=10mm]current page.south west)
+  {\fontsize{8.5}{11}\selectfont\itshape For personal, non-commercial use. Anveshi shows facts. It does not give investment advice.};
+\end{tikzpicture}
+
+\end{document}

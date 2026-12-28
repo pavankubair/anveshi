@@ -5,7 +5,8 @@
 **Find your fund.** See what is really inside your mutual funds and ETFs, and how much they overlap. All you need is a
 name.
 
-[Install](https://github.com/pavankubair/anveshi/blob/main/docs/install.md) | [User guide](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md) | [Data and method](https://github.com/pavankubair/anveshi/blob/main/docs/data.md) |
+[Install](https://github.com/pavankubair/anveshi/blob/main/docs/install.md) | [Examples](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md) | [**User Guide (PDF book)**](https://github.com/pavankubair/anveshi/blob/main/docs/anveshi-user-guide.pdf) |
+[Data and method](https://github.com/pavankubair/anveshi/blob/main/docs/data.md) |
 [Releases](https://github.com/pavankubair/anveshi/releases) | [Contribute](https://github.com/pavankubair/anveshi/blob/main/CONTRIBUTING.md)
 
 ![Three large cap funds in Anveshi: how much they overlap, and which stocks they share](https://raw.githubusercontent.com/pavankubair/anveshi/main/docs/anveshi.gif)
@@ -85,8 +86,8 @@ anveshi get USA:voo
 anveshi compare "Sweden:avanza usa" USA:voo                # funds of two countries
 ```
 
-If you leave the country out, Anveshi searches all three. When several funds match, it lists them with their countries, so
-you can choose.
+If you leave the country out, Anveshi looks in India first, and then in Sweden and the USA. When several funds match, it
+lists them with their countries, so you can choose.
 
 The [worked examples](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md#examples) show real results for each country and explain how to read them. Run `anveshi` on its own to open
 the full screen, or `anveshi help` to see every command. For scripts, put `--json` before the command.
@@ -105,12 +106,24 @@ Using Cursor or another assistant? See [AI assistants](https://github.com/pavank
 
 ## Documentation
 
+**[The Anveshi User Guide](https://github.com/pavankubair/anveshi/blob/main/docs/anveshi-user-guide.pdf)** is a free book of more than 90 pages, with everything about Anveshi: ten
+tutorials, every command and option, how each number is calculated, what each message means, and a one-page quick
+reference. You need no knowledge of finance or programming to start.
+[Download the PDF](https://github.com/pavankubair/anveshi/raw/main/docs/anveshi-user-guide.pdf) to use the links inside it.
+
+There are also shorter pages to read online:
+
 | Guide | What you will find |
 |---|---|
 | [Installation](https://github.com/pavankubair/anveshi/blob/main/docs/install.md) | Step-by-step instructions for Windows, macOS and Linux, updates, removal and troubleshooting |
-| [User guide](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md) | Worked examples, the browser page, the terminal, your own documents and AI assistants |
+| [Everyday use and examples](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md) | Worked examples, the browser page, the terminal, your own documents and AI assistants |
 | [Data and method](https://github.com/pavankubair/anveshi/blob/main/docs/data.md) | Where the data comes from, how the numbers are calculated, known limits and the privacy policy |
 | [Contributing](https://github.com/pavankubair/anveshi/blob/main/CONTRIBUTING.md) | Setting up the code, guidelines for changes and publishing a version |
+
+**For AI assistants and agents:** `anveshi mcp` starts the MCP server, and `--json` before a command gives the result as
+data. The [skill](https://github.com/pavankubair/anveshi/blob/main/skills/anveshi/SKILL.md) says when to use which command. The complete User Guide is also available
+[as plain text](https://raw.githubusercontent.com/pavankubair/anveshi/main/docs/manual/anveshi-user-guide.tex) (LaTeX):
+its Appendix A describes every JSON field.
 
 ## Status
 

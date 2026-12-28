@@ -102,7 +102,7 @@ funds, the orange box marks the pair you are looking at. Click another box to se
 A few fund houses do not let programs download their files. For those, the page shows a button that opens the official
 website. Download the file there, and Anveshi continues with it.
 
-The [user guide](guide.md) shows what else you can do.
+The page [Everyday use and examples](guide.md) shows what else you can do.
 
 ## Update
 

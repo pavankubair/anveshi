@@ -1,4 +1,7 @@
-# User guide
+# Everyday use and examples
+
+This page is for everyday use. [The Anveshi User Guide](anveshi-user-guide.pdf), a book as a PDF, explains every command,
+option, message and formula. To use the links inside it, download it first.
 
 [Naming a fund](#naming-a-fund) | [Examples](#examples) | [The browser page](#the-browser-page) |
 [The terminal](#the-terminal) | [Compare funds](#compare-funds) | [The full screen](#the-full-screen) |
@@ -21,8 +24,9 @@ This works with every command, on the browser page and in the full screen. When 
 spaces in quotation marks: `anveshi compare "Sweden:avanza usa" USA:voo`. You can compare two to five funds at a time, from
 the same country or from different ones.
 
-**If you leave the country out,** Anveshi searches all three. If only one fund matches, you get it straight away. If several
-match, you get a list with the country of each one. Pick a fund from the list, or type its full name:
+**If you leave the country out,** Anveshi looks in India first. If exactly one Indian fund matches, you get it straight away.
+Otherwise, Anveshi also looks in Sweden and the USA. If several funds match, you get a list with the country of each one. Pick
+a fund from the list, or type its full name:
 
 ```text
 ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
@@ -392,7 +396,8 @@ for something else, add your search words: `anveshi read sid.pdf side pocket`.
 
 **Statements of your holdings.** `anveshi lookthrough FILE` looks through your funds and shows everything you own as one
 list. It works with statements from any broker, registrar or depository, as long as there is a column with the name or ISIN
-and one with the value. If the PDF has a password, add `--ask-password`.
+and one with the value. If there is an ISIN column, fill it in for every row, because rows without an ISIN are left out. If
+the PDF has a password, add `--ask-password`.
 
 Your documents stay on your computer, and Anveshi never saves your statements.
 [LiteParse](https://github.com/run-llama/liteparse) reads the PDFs. Scanned pages need text recognition (OCR), which
