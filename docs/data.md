@@ -25,7 +25,7 @@ How each source was tested:
 
 | Information | Source | Tested on |
 |---|---|---|
-| Holdings and facts, Sweden | FI, one file for each quarter | All 688 funds of the third quarter of 2026: the totals agree with those of FI |
+| Holdings and facts, Sweden | FI, one file for each quarter | The real website, and all 688 funds of the third quarter of 2026: the totals agree with those of FI |
 | Holdings, USA | SEC, Form N-PORT | Made-up files in the layout of the SEC. Not tested on the real website yet |
 | Holdings, sectors, monthly changes, India | AMC files | 830 real portfolios from 19 AMCs; about 98% passed every check |
 | NAV, category, plans | AMFI daily file | The current file layout |
@@ -131,6 +131,9 @@ SEC does not give industries, so for American funds they come from the Swedish f
 
 ## Your data and your privacy
 
+- **Your email address, only for American funds:** the SEC gives data only to programs that send a contact address. Anveshi
+  asks you one time, when you ask for an American fund. It saves the address in `settings.json` in the folder `.anveshi`,
+  and sends it only to www.sec.gov. To see it: `anveshi email`. To delete it: `anveshi email --remove`.
 - **On your computer:** Anveshi saves the public files in the folder `.anveshi` in your home folder. It does not send your
   funds or your documents to anyone. It asks only the official websites for their files.
 - **Personal use:** the code is open source, but the data is not. It belongs to the fund houses, AMFI, the exchanges, FI and

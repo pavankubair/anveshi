@@ -3,19 +3,23 @@
 """Funds and ETFs of the USA, from the SEC. The SEC permits programs to read this data.
 
   Usa                gets the list of funds, and the newest public portfolio of one fund
+  read_index         reads the index of all documents of a quarter
   read_portfolio     reads one portfolio (Form N-PORT, an XML file)
 
 How it gets from a name to a portfolio:
 
   1. Two files of the SEC give the name, the symbols, the trust and the series ID of each fund.
-  2. A trust is a company with one fund or many. The SEC gives a list of all documents of a trust.
-  3. Form NPORT-P is a portfolio. The list does not say which fund it is for, so the tool reads the small header file of
-     each one until it finds the series ID. It saves what it read, so this is necessary only one time.
+  2. A trust is a company with one fund or many. For each quarter, the SEC has an index of all documents.
+  3. Form NPORT-P is a portfolio. The index does not say which fund it is for, so the tool reads the small header file
+     of each one until it finds the series ID. It saves what it read, so this is necessary only one time.
+
+The SEC asks each program to send a contact email address: see `sources.EmailNeededError`.
 
 A fund publishes a portfolio for each quarter, about two months after the end of the quarter.
 """
 
 import csv
+import datetime
 import io
 import re
 
@@ -31,7 +35,7 @@ NAMES = (  # The address has the year.
     "/investment-company-series-class-{year}.csv"
 )
 DOCUMENTS = "https://www.sec.gov/Archives/edgar/data"
-FILINGS = "https://data.sec.gov/submissions"
+INDEX = "https://www.sec.gov/Archives/edgar/full-index"
 
 # N-PORT writes the kind of asset as a code. Codes that are not here are derivatives, loans of some days, or cash.
 KINDS = {
@@ -53,24 +57,28 @@ class Usa:
         name: Name of the country, for the user.
         words: What the user can write before the name of a fund, for example "usa: voo".
         months_between: Months from one public portfolio to the next.
+        needs_email: True if the source wants the email address of the user.
         list_file: Where the store saves the list of funds.
     """
 
     name = "USA"
     words = ("usa", "us")
     months_between = 3
+    needs_email = True
     list_file = "schemes-usa.json"
 
-    def __init__(self, client, store):
+    def __init__(self, client, store, today=None):
         """Prepares the questions.
 
         Args:
             client: A `sources.WebClient`.
             store: A `core.Store`. It saves which document belongs to which fund.
+            today: The date of the question.
         """
         self.client = client
         self.store = store
-        self.series_file = "documents-usa.json"
+        self.today = today or datetime.date.today()
+        self.header_file = "headers-usa.json"
 
     # The list of funds.
 
@@ -119,53 +127,79 @@ class Usa:
             sources.RefusedError: The SEC does not answer.
         """
         trust, series = scheme.code.split("/")
-        looked_at = ""  # The month that the tool looked for in the saved data.
-        for document in self._documents(trust, month):
-            if document["date"][:7] != looked_at:
-                looked_at = document["date"][:7]
-                saved = self.store.find(scheme.name, looked_at)
+        trust = str(int(trust))  # The list of funds can have 0000036405, and the index has 36405.
+        for quarter in self._quarters(month):
+            for number in self._documents(quarter).get(trust, []):
+                document = self._header(trust, number)
+                if document["series"] != series or not document["date"].startswith(month):
+                    continue
+                saved = self.store.find(scheme.name, document["date"][:7])
                 if saved is not None and saved.get("country") == self.name:
                     return saved
-            if self._series_of(trust, document["number"]) != series:
-                continue
-            address = f"{self._folder(trust, document['number'])}/primary_doc.xml"
-            found = read_portfolio(self.client.request("GET", address).content)
-            found["scheme"] = scheme.name
-            found["source_url"] = address
-            self.store.save(found)
-            return found
+                address = f"{self._folder(trust, number)}/primary_doc.xml"
+                found = read_portfolio(self.client.request("GET", address).content)
+                found["scheme"] = scheme.name
+                found["source_url"] = address
+                self.store.save(found)
+                return found
         return None
 
-    def _documents(self, trust, month):
-        """Returns the portfolios that a trust published, newest first. Without a month, those of the last year."""
-        answer = self.client.json("GET", f"{FILINGS}/CIK{int(trust):010d}.json")
-        recent = answer["filings"]["recent"]
-        documents = []
-        for form, date, number in zip(recent["form"], recent["reportDate"], recent["accessionNumber"], strict=True):
-            if form in ("NPORT-P", "NPORT-P/A") and date.startswith(month):
-                documents.append({"date": date, "number": number})
-        documents.sort(key=lambda document: document["date"], reverse=True)
-        if month or not documents:
-            return documents
-        newest = documents[0]["date"]
-        year_before = f"{int(newest[:4]) - 1}{newest[4:]}"
-        return [document for document in documents if document["date"] > year_before]
+    def _quarters(self, month):
+        """Returns the quarters in which a portfolio can be published, newest first, for example 2026Q4.
+
+        A portfolio comes about two months after its date. Without a month, these are this quarter and the two before.
+        """
+        year, number = self.today.year, self.today.month
+        if month:
+            year, number = int(month[:4]), int(month[5:]) + 3
+        now = (self.today.year * 12 + self.today.month - 1) // 3
+        last = (year * 12 + number - 1) // 3
+        quarters = []
+        for quarter in (last, last - 1, last - 2):
+            if quarter <= now:
+                quarters.append(f"{quarter // 4}Q{quarter % 4 + 1}")
+        return quarters
+
+    def _documents(self, quarter):
+        """Returns the portfolios that all trusts published in a quarter: {trust: [number, ...]}, newest first.
+
+        The SEC has one index of all documents for each quarter. It is a large file, so the tool saves the lines about
+        portfolios. The index of this quarter changes each day, and the tool gets it again after a week.
+        """
+        file = f"documents-usa-{quarter}.json"
+        saved = readers.read_json(self.store.root / file)
+        year, number = quarter.split("Q")
+        if isinstance(saved, dict):
+            is_complete = _quarter_of(saved["date"]) != quarter
+            is_new = saved["date"] >= (self.today - datetime.timedelta(days=7)).isoformat()
+            if is_complete or is_new:
+                return saved["trusts"]
+        try:
+            body = self.client.request("GET", f"{INDEX}/{year}/QTR{number}/master.idx").content
+        except sources.RefusedError as e:
+            if "404" in str(e):  # On the first days of a quarter there is no index yet.
+                return {}
+            raise
+        trusts = read_index(body.decode("latin-1"))
+        self.store.write(file, {"date": self.today.isoformat(), "trusts": trusts})
+        return trusts
 
     def _folder(self, trust, number):
         return f"{DOCUMENTS}/{int(trust)}/{number.replace('-', '')}"
 
-    def _series_of(self, trust, number):
-        """Returns the series ID of the fund that a document is for."""
-        known = readers.read_json(self.store.root / self.series_file)
+    def _header(self, trust, number):
+        """Returns which fund a document is for, and the date of its portfolio: {"series": ..., "date": YYYY-MM-DD}."""
+        known = readers.read_json(self.store.root / self.header_file)
         if not isinstance(known, dict):
             known = {}
         if number not in known:
-            header = self.client.request("GET", f"{self._folder(trust, number)}/{number}-index-headers.html").text
-            found = re.search(r"SERIES-ID(?:>|&gt;)\s*(S\d{9})", header)
-            known[number] = ""
-            if found:
-                known[number] = found[1]
-            self.store.write(self.series_file, known)
+            text = self.client.request("GET", f"{self._folder(trust, number)}/{number}-index-headers.html").text
+            series = re.search(r"SERIES-ID(?:>|&gt;)\s*(S\d{9})", text)
+            date = re.search(r"PERIOD(?:>|&gt;)\s*(\d{4})(\d\d)(\d\d)", text)
+            known[number] = {"series": "", "date": ""}
+            if series and date:
+                known[number] = {"series": series[1], "date": "-".join(date.groups())}
+            self.store.write(self.header_file, known)
         return known[number]
 
     def save_all(self):
@@ -179,6 +213,31 @@ class Usa:
     def can_read(self, file_name=""):
         """Returns True if the user can give this file. For the USA, the tool gets all the files itself."""
         return False
+
+
+def _quarter_of(date):
+    return f"{date[:4]}Q{(int(date[5:7]) + 2) // 3}"
+
+
+def read_index(body=""):
+    """Reads the index of all documents of a quarter.
+
+    Each line is: trust|name|form|date|edgar/data/36405/0001-26-000001.txt
+
+    Returns:
+        The portfolios of each trust, newest first: {"36405": ["0001-26-000001", ...]}. Corrected portfolios (NPORT-P/A)
+        are not in it, because a correction of an old portfolio can come after a new one.
+    """
+    found = {}
+    for line in body.splitlines():
+        parts = line.split("|")
+        if len(parts) == 5 and parts[2] == "NPORT-P":
+            number = parts[4].rsplit("/", 1)[-1].removesuffix(".txt")
+            found.setdefault(parts[0], []).append((parts[3], number))
+    trusts = {}
+    for trust, documents in found.items():
+        trusts[trust] = [number for _, number in sorted(documents, reverse=True)]
+    return trusts
 
 
 def read_names(body=""):

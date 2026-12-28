@@ -828,6 +828,34 @@ class UpgradeCommand(UpdateCommand):
     examples = ("anveshi upgrade --check", "anveshi upgrade")
 
 
+class EmailCommand(Command):
+    """Save your email address for American funds. The SEC asks for it."""
+
+    examples = ("anveshi email you@example.com", "anveshi email", "anveshi email --remove")
+
+    def add_options(self, parser):
+        """See base class."""
+        parser.add_argument("address", nargs="?", default="", help="your email address")
+        parser.add_argument("--remove", action="store_true", help="delete the saved address")
+
+    def run(self, options):
+        """See base class."""
+        if options.remove:
+            self.tool.set_email("")
+        elif options.address:
+            self.tool.set_email(options.address)
+        return {"email": self.tool.store.email()}
+
+    def show(self, result):
+        """See base class."""
+        rows = [
+            ["Saved address", result["email"] or "none"],
+            ["Why", "The SEC of the USA asks each program for a contact address"],
+            ["Privacy", "Anveshi saves it only on this computer, and sends it only to the SEC"],
+        ]
+        self.ui.facts("Email address for American funds", rows)
+
+
 class HelpCommand(Command):
     """Show the commands, or explain one command."""
 
@@ -840,7 +868,7 @@ class HelpCommand(Command):
             "One fund": ("get", "about", "changes", "price"),
             "Several funds": ("compare", "who", "lookthrough", "screen", "web"),
             "Files that you have": ("read", "import"),
-            "This tool": ("init", "doctor", "selftest", "update", "upgrade", "help"),
+            "This tool": ("init", "email", "doctor", "selftest", "update", "upgrade", "help"),
             "For AI assistants": ("mcp",),
         }
 
@@ -1456,10 +1484,15 @@ class Doctor:
             return
         self.ui.info(f"The tool tries {len(sources.WEBSITES)} websites. This takes some seconds.")
         client = sources.WebClient()
+        client.email = self.store.email()
         failed = []
         for name, address in sources.WEBSITES.items():
             try:
                 is_allowed = client.is_allowed(address)
+            except sources.EmailNeededError:
+                advice = "Only for American funds. Run this command: anveshi email you@example.com"
+                self._add(name, "NOTE", "not checked, because the SEC needs your email address", advice)
+                continue
             except sources.RefusedError as e:
                 failed.append([name, str(e)])
                 continue
@@ -1599,6 +1632,9 @@ class SelfTest:
             # A refusal by the website is a correct answer, not a fault.
             if sources.is_manual(e.amc) or "permit" in e.reason:
                 state = "MANUAL"
+        except sources.EmailNeededError:
+            detail = "American funds need your email address: anveshi email you@example.com"
+            state = "MANUAL"
         except sources.NotFoundError as e:
             detail = f"{e} Options: {'; '.join(e.options[:5]) or 'none'}"
         except Exception as e:  # The report must show every fault.
@@ -1724,6 +1760,7 @@ COMMANDS = {
     "selftest": SelfTestCommand,
     "update": UpdateCommand,
     "upgrade": UpgradeCommand,
+    "email": EmailCommand,
     "help": HelpCommand,
     "mcp": McpCommand,
 }
@@ -2097,7 +2134,16 @@ def _run(options, look):
         return 1
     tool = core.Anveshi(core.Store(options.data))
     command = COMMANDS[options.command](tool, look, options.top)
-    result = command.run(options)
+    try:
+        result = command.run(options)
+    except sources.EmailNeededError as e:
+        if not look.can_ask():
+            raise
+        look.warning(str(e))
+        tool.set_email(look.ask_text("Your email address, or only Enter to stop:"))
+        if not tool.client.email:
+            return 1
+        result = command.run(options)
     if options.json:
         answer = {**result, "tool_notes": tool.notes, "use": anveshi.PERSONAL_USE}
         look.text(_json(answer, look))
@@ -2136,7 +2182,7 @@ def main(arguments=None):
             look.warning(f"{e}{choices}")
         else:
             look.error(str(e))
-    except sources.UserStepError as e:
+    except (sources.UserStepError, sources.EmailNeededError) as e:
         look.warning(str(e))
     except (ValueError, OSError, sources.RefusedError) as e:
         look.error(str(e))

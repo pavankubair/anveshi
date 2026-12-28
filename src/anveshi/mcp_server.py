@@ -73,6 +73,8 @@ def answer(tool, question, *values):
         return {"status": status, "message": str(e), "options": e.options}
     except sources.UserStepError as e:
         return {"status": "user_step", "message": str(e), "official_page": e.page}
+    except sources.EmailNeededError as e:
+        return {"status": "user_step", "message": str(e)}
     except (ValueError, OSError, sources.RefusedError) as e:
         return {"status": "error", "message": str(e)}
     except Exception as e:  # A fault in the tool must not stop the server.
