@@ -24,6 +24,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1339,6 +1340,26 @@ def missing_requirements(names=()):
     return missing
 
 
+def command_text(words=(), system=""):
+    """Returns a command as text that the user can copy into the terminal. On Windows, that is PowerShell.
+
+    Args:
+        words: The words of the command.
+        system: For tests. If not given, the system of this computer, for example "win32".
+    """
+    if not (system or sys.platform).startswith("win"):
+        return shlex.join(words)
+    parts = []
+    for word in words:
+        if not re.fullmatch(r"[\w.:\\/=-]+", word):  # For example, ">" would write to a file.
+            word = f'"{word}"'
+        parts.append(word)
+    text = " ".join(parts)
+    if text.startswith('"'):  # PowerShell shows a text in quotation marks. With "&", it runs it.
+        text = f"& {text}"
+    return text
+
+
 def install_command(missing=()):
     """Returns the command that installs the missing packages, as a list of words.
 
@@ -1579,6 +1600,7 @@ def configured_servers(home=None, folder=None):
         home / ".claude.json",
         home / ".config/Claude/claude_desktop_config.json",
         home / "Library/Application Support/Claude/claude_desktop_config.json",
+        home / "AppData/Roaming/Claude/claude_desktop_config.json",
         home / ".cursor/mcp.json",
         folder / ".mcp.json",
     ]

@@ -2,8 +2,18 @@
 
 Type the name of an Indian mutual fund or ETF. Anveshi shows you what is inside it.
 
-It is free. You do not need an account, a broker or a login. It only **shows** information: it cannot buy, sell or
-move your money.
+It is free, and it works on **Windows, macOS and Linux**. You do not need an account, a broker or a login. It only
+**shows** information: it cannot buy, sell or move your money.
+
+| I want to | Go to |
+|---|---|
+| Install it | [Getting started](#getting-started): [Windows](#windows), [macOS](#macos), [Linux](#linux) |
+| Look at a fund, or compare two | [Use Anveshi](#use-anveshi) |
+| Know if my fund house works | [Fund houses](#fund-houses) |
+| Repair, update or remove it | [Help](#help) |
+| Understand a word or a number | [Good to know](#good-to-know) |
+| Use it with Claude | [Use it with an AI assistant](#use-it-with-an-ai-assistant) |
+| See all commands, or change the code | [Commands](#commands), [Contributing](#contributing) |
 
 ## Why Anveshi?
 
@@ -16,34 +26,85 @@ the official facts.
 It should be simple enough for a grandparent or a child to use. It is made for people who want to understand their own
 money.
 
-## This page
+## Getting started
 
-This page has two parts:
+You need the **internet** and about **10 minutes**, the first time only. Phones are not supported.
 
-- **[Part 1: Start here](#part-1-start-here).** For everyone. You do not need to know anything about computers.
-- **[Part 2: More details](#part-2-more-details).** For people who want all the options, or want to change the code.
+You will copy some lines from this page and paste them into a window called the **terminal**. That is a window where you
+type to the computer instead of clicking. You do this only one time. You cannot break anything with these lines.
 
----
-
-# Part 1: Start here
-
-You need:
-
-- a **computer with Linux**: Ubuntu, Linux Mint or Debian. Windows, Mac and phones are not supported for now.
-- the **internet**.
-- about **15 minutes**, the first time only.
-
-You will copy some lines from this page and paste them into a window called the **terminal**. The terminal is a
-window where you type to the computer instead of clicking. You cannot break anything with the lines on this page.
-
-**How to copy a line from this page:** move the mouse over a grey box. A small button with two squares appears on its
+**How to copy a grey box from this page:** move the mouse over the box. A small button with two squares appears on its
 right side. Click it. The whole box is now copied.
 
-## Install Anveshi
+**Select your computer:** [Windows](#windows) | [macOS](#macos) | [Linux](#linux)
 
-**Step 1. Open the terminal.** Press **Ctrl**, **Alt** and **T** together. A window with text opens. That is correct.
+<details>
+<summary>What do these lines do? (click to open)</summary>
 
-**Step 2. Get Python.** Copy this box:
+- **Windows and macOS:** the first line gets [uv](https://docs.astral.sh/uv/), a free program that installs Python
+  programs. The second line uses it to get Python and Anveshi.
+- **Linux:** the lines make a folder for Anveshi, `anveshi-app`, and use the Python of your computer.
+- **The last line** puts Anveshi in the menu of your computer.
+
+They do not change other programs. [Remove](#remove) shows how to undo this.
+
+</details>
+
+### Windows
+
+For Windows 10 and 11.
+
+**1. Open the terminal.** Press the **Windows key**, type `powershell`, and press **Enter**. A window with text opens.
+
+**2. Install Anveshi.** Copy this box. Click in the terminal window, press **Ctrl** and **V** together, then press
+**Enter**:
+
+<!-- install: windows -->
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+& "$HOME\.local\bin\uv.exe" tool install --force --python 3.13 --with pip "anveshi[mcp] @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
+& "$HOME\.local\bin\anveshi.exe" web --add-to-menu
+```
+
+If Windows asks about pasting more than one line, click **Paste anyway**. Wait until you see
+`Anveshi is in the menu of applications now`. This can take some minutes. Then close the terminal.
+
+**3. Open Anveshi.** Press the **Windows key**, type `anveshi`, and press **Enter**. A dark page opens in your internet
+browser. A small window with text also appears in the bar at the bottom. Leave it there: it is Anveshi.
+
+**Done.** Go to [your first fund](#your-first-fund).
+
+### macOS
+
+For a Mac with macOS 12 or newer.
+
+**1. Open the terminal.** Press **Command** and **Space** together, type `terminal`, and press **Return**. A window with
+text opens.
+
+**2. Install Anveshi.** Copy this box. Click in the terminal window, press **Command** and **V** together, then press
+**Return**:
+
+<!-- install: macos -->
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+~/.local/bin/uv tool install --force --python 3.13 --with pip "anveshi[mcp] @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
+~/.local/bin/anveshi web --add-to-menu
+```
+
+Wait until you see `Anveshi is in the menu of applications now`. This can take some minutes. Then close the terminal.
+
+**3. Open Anveshi.** Press **Command** and **Space** together, type `anveshi`, and press **Return**. A dark page opens in
+your internet browser.
+
+**Done.** Go to [your first fund](#your-first-fund).
+
+### Linux
+
+For Ubuntu, Linux Mint and Debian.
+
+**1. Open the terminal.** Press **Ctrl**, **Alt** and **T** together. A window with text opens.
+
+**2. Get Python.** Copy this box:
 
 ```bash
 sudo apt install -y python3-venv
@@ -53,28 +114,80 @@ Click in the terminal window, press **Ctrl**, **Shift** and **V** together, then
 password of your computer. Type it and press **Enter**. **You do not see anything while you type the password.** That
 is normal.
 
-**Step 3. Install Anveshi.** Copy this box, paste it in the same way, and press **Enter**:
+**3. Install Anveshi.** Copy this box, paste it in the same way, and press **Enter**:
 
-<!-- steps: linux -->
+<!-- install: linux -->
 ```bash
 python3 -m venv ~/anveshi-app
 ~/anveshi-app/bin/pip install "anveshi[mcp] @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
 mkdir -p ~/.local/bin
 ln -sf ~/anveshi-app/bin/anveshi ~/anveshi-app/bin/anveshi-mcp ~/.local/bin/
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+~/.local/bin/anveshi web --add-to-menu
 ```
 
-A lot of text appears. Wait until it stops. This can take some minutes.
+Wait until you see `Anveshi is in the menu of applications now`. This can take some minutes. Then close the terminal.
 
-**Step 4. Close the terminal window and open it again**, as in step 1. Without this, the computer does not find Anveshi.
+**4. Open Anveshi.** Press the **Windows key**, type `anveshi`, and click **Anveshi**. A dark page opens in your internet
+browser. If you do not see it in the menu, log out of your computer, log in, and try again.
 
-**Step 5. Ask your first question.** Copy this box, paste it into the terminal, and press **Enter**:
+**Done.** Go to [your first fund](#your-first-fund).
 
-```bash
-anveshi get icici prudential multicap
-```
+### Your first fund
 
-## What do you see?
+**1.** Click **Add a fund**. Type a part of its name, for example `icici prudential multicap`, and click the right name in
+the list. The first time, this can take a minute.
+
+**2.** Add a second fund in the same way. The page then shows what is the same in both funds. An orange box is the pair
+that you look at. Click another box to see another pair.
+
+**3.** To stop, click **q: quit**, then **Stop**. If you only close the page, Anveshi stops by itself after 30 minutes.
+
+Some fund houses do not give their file to programs. The page then shows you a link. Click it, download the file, and drop
+the file on the page.
+
+## Use Anveshi
+
+There are three ways, with the same answers: [the page in your browser](#in-your-browser),
+[the terminal](#in-the-terminal), and [an AI assistant](#use-it-with-an-ai-assistant).
+
+### In your browser
+
+Open **Anveshi** from the menu of your computer, or type `anveshi web` in the terminal. The page has four parts:
+
+| Part | What it shows |
+|---|---|
+| **1 Overlap** | How much of your funds is the same, and which stocks |
+| **2 Industries** | If your funds make the same bet with different stocks |
+| **3 Holdings** | All that a fund owns |
+| **4 Changes** | What the fund manager bought and sold in the last month |
+
+| Option | What it does |
+|---|---|
+| `--add-to-menu` | Adds Anveshi to the menu of applications |
+| `--no-browser` | Shows the address, but does not open the browser |
+| `--port 9000` | Uses this port. Without it, the tool uses 8765, or a free one |
+
+- **Only your computer can open the page.** The tool listens on `127.0.0.1`. The address has a new key each time, and
+  the tool refuses a question without this key. Other websites in your browser cannot use it.
+- **Do not put it on the internet.** It is made for one person on one computer. The data is for personal use.
+- **It stops** when you click Stop, when you press `Ctrl` and `C` in the terminal, or 30 minutes after you close the page.
+
+### In the terminal
+
+Open a **new** terminal window, type a question, and press **Enter**:
+
+| You want to know | Type this |
+|---|---|
+| What is in my fund? | `anveshi get icici prudential multicap` |
+| What does it cost, and how did it do? | `anveshi about icici prudential multicap` |
+| What did the fund manager buy and sell? | `anveshi changes icici prudential multicap` |
+| Are my two funds almost the same? | `anveshi compare "icici prudential multicap" "parag parikh flexi cap"` |
+| What is the price of an ETF? | `anveshi price niftybees` |
+| What else can it do? | `anveshi help` |
+
+Capital letters do not matter. If several funds have almost the same name, Anveshi shows a list. Type the question again
+with a full name from that list. For `compare`, put each name between `"` marks.
 
 After some seconds you see tables like these. The numbers here are from 31 August 2026, and the list is shorter.
 
@@ -107,215 +220,7 @@ After some seconds you see tables like these. The numbers here are from 31 Augus
 - **Industries:** the kinds of business. A longer bar means more of your money is there.
 - **Date:** the last day of a month. Fund houses publish this list once a month.
 
-**It works!** Now put the name of your own fund after the word `get`. Capital letters do not matter. If several funds
-have almost the same name, Anveshi shows a list. Type the question again with a full name from that list.
-
-## Questions that you can ask
-
-| You want to know | Type this, and press Enter |
-|---|---|
-| What is in my fund? | `anveshi get icici prudential multicap` |
-| What does it cost, and how did it do? | `anveshi about icici prudential multicap` |
-| What did the fund manager buy and sell? | `anveshi changes icici prudential multicap` |
-| Are my two funds almost the same? | `anveshi compare "icici prudential multicap" "parag parikh flexi cap"` |
-| What is the price of an ETF? | `anveshi price niftybees` |
-| Can I use the mouse? | `anveshi web` |
-| What else can it do? | `anveshi help` |
-
-For `compare`, put each name between `"` marks, as in the example.
-
-## If something goes wrong
-
-| You see | Do this |
-|---|---|
-| `anveshi: command not found` | Close the terminal, open it again, and try once more. If it still says this, do step 3 again. |
-| `ensurepip is not available` or `No such file or directory` | Step 2 did not work. Do steps 2 and 3 again. |
-| `Permission denied` or `incorrect password` in step 2 | Type the password that you use to start your computer. |
-| Nothing happens for a long time | Wait 2 minutes. To stop, press **Ctrl** and **C** together. This is safe. |
-| `The tool did not get the file from …` | That fund house does not give its file to programs. See the next section. |
-| `has a problem at this moment` | The website of the fund house has a fault. Try again tomorrow, or get the file yourself: see the next section. |
-| Something else | Type `anveshi doctor`, and press **Enter**. It looks for the problem and tells you what to do. |
-
-Still no success? [Tell us here](https://github.com/pavankubair/anveshi/issues/new). Copy the text from the terminal into
-your message. Do not write passwords, folio numbers or your PAN: everyone can read that page.
-
-## Use Anveshi without the terminal
-
-Anveshi can also open as a page in your internet browser. There you use the mouse, and you do not type commands.
-
-**Step 1. Put Anveshi in your menu.** You do this only one time. Copy this box, paste it into the terminal, and press
-**Enter**:
-
-```bash
-anveshi web --add-to-menu
-```
-
-You can close the terminal now.
-
-**Step 2. Open it.** Press the **Windows key** on your keyboard, type `anveshi`, and click **Anveshi**. A dark page
-opens in your browser. If you do not see it in the menu, log out of your computer, log in, and try again.
-
-**Step 3. Add a fund.** Click **Add a fund**. Type a part of its name, and click the right name in the list. The first
-time, this can take a minute.
-
-**Step 4. Add a second fund** in the same way. The page then shows what is the same in both funds. An orange box is the
-pair that you look at. Click another box to see another pair.
-
-**Step 5. Stop.** Click **q: quit**, then **Stop**. If you only close the page, Anveshi stops by itself after 30 minutes.
-
-If a fund house does not give its file, the page shows you a link. Click it, download the file, and drop the file on the
-page.
-
-The page is on your computer only. Other people cannot open it, and it does not send your funds to anyone.
-
-### If a fund house does not give its file
-
-Some fund houses permit only people to download the file, not programs. HDFC, HSBC, Invesco and Nippon India can do
-this. Anveshi then shows you a web address. You can get the file yourself:
-
-1. Open that web address in your internet browser, and download the **monthly portfolio** file of the newest month.
-   It goes to your **Downloads** folder.
-2. In the terminal, type `anveshi import` and then **one space**. Do not press Enter yet.
-3. Open your Downloads folder. Hold the file with the mouse, move it onto the terminal window, and let go. The terminal
-   writes the name of the file for you.
-4. Press **Enter**. Then ask your question again.
-
-It is easier in the [browser page](#use-anveshi-without-the-terminal): you drop the file on it.
-
-## Which fund houses work?
-
-This is what happened on one computer in Sweden in December 2026. It can be different on your computer.
-
-| Fund house | Does Anveshi get the file itself? |
-|---|---|
-| ICICI Prudential, JM Financial, Motilal Oswal, Parag Parikh (PPFAS), quant | Yes |
-| Zerodha | It should. The last repair is not tested on the real website yet |
-| SBI | Its website answered with an error (HTTP 502). Try it. If it does not work, get the file yourself |
-| HDFC, HSBC, Invesco, Nippon India (also NIFTYBEES) | No. Get the file yourself |
-| All others | Anveshi tries. If it does not work, it shows you the steps |
-
-If you get the file yourself, you do this one time for each month. SBI and Nippon India have one file for all their funds.
-
-`anveshi about` gets the expense ratio, the size and the risk of a fund from the website of AMFI, the association of the
-fund houses. That website did not answer on this computer. The price (NAV) and the returns come from another address, and
-they worked.
-
-## Words on the screen
-
-| Word | Meaning |
-|---|---|
-| Mutual fund | Many people put their money together, and a manager buys shares or bonds with it |
-| ETF | A fund that you buy and sell on the stock exchange, like a share |
-| Fund house (AMC) | The company that runs the fund, for example ICICI Prudential |
-| Holding | One thing that the fund owns, for example shares of a bank |
-| Weight % | How many of each ₹100 in the fund are in that holding |
-| NAV | The price of one unit of the fund |
-| Expense ratio | What the fund house takes each year, for each ₹100. Lower is cheaper |
-| Direct and Regular | The same fund. Regular costs more, because it pays a distributor |
-| Overlap | How much of two funds is the same |
-
-Anveshi shows facts. It does not tell you what to buy or sell. For that, speak to a registered investment adviser.
-
-## Get the newest version, or remove Anveshi
-
-**Newest version:** type `anveshi update`, and press **Enter**. It shows what is new, and asks before it installs.
-Press **Y**, then **Enter**. If this does not work, do step 3 again.
-
-**Remove it:** open your home folder, and delete the folder **anveshi-app**. If you put Anveshi in your
-menu, copy this box into the terminal too, and press **Enter**:
-
-```bash
-rm ~/.local/share/applications/anveshi.desktop
-```
-
----
-
-# Part 2: More details
-
-Anveshi finds the fund in AMFI's scheme list, goes to the fund house (AMC), gets the newest monthly portfolio file and
-shows every stock and sector. Use it as a **command line tool**, a **page in your browser**, an **MCP server** or an **agent skill**. All of them run
-the same code.
-
-**For personal, non-commercial use.** See [Personal use](#personal-use).
-
-## Status: version 0.16.0, prototype
-
-| Information | Source | Tested on |
-|---|---|---|
-| Holdings, sectors, monthly changes | AMC files | 830 real portfolios from 19 AMCs; about 98% passed every check |
-| NAV, category, plans | AMFI daily file | The current file layout |
-| Expense ratio | AMFI | The current data layout |
-| Fund size, benchmark, returns, risk | AMFI fund performance | Sample answers; AMFI does not document this one |
-| ETF and share closing prices, splits, bonus issues | NSE and BSE daily files | Sample files |
-| Fund manager, load, objective, ratios | A factsheet or SID that you have | Made-up PDFs in the usual layouts |
-| Holding statements (CSV, Excel, PDF, JSON) | Your file | Sample statements |
-
-For the state of each fund house, see [Which fund houses work?](#which-fund-houses-work)
-
-- **Fund manager:** only from a factsheet or SID that you give. AMFI does not publish it.
-- **Other AMCs:** the tool reads the links on the AMC's official disclosure page. This does not work if the
-  page builds its links with JavaScript. The tool then tells you what to do.
-- **India only** for now.
-
-## Install from the source code
-
-Most people do not need this. The steps in [Part 1](#part-1-start-here) are simpler. Use this way if you want to change
-the code. You need Linux, Python 3.10 or newer, and git.
-
-```bash
-git clone https://github.com/pavankubair/anveshi.git
-cd anveshi
-python3 -m venv .venv
-.venv/bin/pip install ".[mcp]"
-mkdir -p ~/.local/bin
-ln -sf "$PWD/.venv/bin/anveshi" "$PWD/.venv/bin/anveshi-mcp" ~/.local/bin/
-```
-
-Do not move or delete this folder after that. Without git, click the green **Code** button at the top of the
-[project page](https://github.com/pavankubair/anveshi), then **Download ZIP**. Open the zip file, go into the folder
-`anveshi-main`, and start with the third line.
-
-**Check it:**
-
-```bash
-anveshi doctor     # does everything work on this computer? This takes some seconds.
-anveshi selftest   # do the live websites work? This takes a few minutes.
-```
-
-`doctor` checks the program, the packages, the saved data, the terminal, the websites and Claude Code. Each line says OK,
-NOTE or FAULT, and the end of the text tells you what to do. It changes nothing. `anveshi init` shows the optional tools.
-Each other command also checks the packages first. If one is missing or too old, the tool asks `[y/n]` before it installs
-it. In a script, it does not ask: it stops and shows the command.
-
-`selftest` writes `anveshi-report.txt` in the current folder. It does not contain personal data.
-
-**Update:** `anveshi update --check` shows if there is a newer release. `anveshi update` asks `[y/n]` and installs it.
-In a git folder, you can also run `git pull && .venv/bin/pip install .`
-
-**Your data** is in `~/.anveshi`. An update does not change it. To remove everything, delete that folder, the folder
-with the program, `~/.local/bin/anveshi` and `~/.local/bin/anveshi-mcp`.
-
-## Commands
-
-```bash
-anveshi help                                                          # all commands; anveshi help compare explains one
-anveshi get icici prudential multicap                                 # holdings and sectors, newest month
-anveshi about icici prudential multicap                               # NAV, expense ratio, size, benchmark, returns, risk
-anveshi changes icici prudential multicap                             # bought, added, cut, sold
-anveshi compare "icici prudential multicap" "parag parikh flexi cap"  # overlap of 2 to 5 funds or ETFs
-anveshi                                                               # full screen with windows and keys
-anveshi web                                                           # the same windows as a page in your browser
-anveshi price niftybees                                               # last closing price of an ETF or a share
-anveshi read factsheet.pdf                                            # key facts from a factsheet or SID that you have
-anveshi lookthrough statement.xlsx                                    # your combined exposure
-anveshi doctor                                                        # find out why something does not work
-anveshi selftest                                                      # test everything on the live websites
-anveshi update --check                                                # is there a newer version of this tool?
-```
-
-Put `--json` before the command for machine-readable output. If a name fits several funds, the tool lists them.
-
-### Overlap
+### Compare funds
 
 Give 2 to 5 funds or ETFs, each name in quotation marks. You can compare a fund with an ETF:
 
@@ -328,7 +233,10 @@ anveshi compare LIQUIDCASE "sbi large cap"  # an ETF by its symbol
 An ETF that keeps its money in cash, such as LIQUIDCASE, has no shares. Its overlap with a share fund is 0%. NIFTYBEES
 is from Nippon India, so you must [get its file yourself](#if-a-fund-house-does-not-give-its-file) first.
 
-The result of the first command, with data of 31 August 2026 (`--month 2026-08 --top 5`):
+<details>
+<summary><b>Example: the result of the first command</b> (click to open)</summary>
+
+With data of 31 August 2026 (`--month 2026-08 --top 5`):
 
 ```text
 ╭─ What is compared ───────────────────────────────────────────────────────────╮
@@ -382,6 +290,11 @@ For three funds or more, the tool shows each pair in one line, the highest overl
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
+</details>
+
+<details>
+<summary><b>How the numbers are made</b> (click to open)</summary>
+
 - **Short names:** the tool leaves out the words that all the names have. The first table shows the full names.
 - **Same stocks:** for each shared stock, take the smaller of the two weights, then add them. This is the method in
   [SEBI's circular of 26 February 2026](https://www.sebi.gov.in/legal/circulars/feb-2026/categorization-and-rationalization-of-mutual-fund-schemes_99983.html).
@@ -396,7 +309,9 @@ For three funds or more, the tool shows each pair in one line, the highest overl
 - **Gold and silver:** all the bars of one metal are one holding, because each fund house has its own code for them.
 - **Bonds:** two bonds of the same company are different holdings, because each one has its own ISIN.
 
-### Full screen
+</details>
+
+### Full screen in the terminal
 
 Type `anveshi`, or start with some funds:
 
@@ -436,49 +351,33 @@ anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
 
 The two windows need a terminal with 110 columns. In a smaller one, `Enter` goes to the second window.
 
-### Page in the browser
+### Read your own documents
 
-`anveshi web` shows the same four pages as the full screen, with the same colours and keys, and with the mouse. It uses
-the same code and the same saved data as the commands, so the numbers are the same.
+**Factsheets and scheme documents.** `anveshi read FILE` needs only the file (PDF, CSV or Excel). It shows each key fact with its page, and says what it
+did not find. If the document has several funds, it lists them: add `--fund "NAME"`. To look for something else, add
+the words: `anveshi read sid.pdf side pocket`. The document stays on your computer.
 
-| Option | What it does |
-|---|---|
-| `--add-to-menu` | Adds Anveshi to the menu of applications |
-| `--no-browser` | Shows the address, but does not open the browser |
-| `--port 9000` | Uses this port. Without it, the tool uses 8765, or a free one |
+**Your statement.** `anveshi lookthrough` reads a statement from any broker, registrar or depository. It looks at the column names,
+not at the broker: a name or ISIN, and a value (or units and a price). For a PDF with a password, add
+`--ask-password`. The statement stays on your computer, and the tool does not store it.
 
-- **Only your computer can open the page.** The tool listens on `127.0.0.1`. The address has a new key each time, and
-  the tool refuses a question without this key. Other websites in your browser cannot use it.
-- **Do not put it on the internet.** It is made for one person on one computer. The data is for personal use.
-- **It stops** when you click Stop, when you press `Ctrl` and `C` in the terminal, or 30 minutes after you close the page.
+[LiteParse](https://github.com/run-llama/liteparse) reads the PDFs. If a PDF is a scan, it uses OCR on your computer.
+The first scan needs the internet once, to download a language file. Compare the values with your statement after OCR.
 
-### Messages
+### Use it with an AI assistant
 
-| Message | Colour | Meaning |
-|---|---|---|
-| `ANVESHI-INFO:` | Green | A fact that is good to know |
-| `ANVESHI-WARNING:` | Orange | Look at this before you use the result, or do the steps |
-| `ANVESHI-ERROR:` | Red | The command did not do its work |
+Anveshi can give its answers to Claude Code as an MCP server. Install Anveshi first, then run one command.
 
-Messages go to the error stream, so `anveshi --json get NAME > file.json` saves only the result.
-Set `NO_COLOR=1` if you do not want colours.
-
-### Direct or Regular?
-
-Both plans own the same stocks, so holdings are the same. NAV, expense ratio and returns are different:
-
-- If you give an ISIN, you see exactly that plan.
-- If the name includes `direct` or `regular`, you see that plan.
-- If not, you see both. The tool does not guess.
-
-You see the Growth option unless you add `idcw`.
-
-## MCP server
-
-For Claude Code, do the install steps first. Then run this command one time:
+On macOS and Linux:
 
 ```bash
 claude mcp add --scope user anveshi -- ~/.local/bin/anveshi-mcp
+```
+
+On Windows:
+
+```powershell
+claude mcp add --scope user anveshi -- "$HOME\.local\bin\anveshi-mcp.exe"
 ```
 
 Start Claude Code and ask, for example: "What does ICICI Prudential Multicap own?"
@@ -486,16 +385,10 @@ Start Claude Code and ask, for example: "What does ICICI Prudential Multicap own
 Tools: `get_fund`, `about_fund`, `fund_changes`, `compare_funds`, `exchange_price`, `portfolio_lookthrough`,
 `read_fund_document`, `read_holding_statement`, `import_file`, `check_setup`.
 
-## Skill
+**Skill (optional).** It tells Claude Code how to use the `anveshi` command. Copy the folder `skills/anveshi` of this
+project into the folder `.claude/skills` in your home folder.
 
-The skill is optional. It tells Claude Code how to use the `anveshi` command. In the `anveshi` folder, run:
-
-```bash
-mkdir -p ~/.claude/skills
-cp -r skills/anveshi ~/.claude/skills/
-```
-
-## Optional tools
+**Other tools that go well with it:**
 
 | If you also have | It adds |
 |---|---|
@@ -504,22 +397,44 @@ cp -r skills/anveshi ~/.claude/skills/
 
 `init` looks for these in the settings of Claude and Cursor. It reads the server names only.
 
-### Factsheets and scheme documents
+## Fund houses
 
-`anveshi read FILE` needs only the file (PDF, CSV or Excel). It shows each key fact with its page, and says what it
-did not find. If the document has several funds, it lists them: add `--fund "NAME"`. To look for something else, add
-the words: `anveshi read sid.pdf side pocket`. The document stays on your computer.
+### Which ones work?
 
-### Your combined exposure
+This is what happened on one computer in Sweden in December 2026. It can be different on your computer.
 
-`anveshi lookthrough` reads a statement from any broker, registrar or depository. It looks at the column names,
-not at the broker: a name or ISIN, and a value (or units and a price). For a PDF with a password, add
-`--ask-password`. The statement stays on your computer, and the tool does not store it.
+| Fund house | Does Anveshi get the file itself? |
+|---|---|
+| ICICI Prudential, JM Financial, Motilal Oswal, Parag Parikh (PPFAS), quant | Yes |
+| Zerodha | It should. The last repair is not tested on the real website yet |
+| SBI | Its website answered with an error (HTTP 502). Try it. If it does not work, get the file yourself |
+| HDFC, HSBC, Invesco, Nippon India (also NIFTYBEES) | No. Get the file yourself |
+| All others | Anveshi tries. If it does not work, it shows you the steps |
 
-[LiteParse](https://github.com/run-llama/liteparse) reads the PDFs. If a PDF is a scan, it uses OCR on your computer.
-The first scan needs the internet once, to download a language file. Compare the values with your statement after OCR.
+If you get the file yourself, you do this one time for each month. SBI and Nippon India have one file for all their funds.
 
-## When a website refuses
+`anveshi about` gets the expense ratio, the size and the risk of a fund from the website of AMFI, the association of the
+fund houses. That website did not answer on this computer. The price (NAV) and the returns come from another address, and
+they worked.
+
+### If a fund house does not give its file
+
+Some fund houses permit only people to download the file, not programs. HDFC, HSBC, Invesco and Nippon India can do
+this. Anveshi then shows you a web address. You can get the file yourself.
+
+**In the browser page:** click the link, download the **monthly portfolio** file of the newest month, and drop the file on
+the page.
+
+**In the terminal:**
+
+1. Open that web address in your internet browser, and download the **monthly portfolio** file of the newest month.
+   It goes to your **Downloads** folder.
+2. In the terminal, type `anveshi import` and then **one space**. Do not press Enter yet.
+3. Open your Downloads folder. Hold the file with the mouse, move it onto the terminal window, and let go. The terminal
+   writes the name of the file for you.
+4. Press **Enter**. Then ask your question again.
+
+### Why does a website refuse?
 
 The tool uses official addresses, says honestly what it is, waits between requests and obeys `robots.txt`.
 It does not imitate a browser, go around bot checks or use keys from a site's code. If an AMC refuses, you see
@@ -537,7 +452,109 @@ Some AMCs do not permit robots in their website terms. The tool does not contact
 HSBC. The `robots.txt` of Nippon India does not permit its portfolio files, so the tool does not get them either.
 You can download these files yourself and import them.
 
-## Personal use
+## Help
+
+### If something goes wrong
+
+| You see | Do this |
+|---|---|
+| The terminal does not know `anveshi` | Close the terminal, open it again, and try once more. If it still says this, do the installation again. |
+| `ensurepip is not available` or `No such file or directory` (Linux) | Do step 2, then step 3 of the installation again. |
+| `Permission denied` or `incorrect password` (Linux) | Type the password that you use to start your computer. |
+| Anveshi is not in the menu | Type `anveshi web --add-to-menu` in the terminal, and press **Enter**. |
+| The page does not open | Type `anveshi web` in the terminal, and press **Enter**. It also shows the address of the page. |
+| Nothing happens for a long time | Wait 2 minutes. To stop, press **Ctrl** and **C** together. This is safe. |
+| `The tool did not get the file from …` | See [If a fund house does not give its file](#if-a-fund-house-does-not-give-its-file). |
+| `has a problem at this moment` | The website of the fund house has a fault. Try again tomorrow, or get the file yourself. |
+| Something else | Type `anveshi doctor`, and press **Enter**. It looks for the problem and tells you what to do. |
+
+Still no success? [Tell us here](https://github.com/pavankubair/anveshi/issues/new). Copy the text from the terminal into
+your message. Do not write passwords, folio numbers or your PAN: everyone can read that page.
+
+### Update
+
+Type `anveshi update` in the terminal, and press **Enter**. It shows what is new, and asks before it installs. Press
+**Y**, then **Enter**. If this does not work, do the installation again. `anveshi update --check` only looks.
+
+### Remove
+
+Copy the box for your computer into the terminal, and press **Enter**.
+
+Windows:
+
+<!-- remove: windows -->
+```powershell
+& "$HOME\.local\bin\uv.exe" tool uninstall anveshi
+Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Anveshi.lnk"
+```
+
+macOS:
+
+<!-- remove: macos -->
+```bash
+~/.local/bin/uv tool uninstall anveshi
+rm -r ~/Applications/Anveshi.app
+```
+
+Linux:
+
+<!-- remove: linux -->
+```bash
+rm -r ~/anveshi-app
+rm ~/.local/bin/anveshi ~/.local/bin/anveshi-mcp ~/.local/share/applications/anveshi.desktop
+```
+
+The saved fund data is in the folder `.anveshi` in your home folder. An update does not change it. If you do not need it
+any more, delete it too.
+
+## Good to know
+
+### Words on the screen
+
+| Word | Meaning |
+|---|---|
+| Mutual fund | Many people put their money together, and a manager buys shares or bonds with it |
+| ETF | A fund that you buy and sell on the stock exchange, like a share |
+| Fund house (AMC) | The company that runs the fund, for example ICICI Prudential |
+| Holding | One thing that the fund owns, for example shares of a bank |
+| Weight % | How many of each ₹100 in the fund are in that holding |
+| NAV | The price of one unit of the fund |
+| Expense ratio | What the fund house takes each year, for each ₹100. Lower is cheaper |
+| Direct and Regular | The same fund. Regular costs more, because it pays a distributor |
+| Overlap | How much of two funds is the same |
+
+Anveshi shows facts. It does not tell you what to buy or sell. For that, speak to a registered investment adviser.
+
+### Direct or Regular?
+
+Both plans own the same stocks, so holdings are the same. NAV, expense ratio and returns are different:
+
+- If you give an ISIN, you see exactly that plan.
+- If the name includes `direct` or `regular`, you see that plan.
+- If not, you see both. The tool does not guess.
+
+You see the Growth option unless you add `idcw`.
+
+### How it avoids wrong answers
+
+- It checks each file: total near 100%, weights that agree with market values, no unexplained assets.
+- It never replaces a fund with a similar name. It asks you to choose.
+- It judges purchases and sales by share quantity, because weights also move with prices.
+  It lists probable splits and bonus issues separately, and compares them with NSE's records.
+- It always gives the statement date and the source address.
+
+### Limits
+
+- Holdings are month-end snapshots. AMCs usually publish them about ten days later.
+- Futures are not netted against shares, so arbitrage funds look more invested than they are.
+- Overseas funds without an ISIN are reported but not opened.
+- `.xlsb` portfolio files are not supported.
+- Prices are closing prices, not live prices.
+- **Fund manager:** only from a factsheet or SID that you give. AMFI does not publish it.
+- **Other AMCs:** the tool reads the links on the AMC's official disclosure page. This does not work if the
+  page builds its links with JavaScript. The tool then tells you what to do.
+
+### Personal use
 
 This is a free utility to look at your own funds. Nobody makes money from it.
 
@@ -546,30 +563,78 @@ This is a free utility to look at your own funds. Nobody makes money from it.
   Most of them permit personal use only. Do not republish, sell or host the data for other people
   without their consent.
 
-## How it avoids wrong answers
+## Commands
 
-- It checks each file: total near 100%, weights that agree with market values, no unexplained assets.
-- It never replaces a fund with a similar name. It asks you to choose.
-- It judges purchases and sales by share quantity, because weights also move with prices.
-  It lists probable splits and bonus issues separately, and compares them with NSE's records.
-- It always gives the statement date and the source address.
+```bash
+anveshi help                                                          # all commands; anveshi help compare explains one
+anveshi get icici prudential multicap                                 # holdings and sectors, newest month
+anveshi about icici prudential multicap                               # NAV, expense ratio, size, benchmark, returns, risk
+anveshi changes icici prudential multicap                             # bought, added, cut, sold
+anveshi compare "icici prudential multicap" "parag parikh flexi cap"  # overlap of 2 to 5 funds or ETFs
+anveshi                                                               # full screen with windows and keys
+anveshi web                                                           # the same windows as a page in your browser
+anveshi price niftybees                                               # last closing price of an ETF or a share
+anveshi read factsheet.pdf                                            # key facts from a factsheet or SID that you have
+anveshi lookthrough statement.xlsx                                    # your combined exposure
+anveshi doctor                                                        # find out why something does not work
+anveshi selftest                                                      # test everything on the live websites
+anveshi update --check                                                # is there a newer version of this tool?
+```
 
-## Limits
+Put `--json` before the command for machine-readable output. If a name fits several funds, the tool lists them.
 
-- Holdings are month-end snapshots. AMCs usually publish them about ten days later.
-- Futures are not netted against shares, so arbitrage funds look more invested than they are.
-- Overseas funds without an ISIN are reported but not opened.
-- `.xlsb` portfolio files are not supported.
-- Prices are closing prices, not live prices.
+### Messages
+
+| Message | Colour | Meaning |
+|---|---|---|
+| `ANVESHI-INFO:` | Green | A fact that is good to know |
+| `ANVESHI-WARNING:` | Orange | Look at this before you use the result, or do the steps |
+| `ANVESHI-ERROR:` | Red | The command did not do its work |
+
+Messages go to the error stream, so `anveshi --json get NAME > file.json` saves only the result.
+Set `NO_COLOR=1` if you do not want colours.
+
+### Check your installation
+
+```bash
+anveshi doctor     # does everything work on this computer? This takes some seconds.
+anveshi selftest   # do the live websites work? This takes a few minutes.
+```
+
+`doctor` checks the program, the packages, the saved data, the terminal, the websites and Claude Code. Each line says OK,
+NOTE or FAULT, and the end of the text tells you what to do. It changes nothing. `anveshi init` shows the optional tools.
+Each other command also checks the packages first. If one is missing or too old, the tool asks `[y/n]` before it installs
+it. In a script, it does not ask: it stops and shows the command.
+
+`selftest` writes `anveshi-report.txt` in the current folder. It does not contain personal data.
 
 ## Contributing
 
+### Install from the source code
+
+You need Python 3.10 or newer, and git. On macOS and Linux:
+
 ```bash
-pip install -e ".[dev]"
-ruff format src tests && ruff check src tests && pytest
+git clone https://github.com/pavankubair/anveshi.git
+cd anveshi
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/anveshi doctor
 ```
 
-The tests do not use the internet. To try the real websites, run `anveshi selftest`.
+On Windows:
+
+```powershell
+git clone https://github.com/pavankubair/anveshi.git
+cd anveshi
+py -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+.venv\Scripts\anveshi doctor
+```
+
+With `-e`, the command runs from this folder, so `git pull` updates it.
+
+### Where is what?
 
 | File in `src/anveshi` | Its job | Start with |
 |---|---|---|
@@ -582,11 +647,17 @@ The tests do not use the internet. To try the real websites, run `anveshi selfte
 | `page.html` | The page in the browser. It looks like `FullScreen` in `cli.py`: change both | `draw`, `LEFT`, `RIGHT` |
 | `mcp_server.py` | Tools for AI assistants | `get_fund` |
 
-To publish a version: change it in `__init__.py`, `pyproject.toml` and this file, merge that into `main`, then run
-`gh release create v0.16.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
-
 The text at the top of each file tells you how to add to it: a fund house, a file layout or a command. To correct the
 page of a fund house, change `amcs.json`.
+
+### Before you send a change
+
+```bash
+ruff format src tests && ruff check src tests && pytest
+```
+
+The tests do not use the internet. To try the real websites, run `anveshi selftest`. GitHub runs the tests on Windows,
+macOS and Linux, and it runs the installation boxes of this page on a new computer of each kind.
 
 - **Keep it plain:** a newcomer must be able to read each line. One step on each line, simple function lines such as
   `def get(self, name="", month="")`, and settings in `__init__`. No one-line `if`, no loops inside a one-line loop.
@@ -601,6 +672,28 @@ page of a fund house, change `amcs.json`.
 - **Never guess:** if a fact is missing, say so. If a name fits several funds, let the user select.
 - **Websites:** obey `robots.txt` and the terms. No browser imitation, and no keys from the code of a site.
 - **Privacy:** never save, log or send a statement. Do not commit files that belong to an AMC or a person.
+
+### Publish a version
+
+Change the version in `__init__.py`, `pyproject.toml` and this file, merge that into `main`, then run
+`gh release create v0.17.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
+
+### Status: version 0.17.0, prototype
+
+GitHub tests each change on Windows, macOS and Linux. On 28 December 2026, real funds of ICICI Prudential, Parag Parikh,
+SBI and Zerodha also worked on Windows and macOS there. Tell us if something looks wrong on your computer.
+
+| Information | Source | Tested on |
+|---|---|---|
+| Holdings, sectors, monthly changes | AMC files | 830 real portfolios from 19 AMCs; about 98% passed every check |
+| NAV, category, plans | AMFI daily file | The current file layout |
+| Expense ratio | AMFI | The current data layout |
+| Fund size, benchmark, returns, risk | AMFI fund performance | Sample answers; AMFI does not document this one |
+| ETF and share closing prices, splits, bonus issues | NSE and BSE daily files | Sample files |
+| Fund manager, load, objective, ratios | A factsheet or SID that you have | Made-up PDFs in the usual layouts |
+| Holding statements (CSV, Excel, PDF, JSON) | Your file | Sample statements |
+
+For the state of each fund house, see [Which fund houses work?](#which-ones-work)
 
 ## Licence
 

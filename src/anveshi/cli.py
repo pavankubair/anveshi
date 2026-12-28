@@ -21,10 +21,10 @@ import difflib
 import getpass
 import io
 import json
+import os
 import pathlib
 import platform
 import re
-import shlex
 import shutil
 import sys
 import time
@@ -672,7 +672,7 @@ class UpdateCommand(Command):
     def _install(self, result):
         """Installs the newest version, if the user agrees."""
         version = result["newest"]
-        command = shlex.join(core.update_command(version))
+        command = core.command_text(core.update_command(version))
         if not self.ui.can_ask() or not self.ui.ask(f"Do you want to install version {version} now?"):
             self.ui.info(f"To install it yourself, run this command:\n{command}")
             return
@@ -1234,17 +1234,18 @@ class Doctor:
     def _install_advice(self, packages):
         """Returns the command that installs packages again, also if they are broken."""
         command = [sys.executable, "-m", "pip", "install", "--force-reinstall", *packages]
-        return f"Run this command: {shlex.join(command)}"
+        return f"Run this command: {core.command_text(command)}"
 
     def _check_command(self):
         """Finds out which copy starts if the user types `anveshi`."""
         found = shutil.which("anveshi")
-        steps = "Do step 3 of README.md again. Then close the terminal and open a new one."
+        steps = "Do the installation steps of README.md again. Then close the terminal and open a new one."
         if found is None:
             self._add("Command", "NOTE", "The terminal does not find anveshi.", steps)
             return
         real = pathlib.Path(found).resolve()
-        if real.parent == pathlib.Path(sys.executable).parent.resolve():
+        this = pathlib.Path(sys.argv[0]).resolve().with_suffix("")  # Windows adds .exe to only one of the two.
+        if real.parent == pathlib.Path(sys.executable).parent.resolve() or real.with_suffix("") == this:
             self._add("Command", "OK", found)
         else:
             self._add("Command", "NOTE", f"The terminal starts another copy: {real}", steps)
@@ -1296,9 +1297,14 @@ class Doctor:
             self._add("Frames", "OK", "╭─╮ ███ ░░░")
         else:
             advice = "Run this command before anveshi: export LANG=C.UTF-8"
+            if os.name == "nt":
+                advice = 'Run this command before anveshi: $env:PYTHONUTF8 = "1"'
             self._add("Frames", "NOTE", "The terminal does not use UTF-8, so frames have + and -.", advice)
         if self.ui.paint("x", self.ui.green) == "x":
-            self._add("Colours", "NOTE", "off, because NO_COLOR is set", "Run this command: unset NO_COLOR")
+            advice = "Run this command: unset NO_COLOR"
+            if os.name == "nt":
+                advice = "Run this command: Remove-Item Env:NO_COLOR"
+            self._add("Colours", "NOTE", "off, because NO_COLOR is set", advice)
         else:
             self._add("Colours", "OK", "on")
 
@@ -1349,7 +1355,9 @@ class Doctor:
         if any("anveshi" in name.lower() for name in core.configured_servers()):
             self._add("Claude Code", "OK", "found, and it knows Anveshi")
         else:
-            advice = "Run this command: claude mcp add --scope user anveshi -- ~/.local/bin/anveshi-mcp"
+            server = shutil.which("anveshi-mcp") or "anveshi-mcp"
+            command = core.command_text(["claude", "mcp", "add", "--scope", "user", "anveshi", "--", server])
+            advice = f"Run this command: {command}"
             self._add("Claude Code", "NOTE", "found, but it does not know Anveshi", advice)
 
 
@@ -1861,7 +1869,7 @@ def _install(missing, look):
     command = core.install_command(missing)
     if not command:  # For example, Python is too old. pip cannot change that.
         return False
-    command_text = shlex.join(command)
+    command_text = core.command_text(command)
     if not look.can_ask() or not look.ask("Do you want to install what is missing now?"):
         look.info(f"To install it yourself, run this command:\n{command_text}")
         return False
@@ -1872,11 +1880,16 @@ def _install(missing, look):
     return False
 
 
+def _json(result, look):
+    """Returns the result as JSON. If the stream does not have all characters, JSON can write them as numbers."""
+    return json.dumps(result, indent=1, ensure_ascii=not look.can_draw())
+
+
 def _run_alone(command, options, look):
     """Runs a command that must work if packages are missing."""
     result = command.run(options)
     if options.json:
-        look.text(json.dumps(result, indent=1, ensure_ascii=False))
+        look.text(_json(result, look))
     else:
         command.show(result)
     if command.succeeded(result):
@@ -1895,7 +1908,7 @@ def _run(options, look):
     result = command.run(options)
     if options.json:
         answer = {**result, "tool_notes": tool.notes, "use": anveshi.PERSONAL_USE}
-        look.text(json.dumps(answer, indent=1, ensure_ascii=False))
+        look.text(_json(answer, look))
     else:
         command.show(result)
         for note in tool.notes:

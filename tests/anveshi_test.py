@@ -4,6 +4,7 @@
 
 import ast
 import asyncio
+import contextlib
 import datetime
 import inspect
 import io
@@ -11,12 +12,15 @@ import itertools
 import json
 import os
 import pathlib
+import plistlib
+import queue
 import re
 import select
 import shlex
 import subprocess
 import sys
 import threading
+import types
 import zipfile
 
 import openpyxl
@@ -1658,7 +1662,70 @@ def test_full_screen_gives_the_terminal_back(f, tmp_path):
     assert process.returncode == 0
     while select.select([ours], [], [], 0)[0]:
         seen += os.read(ours, 9999)
-    assert b"\033[?1049l" in seen and termios.tcgetattr(theirs) == before
+    after = termios.tcgetattr(theirs)
+    if sys.platform == "darwin":
+        after[3] &= ~0x20000000  # PENDIN: macOS sets this itself, until someone reads the next key.
+    assert b"\033[?1049l" in seen and after == before
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only Windows has this kind of terminal")
+def test_full_screen_works_on_windows(f):
+    import winpty
+
+    f.store.save_list(datetime.date.today().isoformat(), f.registry().schemes)
+    command = [
+        sys.executable,
+        "-m",
+        "anveshi.cli",
+        "--data",
+        str(f.store.root),
+        "screen",
+        "example flexi",
+        "example large",
+    ]
+    process = winpty.PtyProcess.spawn([*command, "--month", "2026-11"], dimensions=(30, 120))
+    pieces = queue.Queue()
+
+    def read():
+        with contextlib.suppress(EOFError):
+            while True:
+                pieces.put(process.read(9999))
+
+    threading.Thread(target=read, daemon=True).start()
+
+    def wait_for(words):
+        seen = ""
+        while words not in seen:
+            seen += pieces.get(timeout=20)
+        return seen
+
+    first = wait_for("q: quit")
+    assert "Example Flexi Cap" in first and "╭─" in first and "\033[38;5;75m" in first
+    process.write("3")
+    wait_for("HOLDING")
+    process.write("\033[B")  # The second fund. Windows gives an arrow key in two parts.
+    process.write("\r")  # Its holdings in the large window.
+    wait_for("Example Large Cap Fund (1 to")
+    process.write("a")
+    wait_for("Enter: ready")
+    process.write("\r")
+    process.write("q")
+    process.wait()
+    assert process.exitstatus == 0
+
+
+@pytest.mark.parametrize("typed, keys", [("\xe0H", ["up"]), ("\0Q", ["page down"]), ("a\r", ["a", "enter"])])
+def test_keys_of_a_windows_terminal(monkeypatch, typed, keys):
+    letters = list(typed)
+    keyboard = types.SimpleNamespace(kbhit=lambda: bool(letters), getwch=lambda: letters.pop(0))
+    monkeypatch.setattr(ui, "msvcrt", keyboard, raising=False)
+    screen = ui.Screen(ui.UI())
+    screen.terminal = ui.WindowsTerminal()
+    assert [screen.key() for _ in keys] == keys
+    assert screen.terminal.read(0) == ""
+    letters.append("\x03")
+    with pytest.raises(KeyboardInterrupt):
+        screen.key()
 
 
 def test_a_terminal_without_a_size_gets_the_usual_one(monkeypatch):
@@ -2007,7 +2074,7 @@ def test_missing_or_old_package_stops_with_the_command(monkeypatch, capsys, vers
     monkeypatch.setattr(core, "installed_version", fake)
     assert cli.main(["get", "hdfc flexi cap"]) == 1
     err = capsys.readouterr().err
-    assert f"ANVESHI-ERROR: requests: {detail}" in err and "pip install 'requests>=2.31'" in err
+    assert f"ANVESHI-ERROR: requests: {detail}" in err and re.search("pip install ['\"]requests>=2.31['\"]", err)
 
 
 def test_optional_package_does_not_stop_the_tool(monkeypatch, f):
@@ -2250,6 +2317,15 @@ def test_the_server_stops_if_no_page_is_open(f, monkeypatch):
     web.WebServer(web.WebApp(f)).run()  # Returns by itself.
 
 
+def test_the_server_starts_without_the_network(f, monkeypatch):
+    def fail(*_):
+        raise AssertionError("The server must not ask for a name.")
+
+    monkeypatch.setattr("socket.getfqdn", fail)
+    monkeypatch.setattr("socket.gethostbyaddr", fail)
+    web.WebServer(web.WebApp(f)).server_close()
+
+
 def test_two_servers_use_two_ports(f):
     first = web.WebServer(web.WebApp(f))
     second = web.WebServer(web.WebApp(f))
@@ -2261,10 +2337,36 @@ def test_two_servers_use_two_ports(f):
 
 
 def test_the_menu_entry_starts_the_page(tmp_path):
-    file = web.add_to_menu('/home/a b/100%"/anveshi', tmp_path)
+    file = web.add_to_menu('/home/a b/100%"/anveshi', tmp_path, "linux")
     text = file.read_text("utf-8")
     assert file == tmp_path / ".local/share/applications/anveshi.desktop"
     assert 'Exec="/home/a b/100%%\\"/anveshi" web' in text and "Terminal=false" in text
+
+
+def test_the_menu_entry_of_macos_is_a_small_application(tmp_path):
+    folder = web.add_to_menu("/Users/a b/anveshi", tmp_path, "darwin")
+    description = plistlib.loads((folder / "Contents/Info.plist").read_bytes())
+    script = folder / "Contents/MacOS" / description["CFBundleExecutable"]
+    assert folder == tmp_path / "Applications/Anveshi.app"
+    assert description["LSArchitecturePriority"][0] == "arm64" and description["LSRequiresNativeExecution"]
+    assert script.read_text("utf-8") == "#!/bin/sh\nnohup '/Users/a b/anveshi' web >/dev/null 2>&1 &\n"
+    assert sys.platform == "win32" or os.access(script, os.X_OK)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only Windows has these entries")
+def test_the_menu_entry_of_windows_is_a_shortcut(tmp_path):
+    file = web.add_to_menu(r"C:\Users\a b\it's $x\anveshi.exe", tmp_path)
+    ask = "$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); $link.TargetPath + ' ' + $link.Arguments"
+    command = ["powershell", "-NoProfile", "-Command", ask]
+    answer = subprocess.run(command, env={**os.environ, "LINK": str(file)}, capture_output=True, text=True, check=True)
+    assert answer.stdout.strip() == r"C:\Users\a b\it's $x\anveshi.exe web"
+
+
+def test_commands_have_the_quotation_marks_of_each_system():
+    words = ["/a b/python", "-m", "pip", "install", "anveshi[mcp] @ https://x/v1.zip"]
+    assert core.command_text(words, "linux") == "'/a b/python' -m pip install 'anveshi[mcp] @ https://x/v1.zip'"
+    assert core.command_text(words, "win32") == '& "/a b/python" -m pip install "anveshi[mcp] @ https://x/v1.zip"'
+    assert core.command_text(["python", "-V", "a>=2"], "win32") == 'python -V "a>=2"'
 
 
 def test_the_page_and_the_screen_have_the_same_words():

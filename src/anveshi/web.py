@@ -21,8 +21,13 @@ To add a question, write a method of `WebApp` and add it to `questions`.
 import http.server
 import importlib.resources
 import json
+import os
 import pathlib
+import plistlib
 import secrets
+import shlex
+import socketserver
+import subprocess
 import sys
 import threading
 import time
@@ -36,6 +41,7 @@ HOST = "127.0.0.1"
 USUAL_PORT = 8765
 MAX_UPLOAD_BYTES = 64_000_000
 MAX_SUGGESTIONS = 12
+ABOUT = "See what is inside an Indian mutual fund or ETF"
 IDLE_SECONDS = 30 * 60  # The page says each half minute that it is open.
 
 
@@ -171,6 +177,12 @@ class WebServer(http.server.ThreadingHTTPServer):
         self.host = f"{HOST}:{self.server_address[1]}"
         self.address = f"http://{self.host}/?key={self.key}"
 
+    def server_bind(self):
+        """See base class. The base class asks the network for the name of this computer. A Mac can wait long for it."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name = HOST
+        self.server_port = self.server_address[1]
+
     def run(self):
         """Answers until the user stops it, or until nobody has the page open."""
         threading.Thread(target=self._stop_if_idle, daemon=True).start()
@@ -264,18 +276,29 @@ class WebRequest(http.server.BaseHTTPRequestHandler):
         """Prints nothing. The address has the key, and the terminal is for the user."""
 
 
-def add_to_menu(command="", home=None):
+def add_to_menu(command="", home=None, system=""):
     """Makes an entry in the menu of applications, so that the user needs no terminal.
 
     Args:
         command: Path of the `anveshi` program.
         home: Home folder of the user.
+        system: For tests. If not given, the system of this computer, for example "win32".
 
     Returns:
-        The path of the new file.
+        The path of the new entry.
     """
     if home is None:
         home = pathlib.Path.home()
+    if not system:
+        system = sys.platform
+    if system == "win32":
+        return _add_to_windows(command, home)
+    if system == "darwin":
+        return _add_to_macos(command, home)
+    return _add_to_linux(command, home)
+
+
+def _add_to_linux(command, home):
     file = home / ".local/share/applications/anveshi.desktop"
     file.parent.mkdir(parents=True, exist_ok=True)
     program = str(command).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
@@ -283,11 +306,55 @@ def add_to_menu(command="", home=None):
         "[Desktop Entry]",
         "Type=Application",
         "Name=Anveshi",
-        "Comment=See what is inside an Indian mutual fund or ETF",
+        f"Comment={ABOUT}",
         f'Exec="{program}" web',
         "Icon=accessories-calculator",
         "Terminal=false",
         "Categories=Office;Finance;",
     ]
     file.write_text("\n".join(lines) + "\n", "utf-8")
+    return file
+
+
+def _add_to_macos(command, home):
+    """Makes a small application: a folder with a description and a script."""
+    folder = home / "Applications/Anveshi.app"
+    script = folder / "Contents/MacOS/Anveshi"
+    script.parent.mkdir(parents=True, exist_ok=True)
+    description = {
+        "CFBundleName": "Anveshi",
+        "CFBundleIdentifier": "io.github.pavankubair.anveshi",
+        "CFBundleExecutable": script.name,
+        "CFBundlePackageType": "APPL",
+        "CFBundleShortVersionString": anveshi.__version__,
+        "LSUIElement": True,  # No icon in the Dock: the browser shows the page.
+        # Without these two, a Mac with an Apple processor starts a script as a program for Intel.
+        "LSArchitecturePriority": ["arm64", "x86_64"],
+        "LSRequiresNativeExecution": True,
+    }
+    (folder / "Contents/Info.plist").write_bytes(plistlib.dumps(description))
+    # The script does not wait. If it did, a second click would do nothing while Anveshi runs.
+    script.write_text(f"#!/bin/sh\nnohup {shlex.quote(str(command))} web >/dev/null 2>&1 &\n", "utf-8")
+    script.chmod(0o755)
+    return folder
+
+
+def _add_to_windows(command, home):
+    """Asks PowerShell for a shortcut, because Python cannot make one."""
+    file = home / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Anveshi.lnk"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    steps = [
+        "$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:ANVESHI_LINK)",
+        "$link.TargetPath = $env:ANVESHI_PROGRAM",
+        "$link.Arguments = 'web'",
+        "$link.Description = $env:ANVESHI_ABOUT",
+        "$link.WindowStyle = 7",  # The terminal stays small, in the bar at the bottom.
+        "$link.Save()",
+    ]
+    # The paths go in the environment, because a path can have characters that PowerShell reads as code.
+    names = {"ANVESHI_LINK": str(file), "ANVESHI_PROGRAM": str(command), "ANVESHI_ABOUT": ABOUT}
+    program = ["powershell", "-NoProfile", "-NonInteractive", "-Command", "; ".join(steps)]
+    answer = subprocess.run(program, env={**os.environ, **names}, capture_output=True, check=False)
+    if answer.returncode != 0 or not file.exists():
+        raise ValueError("Windows did not make the entry in the menu. To open Anveshi, use the terminal: anveshi web")
     return file

@@ -1,5 +1,8 @@
 name: test
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -18,29 +21,99 @@ jobs:
       - run: ruff check src tests
       - run: pytest -q
 
-  # Does the box in step 3 of README.md work on a new computer? This job copies the box from README.md. It changes
-  # one thing: the program comes from this change, not from main.
-  beginner:
-    runs-on: ubuntu-latest
+  # GitHub has few Mac computers. If a macOS job waits for a long time or is cancelled, start it again later.
+  other-systems:
+    runs-on: ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-latest, macos-latest]
+        python: ["3.13"]
+        include:
+          - system: windows-latest
+            python: "3.10"
     steps:
       - uses: actions/checkout@v5
-      - name: Copy the box from README.md
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  # Do the installation boxes of README.md work on a new computer? These jobs copy the boxes from README.md, and change
+  # one thing: the program comes from this change, not from main. Then they open Anveshi from the menu, and remove it.
+  beginner-linux:
+    runs-on: ubuntu-latest
+    steps: &unix
+      - uses: actions/checkout@v5
+      - name: Copy the boxes from README.md
         run: |
-          sed -n '/<!-- steps: linux -->/,/^```$/p' README.md | grep -v -e '^```' -e '^<!--' > steps.txt
-          sed -i "s#refs/heads/main.zip#$GITHUB_SHA.zip#" steps.txt
-          grep -q "$GITHUB_SHA" steps.txt
-          cat steps.txt
+          for step in install remove; do
+            sed -n "/<!-- $step: $(uname | sed 's/Darwin/macos/; s/Linux/linux/') -->/,/^\`\`\`$/p" README.md |
+              grep -v -e '^```' -e '^<!--' | sed "s#refs/heads/main.zip#$GITHUB_SHA.zip#" > $step.txt
+          done
+          grep -q "$GITHUB_SHA" install.txt
+          cat install.txt remove.txt
       - name: Install Anveshi, then open a new terminal
         run: |
-          sudo apt install -y python3-venv
-          bash -e steps.txt
-          bash -ic "anveshi help && anveshi doctor"
-      - name: Open the page in the browser from the menu
+          if [ "$(uname)" = Linux ]; then sudo apt install -y python3-venv desktop-file-utils; fi
+          bash -e install.txt
+          if [ "$(uname)" = Linux ]; then
+            bash -ic "anveshi help && anveshi doctor"
+            desktop-file-validate ~/.local/share/applications/anveshi.desktop
+          else
+            zsh -ilc "anveshi help && anveshi doctor"
+          fi
+      - name: Open Anveshi from the menu
         run: |
-          bash -ic "anveshi web --add-to-menu"
-          sudo apt install -y desktop-file-utils
-          desktop-file-validate ~/.local/share/applications/anveshi.desktop
-          ~/.local/bin/anveshi web --no-browser > page.txt 2>&1 &
-          sleep 5
-          cat page.txt
-          curl --silent --fail "$(grep -o 'http://127[^ ]*' page.txt)" | grep "Anveshi: Find your fund"
+          if [ "$(uname)" = Linux ]; then
+            sh -c "$(sed -n 's/^Exec=//p' ~/.local/share/applications/anveshi.desktop) --no-browser" &
+          else
+            open ~/Applications/Anveshi.app
+          fi
+          sleep 15
+          curl --silent http://127.0.0.1:8765/ | tee page.txt
+          grep -qi anveshi page.txt
+      - name: Remove Anveshi
+        run: |
+          pkill -f "anveshi web"
+          bash -e remove.txt
+          test ! -e ~/.local/bin/anveshi
+  beginner-macos:
+    runs-on: macos-15
+    steps: *unix
+
+  beginner-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v5
+      - name: Copy the boxes from README.md
+        run: |
+          $text = [IO.File]::ReadAllText("$PWD\README.md")
+          foreach ($step in "install", "remove") {
+            $box = [regex]::Match($text, "(?s)<!-- ${step}: windows -->\s*``````powershell\r?\n(.*?)``````").Groups[1].Value
+            Set-Content "$step.ps1" $box.Replace("refs/heads/main.zip", "$env:GITHUB_SHA.zip")
+          }
+          if (-not (Select-String $env:GITHUB_SHA install.ps1)) { throw "no box" }
+          Get-Content install.ps1, remove.ps1
+      - name: Install Anveshi
+        run: .\install.ps1
+      - name: Open a new terminal
+        run: |
+          $env:PATH = [Environment]::GetEnvironmentVariable("PATH", "User") + ";" + [Environment]::GetEnvironmentVariable("PATH", "Machine")
+          anveshi help
+          anveshi doctor
+      - name: Open Anveshi from the menu
+        run: |
+          Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Anveshi.lnk"
+          Start-Sleep 15
+          curl.exe --silent http://127.0.0.1:8765/ | Tee-Object page.txt
+          if (-not (Select-String -Quiet anveshi page.txt)) { throw "no page" }
+      - name: Remove Anveshi
+        run: |
+          Get-Process anveshi* | Stop-Process
+          .\remove.ps1
+          if (Test-Path "$HOME\.local\bin\anveshi.exe") { throw "still here" }
