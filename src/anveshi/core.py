@@ -1326,16 +1326,11 @@ def check_requirements():
     return rows
 
 
-def missing_requirements(names=()):
-    """Returns the requirements that are not here, or are too old.
-
-    Args:
-        names: Optional packages that are necessary this time, for example "mcp".
-    """
+def missing_requirements():
+    """Returns the requirements that are not here, or are too old."""
     missing = []
     for row in check_requirements():
-        is_necessary = row["required"] or row["check"] in names
-        if is_necessary and not row["ok"]:
+        if row["required"] and not row["ok"]:
             missing.append(row)
     return missing
 
@@ -1380,8 +1375,7 @@ def install(missing=()):
     # The results of the tool go to the output stream, so the text of pip goes to the error stream.
     subprocess.run(install_command(missing), stdout=sys.stderr, check=False)
     importlib.invalidate_caches()  # Python must look again for the new packages.
-    names = [row["check"] for row in missing]
-    return missing_requirements(names) == []
+    return missing_requirements() == []
 
 
 def _declared_packages():
@@ -1411,8 +1405,6 @@ def _check_package(package):
     elif _version_numbers(version) < _version_numbers(needed):
         row["ok"] = False
         row["detail"] = f"{version} is too old; needs {needed} or newer"
-    if name == "mcp" and not row["ok"]:
-        row["detail"] += "; necessary only for the MCP server"
     return row
 
 
@@ -1493,11 +1485,8 @@ def newest_version(client):
 
 def update_command(version=""):
     """Returns the command that installs a version from GitHub, as a list of words."""
-    name = "anveshi"
-    if installed_version("mcp"):  # Keep the optional part, with the package version that it needs.
-        name = "anveshi[mcp]"
     address = f"https://github.com/{REPOSITORY}/archive/refs/tags/v{version}.zip"
-    return [sys.executable, "-m", "pip", "install", "--upgrade", f"{name} @ {address}"]
+    return [sys.executable, "-m", "pip", "install", "--upgrade", f"anveshi @ {address}"]
 
 
 def update(version=""):

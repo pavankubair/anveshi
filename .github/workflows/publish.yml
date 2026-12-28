@@ -1,0 +1,88 @@
+# Sends a new release to PyPI and to the MCP Registry, where people and AI assistants look for tools.
+#
+# It starts when someone publishes a release on GitHub, and it uses no password: PyPI and the registry trust this file.
+# PyPI has the names of this repository, this file and the environment "pypi" under "Trusted publishers".
+name: publish
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install build twine .
+      - name: The release and the program must have the same version
+        run: test "$GITHUB_REF_NAME" = "v$(anveshi --version)"
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pypi
+    permissions:
+      id-token: write  # To prove to PyPI that this is our repository.
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  registry:
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write  # To prove to the registry that this is our repository.
+    steps:
+      - name: Describe the server
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          cat > server.json <<END
+          {
+            "\$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+            "name": "io.github.pavankubair/anveshi",
+            "title": "Anveshi: Find your fund",
+            "description": "Indian mutual funds and ETFs by name: holdings, sectors, NAV, monthly changes and fund overlap",
+            "version": "$VERSION",
+            "repository": {"url": "https://github.com/pavankubair/anveshi", "source": "github"},
+            "packages": [
+              {
+                "registryType": "pypi",
+                "identifier": "anveshi",
+                "version": "$VERSION",
+                "runtimeHint": "uvx",
+                "transport": {"type": "stdio"},
+                "packageArguments": [{"type": "positional", "value": "mcp"}]
+              }
+            ]
+          }
+          END
+          cat server.json
+      - name: Wait until PyPI shows the new version
+        run: |
+          for i in $(seq 30); do
+            curl --silent --fail --output /dev/null "https://pypi.org/pypi/anveshi/${GITHUB_REF_NAME#v}/json" && exit 0
+            sleep 10
+          done
+          exit 1
+      - name: Send it to the MCP Registry
+        run: |
+          curl --silent --show-error --fail --location \
+            https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz |
+            tar xz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

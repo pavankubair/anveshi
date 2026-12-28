@@ -17,7 +17,7 @@ from anveshi import readers
 from anveshi import sources
 
 # Without these packages the server cannot start, so check them before the import below.
-missing = core.missing_requirements(["mcp"])
+missing = core.missing_requirements()
 if missing:
     problems = [f"ANVESHI-ERROR: {row['check']}: {row['detail']}" for row in missing]
     problems.append(f"To install what is missing, run this command: {core.command_text(core.install_command(missing))}")
@@ -223,12 +223,21 @@ def check_setup(available_tools: list[str]) -> dict:
     return answer(tool, core.check_setup, tool, available_tools)
 
 
+def start(data=""):
+    """Answers the assistant until it closes the connection.
+
+    Args:
+        data: The data folder. If not given, $ANVESHI_DATA or ~/.anveshi.
+    """
+    settings["data"] = data
+    server.run()
+
+
 def main():
     """Starts the server on standard input and output."""
     parser = argparse.ArgumentParser(prog="anveshi-mcp", description="MCP server of Anveshi.")
     parser.add_argument("--data", default="", help="data folder (default: $ANVESHI_DATA or ~/.anveshi)")
-    settings["data"] = parser.parse_args().data
-    server.run()
+    start(parser.parse_args().data)
 
 
 if __name__ == "__main__":

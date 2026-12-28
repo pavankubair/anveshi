@@ -27,6 +27,7 @@ import openpyxl
 import pytest
 import requests
 
+import anveshi
 from anveshi import cli
 from anveshi import core
 from anveshi import readers
@@ -1393,7 +1394,6 @@ def test_cli(f, tmp_path, capsys, monkeypatch):
 
 
 def test_mcp_over_stdio(f):
-    pytest.importorskip("mcp")
     from mcp import ClientSession
     from mcp import StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -1402,7 +1402,7 @@ def test_mcp_over_stdio(f):
 
     async def go():
         params = StdioServerParameters(
-            command=sys.executable, args=["-m", "anveshi.mcp_server", "--data", str(f.store.root)]
+            command=sys.executable, args=["-m", "anveshi.cli", "--data", str(f.store.root), "mcp"]
         )
         async with stdio_client(params) as streams, ClientSession(streams[0], streams[1]) as s:
             await s.initialize()
@@ -2083,7 +2083,7 @@ def test_doctor_does_not_show_the_home_folder(monkeypatch, tmp_path):
 def test_requirements_come_from_pyproject_and_are_here():
     rows = {row["check"]: row for row in core.check_requirements()}
     assert {"Python", "openpyxl", "xlrd", "defusedxml", "requests", "liteparse", "mcp", "Claude Code"} == set(rows)
-    assert rows["requests"]["required"] and not rows["mcp"]["required"]
+    assert rows["requests"]["required"] and rows["mcp"]["required"]
     assert core.missing_requirements() == []
 
 
@@ -2100,12 +2100,6 @@ def test_missing_or_old_package_stops_with_the_command(monkeypatch, capsys, vers
     assert cli.main(["get", "hdfc flexi cap"]) == 1
     err = capsys.readouterr().err
     assert f"ANVESHI-ERROR: requests: {detail}" in err and re.search("pip install ['\"]requests>=2.31['\"]", err)
-
-
-def test_optional_package_does_not_stop_the_tool(monkeypatch, f):
-    monkeypatch.setattr(core, "installed_version", lambda name="": "" if name == "mcp" else "99.0")
-    assert core.missing_requirements() == [] and core.check_setup(f)["ready"]
-    assert core.missing_requirements(["mcp"])[0]["check"] == "mcp"
 
 
 def test_old_python_is_reported(monkeypatch):
@@ -2385,6 +2379,17 @@ def test_the_menu_entry_of_windows_is_a_shortcut(tmp_path):
     command = ["powershell", "-NoProfile", "-Command", ask]
     answer = subprocess.run(command, env={**os.environ, "LINK": str(file)}, capture_output=True, text=True, check=True)
     assert answer.stdout.strip() == r"C:\Users\a b\it's $x\anveshi.exe web"
+
+
+def test_the_registry_finds_what_it_needs():
+    folder = pathlib.Path(__file__).parent.parent
+    workflow = (folder / ".github/workflows/publish.yml").read_text("utf-8")
+    text = re.search(r"<<END\n(.*?)\n +END\n", workflow, re.DOTALL)[1]
+    server = json.loads(text.replace("\\$", "$").replace("$VERSION", anveshi.__version__))
+    package = server["packages"][0]
+    assert f"<!-- mcp-name: {server['name']} -->" in (folder / "README.md").read_text("utf-8")
+    assert len(server["description"]) <= 100 and server["version"] == package["version"] == anveshi.__version__
+    assert package["identifier"] == "anveshi" and package["packageArguments"][0]["value"] in cli.COMMANDS
 
 
 def test_commands_have_the_quotation_marks_of_each_system():

@@ -413,6 +413,25 @@ class WebCommand(Command):
             self.ui.info("Anveshi has stopped.")
 
 
+class McpCommand(Command):
+    """Give the answers to an AI assistant, as an MCP server. The assistant starts this command itself."""
+
+    examples = ("anveshi mcp",)
+    works_alone = True
+
+    def run(self, options):
+        """See base class."""
+        if self.ui.can_ask():
+            self.ui.info("An AI assistant uses this command. It waits for the assistant. To stop it, press Ctrl and C.")
+        from anveshi import mcp_server  # Here, because loading it takes a second that other commands do not need.
+
+        mcp_server.start(options.data or "")
+        return {}
+
+    def show(self, result):
+        """Prints nothing: the assistant reads the output."""
+
+
 class ReadCommand(Command):
     """Key facts from a factsheet or SID (PDF, CSV or Excel)."""
 
@@ -569,19 +588,7 @@ class InitCommand(Command):
                 state = f"found: {', '.join(tool['found'])}"
             rows.append([tool["adds"], state])
         self.ui.facts("Optional tools", rows)
-        self._offer_mcp(result["requirements"])
         self.ui.info(result["next_step"])
-
-    def _offer_mcp(self, requirements):
-        """Asks if the user wants the package for the MCP server, if it is not here."""
-        for row in requirements:
-            if row["check"] != "mcp" or row["ok"] or not self.ui.can_ask():
-                continue
-            if self.ui.ask("Do you want to use Anveshi in Claude Code? This installs the package mcp."):
-                if core.install([row]):
-                    self.ui.info("The installation is complete.")
-                else:
-                    self.ui.error("The installation did not work. Read the text above.")
 
     def succeeded(self, result):
         """See base class."""
@@ -706,6 +713,7 @@ class HelpCommand(Command):
             "Several funds": ("compare", "lookthrough", "screen", "web"),
             "Files that you have": ("read", "import"),
             "This tool": ("init", "doctor", "selftest", "update", "upgrade", "help"),
+            "For AI assistants": ("mcp",),
         }
 
     def add_options(self, parser):
@@ -1355,8 +1363,8 @@ class Doctor:
         if any("anveshi" in name.lower() for name in core.configured_servers()):
             self._add("Claude Code", "OK", "found, and it knows Anveshi")
         else:
-            server = shutil.which("anveshi-mcp") or "anveshi-mcp"
-            command = core.command_text(["claude", "mcp", "add", "--scope", "user", "anveshi", "--", server])
+            program = shutil.which("anveshi") or "anveshi"
+            command = core.command_text(["claude", "mcp", "add", "--scope", "user", "anveshi", "--", program, "mcp"])
             advice = f"Run this command: {command}"
             self._add("Claude Code", "NOTE", "found, but it does not know Anveshi", advice)
 
@@ -1575,6 +1583,7 @@ COMMANDS = {
     "update": UpdateCommand,
     "upgrade": UpgradeCommand,
     "help": HelpCommand,
+    "mcp": McpCommand,
 }
 
 
