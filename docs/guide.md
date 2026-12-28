@@ -75,14 +75,35 @@ anveshi get icici prudential multicap
 - **Industries:** the kinds of business. A longer bar means more of your money is there.
 - **Date:** the last day of a month. Fund houses publish this list once a month.
 
-| You want to know | Type this |
-|---|---|
-| What is in my fund? | `anveshi get icici prudential multicap` |
-| What was in it before? | `anveshi get icici prudential multicap --month 2026-10` |
-| What does it cost, and how did it do? | `anveshi about icici prudential multicap` |
-| What did the fund manager buy and sell? | `anveshi changes icici prudential multicap` |
-| Are my two funds almost the same? | `anveshi compare "icici prudential multicap" "parag parikh flexi cap"` |
-| What is the price of an ETF or a share in India? | `anveshi price niftybees` |
+The same questions work for each country:
+
+| You want to know | India | Sweden | USA |
+|---|---|---|---|
+| What is in the fund? | `anveshi get icici prudential multicap` | `anveshi get avanza zero` | `anveshi get voo` |
+| What was in it before? | `anveshi get icici prudential multicap --month 2026-10` | `anveshi get avanza zero --month 2026-06` | `anveshi get voo --month 2026-06` |
+| What does it cost? | `anveshi about icici prudential multicap` | `anveshi about avanza zero` | Not in the data of the SEC |
+| What did the manager buy and sell? | `anveshi changes icici prudential multicap` | `anveshi changes avanza zero` | `anveshi changes voo` |
+| Are two funds almost the same? | `anveshi compare "sbi large cap" "dsp large cap"` | `anveshi compare "avanza zero" "avanza sweden"` | `anveshi compare voo vti` |
+| What is the price? | `anveshi price niftybees` | No | No |
+
+India has a portfolio for each month. Sweden and the USA have one for each quarter, so use the months 03, 06, 09 and 12 there.
+For two countries, write for example `anveshi compare "avanza usa" voo`.
+
+For a Swedish fund, `anveshi about avanza zero` shows:
+
+```text
+╭─ Avanza Zero ────────────────────────────────────────────────────────────────╮
+│ Country          Sweden                                                      │
+│ Date             2026-09-30                                                  │
+│ Fund house       Avanza Fonder AB                                            │
+│ ISIN             SE0001718388                                                │
+│ Fund size        SEK 67,818 million                                          │
+│ Fee              0% each year                                                │
+│ Benchmark        Six30 Return Index                                          │
+│ Active risk      0.05%                                                       │
+│ Risk, 24 months  12.72%                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
 
 **Direct or Regular?** Both plans of an Indian fund own the same stocks. Only the NAV, the expense ratio and the returns are
 different. If you write `direct` or `regular`, or give an ISIN, you see that plan. If not, you see both. You see the Growth

@@ -64,15 +64,31 @@ Click **Add a fund**, type a part of its name, and select it. Add a second one t
 
 **2. Or ask in the terminal**
 
+The same commands work for each country:
+
 ```bash
+# India
 anveshi get parag parikh flexi cap                         # what the fund owns
 anveshi about parag parikh flexi cap                       # cost, size, returns and risk
 anveshi changes parag parikh flexi cap                     # what the manager bought and sold
 anveshi compare "sbi large cap" "dsp large cap"            # how much two funds overlap
-anveshi get avanza zero                                    # a fund of Sweden
-anveshi get voo                                            # an ETF of the USA, by its symbol
-anveshi                                                    # the full screen, with windows and keys
+anveshi price niftybees                                    # the last closing price of an ETF
+
+# Sweden
+anveshi get avanza zero
+anveshi about avanza zero                                  # fee, size, benchmark and risk
+anveshi compare "avanza zero" "avanza sweden"
+
+# USA
+anveshi get voo                                            # by symbol, or by name
+anveshi changes voo
+anveshi compare voo vti
+
+# Two countries
+anveshi compare "avanza usa" voo
 ```
+
+`anveshi` alone opens the full screen, with windows and keys.
 
 If several funds agree with a name, Anveshi shows a list with their countries. Put `--json` before a command to use the
 result in a script. `anveshi help` shows all commands.

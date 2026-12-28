@@ -83,6 +83,8 @@ class GetCommand(Command):
     examples = (
         "anveshi get icici prudential multicap",
         "anveshi get INF109K014O9",
+        "anveshi get avanza zero",
+        "anveshi get voo",
         "anveshi get icici prudential multicap --month 2026-10",
     )
 
@@ -125,7 +127,11 @@ class GetCommand(Command):
 class AboutCommand(Command):
     """NAV, expense ratio, size, benchmark, returns and risk."""
 
-    examples = ("anveshi about icici prudential multicap", "anveshi about icici prudential multicap direct")
+    examples = (
+        "anveshi about icici prudential multicap",
+        "anveshi about icici prudential multicap direct",
+        "anveshi about avanza zero",
+    )
 
     def add_options(self, parser):
         """See base class."""
@@ -224,7 +230,7 @@ class PriceCommand(Command):
 class ChangesCommand(Command):
     """What the fund manager bought and sold."""
 
-    examples = ("anveshi changes icici prudential multicap",)
+    examples = ("anveshi changes icici prudential multicap", "anveshi changes voo")
 
     def add_options(self, parser):
         """See base class."""
@@ -268,6 +274,7 @@ class CompareCommand(Command):
     examples = (
         'anveshi compare "icici multicap" "parag parikh flexi cap"',
         'anveshi compare "icici nifty 50 etf" "sbi large cap"',
+        'anveshi compare "avanza usa" voo',
     )
 
     def add_options(self, parser):
@@ -746,7 +753,9 @@ class HelpCommand(Command):
         self.ui.facts(
             "Anveshi: Find your fund",
             [
-                ["Start here", "anveshi get icici prudential multicap"],
+                ["India", "anveshi get icici prudential multicap"],
+                ["Sweden", "anveshi get avanza zero"],
+                ["USA", "anveshi get voo"],
                 ["Compare", 'anveshi compare "icici multicap" "parag parikh flexi cap"'],
                 ["Full screen", "anveshi"],
                 ["In the browser", "anveshi web"],
