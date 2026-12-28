@@ -3238,12 +3238,11 @@ def test_the_terminal_waits_for_the_file(hdfc, monkeypatch, capsys):
     assert cli.main(command) == 1 and hdfc.opened == []
     monkeypatch.setattr(ui.UI, "ask", lambda self, question: True)
     names = [FLEXI[0], "HDFC Mid Cap Fund"]
-    pauses = []
+    file = hdfc.downloads / "p.xlsx"
 
-    def pause(seconds):  # The user downloads one file after the other.
-        pauses.append(seconds)
-        if len(pauses) % 3 == 2:
-            (hdfc.downloads / "p.xlsx").write_bytes(book(sheet(names.pop(0), FLEXI[1])))
+    def pause(seconds):  # The user downloads one file after the other. Threads of other tests can also pause.
+        if threading.current_thread() is threading.main_thread() and names and not file.exists():
+            file.write_bytes(book(sheet(names.pop(0), FLEXI[1])))
 
     monkeypatch.setattr(cli.time, "sleep", pause)
     capsys.readouterr()
