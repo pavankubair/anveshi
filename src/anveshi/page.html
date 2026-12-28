@@ -438,7 +438,7 @@ function showStep(name, step, next) {
   openDialog(frame(`${name}: you must get this file yourself`,
     make("p", {}, `The tool did not get the file from ${step.amc}.`),
     make("p", { class: "warning" }, `Reason: ${step.reason}.`),
-    make("p", {}, `You need: monthly portfolio file for ${step.month}. The fund is ${step.scheme}.`), page,
+    make("p", {}, `Download ${step.file}. The fund is ${step.scheme}.`), page,
     status, make("p", {}, "Does this not work? Then bring the file here:"), drop, closeButton("Back")));
 }
 

@@ -2252,7 +2252,7 @@ def test_full_screen_shows_changes_after_enter(f, play):
     _, shots = play(["example flexi"], ["4", "enter", "enter", "q"])
     assert "Press Enter to see what" in shots[-4] and "Exited" in shots[-1] and "2026-10-31 to 2026-11-30" in shots[-1]
     _, shots = play(["example large"], ["4", "enter", "x", "q"])
-    assert any("Monthly portfolio for 2026-10, Example Large Cap Fund" in shot for shot in shots)
+    assert any("the monthly portfolio file for 2026-10" in shot for shot in shots)
 
 
 @pytest.mark.parametrize("size", [(20, 5), (60, 16), (80, 24), (109, 30), (110, 30), (125, 27), (300, 90)])
@@ -3026,6 +3026,12 @@ def test_wait_for_a_file(hdfc):
     assert hdfc.store.check_files()["damaged"] == []
 
 
+def test_the_user_sees_which_file_to_select():
+    step = sources.UserStepError("Nippon India Mutual Fund", "2026-11", "x", "https://x", "Nippon India Large Cap Fund")
+    assert "2. Download “Monthly portfolio for the month of Nov 2026”. It is an Excel file." in str(step)
+    assert "monthly portfolio file for 2026-11. It is an Excel file" in str(sources.UserStepError("Other", "2026-11"))
+
+
 def test_wait_ignores_other_files(hdfc):
     wait = core.FileWait(hdfc, step_of(hdfc))
     private = hdfc.downloads / "salary.xlsx"
@@ -3053,7 +3059,7 @@ def test_in_the_window_of_anveshi_each_file_counts(hdfc, tmp_path):
     assert not wait.look() and not wait.look() and wait.message == ""  # Not complete yet.
     (window_folder / "strange").write_bytes(b"%PDF-1.7")
     wait.look()
-    assert not wait.look() and "strange is a PDF" in wait.message  # The user always sees what is wrong.
+    assert not wait.look() and "strange is a PDF, probably a factsheet" in wait.message and "2026-11" in wait.message
     (window_folder / "portfolio").write_bytes(book(sheet(*FLEXI)))  # Without .xlsx.
     wait.look()
     assert wait.look() and (wait.own_folder / "portfolio").exists()

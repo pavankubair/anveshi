@@ -100,7 +100,14 @@ class WebApp:
                 return 404, {"error": str(e), "options": e.options}
             except sources.UserStepError as e:
                 self.step = e
-                step = {"amc": e.amc, "reason": e.reason, "page": e.page, "month": e.month, "scheme": e.scheme}
+                step = {
+                    "amc": e.amc,
+                    "reason": e.reason,
+                    "page": e.page,
+                    "month": e.month,
+                    "scheme": e.scheme,
+                    "file": e.file,
+                }
                 return 409, {"error": str(e), "step": step}
             except sources.EmailNeededError as e:
                 return 409, {"error": str(e), "needs_email": True}

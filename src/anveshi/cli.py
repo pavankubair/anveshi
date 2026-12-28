@@ -1080,7 +1080,8 @@ class FullScreen:
         rows = [
             ["Reason", step.reason],
             ["Page", step.page or f"The website of {step.amc}"],
-            ["File", f"Monthly portfolio for {step.month}, {step.scheme}"],
+            ["Fund", step.scheme],
+            ["Download", step.file],
         ]
         title = f"{name}: you must get this file yourself"
         keys = [["Keys", "Enter: open the page and wait for the file   Escape: back"]]
@@ -2207,7 +2208,7 @@ def _get_file(tool, look, step):
         if step.page:
             webbrowser.open(step.page)
         look.info(f"Anveshi waits for the file in {wait.folder}.")
-    look.info(f"Download the monthly portfolio file for {step.month}. The fund is {step.scheme}.")
+    look.info(f"Download {step.file}. The fund is {step.scheme}.")
     look.info("To stop, press Ctrl and C.")
     message = ""
     end = time.monotonic() + MINUTES_TO_WAIT * 60

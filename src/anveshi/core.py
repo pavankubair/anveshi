@@ -1045,6 +1045,9 @@ class FileWait:
     def _read(self, file):
         try:
             name, data = readers.read_file(file)
+            if readers.is_pdf(data):  # Most fund houses have a factsheet next to the portfolio.
+                self.message = f"{name} is a PDF, probably a factsheet. Download {self.step.file}."
+                return False
             saved = self.tool.import_bytes(name, data)
         except readers.ParseError as e:
             self.message = f"Anveshi cannot use this file: {e}"
