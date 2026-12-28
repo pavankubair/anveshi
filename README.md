@@ -68,7 +68,7 @@ For Windows 10 and 11.
 <!-- install: windows -->
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-& "$HOME\.local\bin\uv.exe" tool install --force --python 3.13 --with pip "anveshi @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
+& "$HOME\.local\bin\uv.exe" tool install --force --upgrade --python 3.13 --with pip anveshi
 & "$HOME\.local\bin\anveshi.exe" web --add-to-menu
 ```
 
@@ -93,7 +93,7 @@ text opens.
 <!-- install: macos -->
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-~/.local/bin/uv tool install --force --python 3.13 --with pip "anveshi @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
+~/.local/bin/uv tool install --force --upgrade --python 3.13 --with pip anveshi
 ~/.local/bin/anveshi web --add-to-menu
 ```
 
@@ -125,7 +125,7 @@ is normal.
 <!-- install: linux -->
 ```bash
 python3 -m venv ~/anveshi-app
-~/anveshi-app/bin/pip install "anveshi @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
+~/anveshi-app/bin/pip install --upgrade anveshi
 mkdir -p ~/.local/bin
 ln -sf ~/anveshi-app/bin/anveshi ~/anveshi-app/bin/anveshi-mcp ~/.local/bin/
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc

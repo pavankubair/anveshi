@@ -5,6 +5,8 @@ on:
     branches: [main]
 permissions:
   contents: read
+env:
+  PACKAGE: https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -43,7 +45,7 @@ jobs:
       - run: pytest -q
 
   # Do the installation boxes of README.md work on a new computer? These jobs copy the boxes from README.md, and change
-  # one thing: the program comes from this change, not from main. Then they open Anveshi from the menu, and remove it.
+  # one thing: the program comes from this change, not from PyPI. Then they open Anveshi from the menu, and remove it.
   beginner-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -53,7 +55,7 @@ jobs:
         run: |
           for step in install remove; do
             sed -n "/<!-- $step: $(uname | sed 's/Darwin/macos/; s/Linux/linux/') -->/,/^\`\`\`$/p" README.md |
-              grep -v -e '^```' -e '^<!--' | sed "s#refs/heads/main.zip#$GITHUB_SHA.zip#" > $step.txt
+              grep -v -e '^```' -e '^<!--' | sed -E "s#(pip|upgrade) anveshi\$#\1 'anveshi @ $PACKAGE'#" > $step.txt
           done
           grep -q "$GITHUB_SHA" install.txt
           cat install.txt remove.txt
@@ -100,7 +102,7 @@ jobs:
           $text = [IO.File]::ReadAllText("$PWD\README.md")
           foreach ($step in "install", "remove") {
             $box = [regex]::Match($text, "(?s)<!-- ${step}: windows -->\s*``````powershell\r?\n(.*?)``````").Groups[1].Value
-            Set-Content "$step.ps1" $box.Replace("refs/heads/main.zip", "$env:GITHUB_SHA.zip")
+            Set-Content "$step.ps1" ($box -replace "pip anveshi\r?\n", "pip `"anveshi @ $env:PACKAGE`"`n")
           }
           if (-not (Select-String $env:GITHUB_SHA install.ps1)) { throw "no box" }
           Get-Content install.ps1, remove.ps1
