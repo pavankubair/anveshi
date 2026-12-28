@@ -6,6 +6,7 @@
   Store         the portfolios that the tool already read, saved as JSON
   LookThrough   what the user owns through all funds and shares together
   Comparison    what two to five funds have in common
+  Owners        which saved funds own a company, and which funds were not searched
   overlap       the overlap percentage of one pair of funds
   changes       what a fund manager bought and sold between two dates
   check_requirements   are the necessary packages and tools on this computer?
@@ -16,6 +17,7 @@ Example:
   print(tool.get("hdfc flexi cap")["holdings"][0])
 """
 
+import collections
 import datetime
 import difflib
 import importlib
@@ -42,6 +44,8 @@ MIN_PYTHON = (3, 10)
 INDIA = "India"
 MAX_FOREIGN_OPTIONS = 5  # Names to select from, for each country other than India.
 MAX_COMPARED = 5  # More funds do not fit on a screen.
+MUCH_MORE_OWNERS = 5  # If a company has this many times more owners than the others, `who` answers for that one.
+DAYS_UNTIL_OLD = 120  # The files of a quarter come about two months later.
 FUND_OF_FUNDS_PCT = 50  # With more than this in other funds, `compare` opens those funds.
 
 
@@ -529,6 +533,34 @@ class Anveshi:
             raise sources.RefusedError(f"The tool needs {len(missing)} files that it did not get.\n\n{steps}")
         return Comparison(funds).result()
 
+    def who(self, company=""):
+        """Returns the saved funds that own a company, and what was not searched. It does not download portfolios.
+
+        Args:
+            company: Name of the company, or ISIN of its share. "Sweden:volvo" searches only the funds of Sweden.
+
+        Returns:
+            See `Owners.result`.
+
+        Raises:
+            sources.NotFoundError: The saved funds do not own such a company, or several companies agree.
+            ValueError: There are no saved funds.
+        """
+        name, wanted = self.country_in(company)
+        lists = []
+        if wanted in (None, INDIA):
+            lists.append((INDIA, self.registry().schemes))
+        for country in self.countries:
+            if wanted in (None, country):
+                country.save_all()
+                lists.append((country.name, self.foreign_registry(country, False).schemes))
+        names = [country for country, _ in lists]
+        funds = []
+        for files in self.store.newest_files():
+            if files[0].get("country", INDIA) in names:
+                funds.append(files)
+        return Owners(funds, lists, self.today).result(name)
+
     def prepare(self, fund, month=""):
         """Makes a portfolio ready for a `Comparison`.
 
@@ -804,7 +836,8 @@ class Store:
         month = portfolio["as_of"][:7]
         file = _file_name_of(portfolio["scheme"])
         if portfolio.get("country"):
-            file = _file_name_of(f"{portfolio['country']} {readers.plain_name(portfolio['scheme'])}")
+            name = readers.plain_name(portfolio["scheme"]).replace("+", " plus")  # “Optimal” and “Optimal +”.
+            file = _file_name_of(f"{portfolio['country']} {name}")
         self.write(f"{month}/{file}.json", portfolio)
 
     def find(self, name="", month=""):
@@ -844,6 +877,22 @@ class Store:
         if len(almost_same_name) == 1:
             return almost_same_name[0]
         return None
+
+    def newest_files(self):
+        """Returns the newest portfolio of each fund, and the one before it if it is saved: [[new, old], [new], ...]."""
+        funds = {}
+        for month in self._months():
+            for portfolio in self._read_month(month):
+                name = readers.key(portfolio["scheme"])
+                if portfolio.get("country"):
+                    name = portfolio["scheme"].lower()
+                files = funds.setdefault((portfolio.get("country"), name), [])
+                if len(files) == 2:
+                    continue
+                if files and files[-1]["as_of"] == portfolio["as_of"]:  # Some ETFs have a file for Growth and for IDCW.
+                    continue
+                files.append(portfolio)
+        return list(funds.values())
 
     def _months(self):
         """Returns the months in the data folder, newest first."""
@@ -1416,6 +1465,341 @@ def _with_one_code_for_metal(fund):
             holdings.append(bars[code])
         bars[code]["weight_pct"] += holding["weight_pct"]
     return {**fund, "holdings": holdings}
+
+
+class Owners:
+    """Finds the funds that own a company, and says which funds were not searched.
+
+    A company can have more than one ISIN, for example after a split. See `issuer`.
+    """
+
+    def __init__(self, funds=(), lists=(), today=None):
+        """Sets where to search.
+
+        Args:
+            funds: For each fund, its newest portfolio and, if it is saved, the one before: [[new, old], [new]].
+            lists: The names of the countries, and all their funds as `sources.Scheme`.
+            today: The date of the question.
+        """
+        self.funds = funds
+        self.lists = lists
+        self.today = today
+        self.companies = {}  # The code from `issuer`: how often each name of the company is used.
+        self.owners = {}  # The code: the funds that own its shares now.
+        for files in funds:
+            for portfolio in files:
+                self._add_companies(portfolio, portfolio is files[0])
+
+    def _add_companies(self, portfolio, is_newest):
+        for holding in portfolio["holdings"]:
+            if not _is_share(holding):
+                continue
+            code = issuer(holding["isin"])
+            self.companies.setdefault(code, collections.Counter())[holding["name"]] += 1
+            owners = self.owners.setdefault(code, set())
+            if is_newest:
+                owners.add((portfolio.get("country"), portfolio["scheme"]))
+
+    def result(self, name=""):
+        """Finds the owners of a company.
+
+        Args:
+            name: Name of the company, or ISIN of its share.
+
+        Returns:
+            A dict with
+              company, isins
+              funds: the owners, the largest percentage first: scheme, country, as_of, weight_pct, change, and
+                quantity_change_pct. The change is one of new, added, cut, same, possible_split_or_bonus, or None if
+                there is no older portfolio.
+              sold: funds that owned it in their older portfolio, and do not own it now
+              bonds_only: how many funds own bonds of the company, but no shares
+              funds_of_funds: how many funds mostly own other funds, which the tool did not open
+              others: other companies that agree with the name
+              searched_count, searched (each fund), coverage (for each fund house of India and each other country)
+              not_searched: fund_houses and countries without a saved fund, funds_of_these_houses, and has_list: False
+                if AMFI's list is not here, because then the missing fund houses are not known
+              missing: funds of India that are not saved, although other funds of the same fund house are
+              warnings
+        """
+        if not self.funds:
+            raise ValueError(
+                "There are no saved funds to search. First get some funds, for example:"
+                " anveshi get parag parikh flexi cap"
+            )
+        code, others = self._find(name)
+        isins = set()
+        rows = []
+        sold = []
+        bonds_only = 0
+        funds_of_funds = 0
+        for files in self.funds:
+            for holding in files[0]["holdings"]:
+                if issuer(holding["isin"]) == code and _is_share(holding):
+                    isins.add(holding["isin"])
+            row = self._row(files, code)
+            if row["change"] == "exited":
+                sold.append(row)
+            elif row["weight_pct"] is not None:
+                rows.append(row)
+            elif any(issuer(holding["isin"]) == code for holding in files[0]["holdings"]):
+                bonds_only += 1
+            elif sum(item["weight_pct"] for item in files[0]["holdings"] if item["type"] == "fund") > FUND_OF_FUNDS_PCT:
+                funds_of_funds += 1
+        answer = {
+            "company": self._name(code),
+            "isins": sorted(isins),
+            "funds": _largest_first(rows, "weight_pct"),
+            "sold": _largest_first(sold, "old_weight_pct"),
+            "bonds_only": bonds_only,
+            "funds_of_funds": funds_of_funds,
+            "others": others,
+        }
+        answer.update(self._coverage(rows))
+        return answer
+
+    # The company.
+
+    def _name(self, code):
+        """Returns the name that most funds use."""
+        return self.companies[code].most_common(1)[0][0]
+
+    def _find(self, name):
+        """Returns the code of the company that a name means, and the names of the others that agree."""
+        code = issuer(name.strip().upper())
+        if readers.is_isin(name.strip().upper()) and code in self.companies:
+            return code, []
+        codes = self._codes_with(name)
+        if not codes:
+            raise sources.NotFoundError(self._not_found(name), self._similar(name))
+        codes.sort(key=lambda code: len(self.owners[code]), reverse=True)
+        code = self._best(name, codes)
+        if code == "":
+            names = [self._name(code) for code in codes]
+            raise sources.NotFoundError(f"More than one company agrees with “{name}”. Select one.", names[:10], True)
+        return code, [self._name(other) for other in codes if other != code]
+
+    def _best(self, name, codes):
+        """Returns the code of the company that the user probably means, or "" if this is not clear.
+
+        Args:
+            name: What the user typed.
+            codes: The companies that agree. The one with the most owners is the first.
+        """
+        most = max(1, len(self.owners[codes[0]]))
+        for code in codes:
+            known_name = self._name(code)
+            if _letters(known_name) == _letters(name) and _letters(name) != "".join(company_words(name)):
+                return code  # The full name, with a word such as Ltd or Inc.
+        for code in codes:
+            # “Reliance” is also an American steel company, but almost all people mean the Indian one.
+            is_large = most < MUCH_MORE_OWNERS * len(self.owners[code])
+            if is_large and company_words(self._name(code)) == company_words(name):
+                return code
+        if len(codes) == 1 or most >= MUCH_MORE_OWNERS * max(1, len(self.owners[codes[1]])):
+            return codes[0]
+        return ""
+
+    def _codes_with(self, name):
+        """Returns the companies that have all the words, or whose short form is the same: TCS, HDFCBANK."""
+        words = company_words(name)
+        if not words:
+            return []
+        short_form = "".join(words).replace("&", "")
+        is_short = len(short_form) < 3  # Then only for names with this sign: L&T is Larsen & Toubro.
+        codes = []
+        for code, names in self.companies.items():
+            for used in names:
+                if names[used] < names.total() / 10:  # A few funds still use the old name of a company.
+                    continue
+                used_words = company_words(used)
+                initials = "".join(word[0] for word in used_words)
+                if is_short and not ("&" in name and " & " in used):
+                    initials = ""
+                has_words = set(words).issubset(used_words)
+                has_short_form = short_form in (initials, "".join(used_words))
+                if has_words or has_short_form:
+                    codes.append(code)
+                    break
+        return codes
+
+    def _similar(self, name):
+        """Returns names that are almost the same. The companies with the most owners come first."""
+        text = " ".join(company_words(name))
+        starts = []
+        names = {}
+        for code in sorted(self.companies, key=lambda code: len(self.owners[code]), reverse=True):
+            key = " ".join(company_words(self._name(code)))
+            names.setdefault(key, self._name(code))
+            if len(text) > 2 and key.startswith(text):
+                starts.append(key)
+        close = difflib.get_close_matches(text, names, 3, 0.7)
+        first_words = {key.split(" ")[0]: key for key in reversed(names) if key}
+        close += [first_words[word] for word in difflib.get_close_matches(text, first_words, 3, 0.8)]
+        return [names[key] for key in dict.fromkeys(starts + close)][:5]
+
+    def _not_found(self, name):
+        coverage = self._coverage([])
+        places = [row["place"] for row in coverage["coverage"]]
+        return (
+            f"No company agrees with “{name}” in the {len(self.funds)} funds that the tool searched"
+            f" ({', '.join(places)}). Other funds can own it. Use the name of the company or the ISIN of its share."
+        )
+
+    # The funds.
+
+    def _row(self, files, code):
+        """Returns what one fund has of a company, and what its manager did."""
+        new = _only(files[0], code)
+        row = {"scheme": new["scheme"], "country": new.get("country", INDIA), "as_of": new["as_of"]}
+        row["weight_pct"] = None
+        row["change"] = None
+        if new["holdings"]:
+            row["weight_pct"] = new["holdings"][0]["weight_pct"]
+        if len(files) == 1:
+            return row
+        old = _only(files[1], code)
+        row["compared_with"] = old["as_of"]
+        found = changes(old, new)
+        if new["holdings"]:
+            row["change"] = "same"
+        for change in ("new", "exited", "added", "cut", "possible_split_or_bonus", "quantity_unknown"):
+            if found[change]:
+                row["change"] = change
+                row["quantity_change_pct"] = found[change][0].get("quantity_change_pct")
+        if row["change"] == "exited":
+            row["old_weight_pct"] = old["holdings"][0]["weight_pct"]
+        return row
+
+    # What was searched, and what was not.
+
+    def _coverage(self, owners):
+        """Counts the funds for each fund house of India, and for each other country."""
+        all_funds = {}  # A fund house or a country: the names of all its funds.
+        house_of = {}
+        for country, schemes in self.lists:
+            for scheme in schemes:
+                place = country
+                if country == INDIA:
+                    place = scheme.amc
+                    house_of[readers.key(scheme.name)] = place
+                all_funds.setdefault(place, []).append(scheme.name)
+        owner_names = [(row["country"], row["scheme"]) for row in owners]
+        places = {}
+        searched = []
+        found_names = set()
+        for files in self.funds:
+            fund = files[0]
+            country = fund.get("country", INDIA)
+            place = country
+            if country == INDIA:
+                key = readers.key(fund["scheme"])
+                place = house_of.get(key) or sources.amc_from_name(fund["scheme"]) or "Fund house not known"
+                found_names.update((key, readers.loose_key(fund["scheme"])))
+            row = places.setdefault(
+                place, {"place": place, "country": country, "searched": 0, "owners": 0, "dates": []}
+            )
+            row["searched"] += 1
+            row["dates"].append(fund["as_of"])
+            searched.append({"scheme": fund["scheme"], "country": country, "as_of": fund["as_of"]})
+            if (country, fund["scheme"]) in owner_names:
+                row["owners"] += 1
+        coverage = []
+        missing = []
+        for row in places.values():
+            dates = row.pop("dates")
+            row["oldest"] = min(dates)
+            row["newest"] = max(dates)
+            row["all"] = len(all_funds.get(row["place"], [])) or None
+            if row["country"] == INDIA and row["all"]:
+                names = self._missing(all_funds[row["place"]], found_names)
+                row["all"] = row["searched"] + len(names)  # A file can have a fund that is not in AMFI's list.
+                missing += names
+            coverage.append(row)
+        coverage.sort(key=lambda row: (row["country"] != INDIA, -row["searched"], row["place"]))
+        return {
+            "searched_count": len(self.funds),
+            "searched": sorted(searched, key=lambda row: row["scheme"]),
+            "coverage": coverage,
+            "not_searched": self._not_searched(places, all_funds),
+            "missing": sorted(missing),
+            "warnings": self._warnings(coverage),
+        }
+
+    def _not_searched(self, places, all_funds):
+        """Returns the fund houses of India and the other countries that do not have a saved fund."""
+        houses = []
+        countries = []
+        has_list = True
+        for country, schemes in self.lists:
+            if country != INDIA:
+                if country not in places:
+                    countries.append(country)
+                continue
+            has_list = len(schemes) > 0
+            houses = sorted({scheme.amc for scheme in schemes if scheme.amc not in places})
+        funds = sum(len(all_funds[house]) for house in houses)
+        return {"fund_houses": houses, "funds_of_these_houses": funds, "countries": countries, "has_list": has_list}
+
+    def _missing(self, names, found_names):
+        """Returns the names that are not in the saved funds. The spelling can be a little different."""
+        missing = []
+        for name in names:
+            if readers.key(name) not in found_names and readers.loose_key(name) not in found_names:
+                missing.append(name)
+        return missing
+
+    def _warnings(self, coverage):
+        limit = (self.today - datetime.timedelta(days=DAYS_UNTIL_OLD)).isoformat()
+        old = [row["place"] for row in coverage if row["oldest"] < limit]
+        if not old:
+            return []
+        return [f"Some files are old, so the answer can be out of date: {', '.join(old)}. Get these funds again."]
+
+
+def issuer(isin=""):
+    """Returns the part of an ISIN that is the same for all shares and bonds of a company.
+
+    India: INE002A01018 -> INE002A. USA and Canada: US02079K3059 -> US02079K. In other countries the ISIN does not show
+    the company, so this is the full ISIN.
+    """
+    if isin.startswith("IN9"):  # Shares with other rights, or not fully paid.
+        isin = "INE" + isin[3:]
+    if isin.startswith("INE"):
+        return isin[:7]
+    if isin.startswith(("US", "CA")):
+        return isin[:8]
+    return isin
+
+
+def company_words(name=""):
+    """Returns the words of the name of a company, without the words that many companies have."""
+    words = re.findall(r"[\w&]+", name.lower().replace(".", "").replace("'", ""))
+    common = ("ltd", "limited", "inc", "corp", "corporation", "co", "company", "plc", "the", "of", "and", "&")
+    return [word for word in words if word not in common]
+
+
+def _letters(text):
+    return re.sub(r"[^\w&]", "", text.lower())
+
+
+def _is_share(holding):
+    """Returns False for bonds and for funds of India."""
+    return holding["type"] != "debt" and not holding["isin"].startswith("INF")
+
+
+def _only(portfolio, code):
+    """Returns a portfolio that has only the shares of one company, as one holding."""
+    holdings = [item for item in portfolio["holdings"] if issuer(item["isin"]) == code and _is_share(item)]
+    result = {**portfolio, "holdings": []}
+    if not holdings:
+        return result
+    together = {**holdings[0], "isin": code}
+    together["weight_pct"] = round(sum(holding["weight_pct"] for holding in holdings), 2)
+    if all(holding["quantity"] is not None for holding in holdings):
+        together["quantity"] = sum(holding["quantity"] for holding in holdings)
+    result["holdings"] = [together]
+    return result
 
 
 def overlap(a, b):

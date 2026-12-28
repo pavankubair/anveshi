@@ -489,6 +489,190 @@ def test_compare_with_the_country_before_each_name(world, first, second):
     assert pair["overlap_pct"] == turned["overlap_pct"]
 
 
+def share(name, isin, pct, quantity=100, kind="equity"):
+    return {"name": name, "isin": isin, "weight_pct": pct, "quantity": quantity, "type": kind, "industry": None}
+
+
+def saved(scheme, as_of, *holdings, **more):
+    return {
+        "scheme": scheme,
+        "as_of": as_of,
+        "holdings": list(holdings),
+        "residual_pct": 0,
+        "warnings": [],
+        "other": [],
+        **more,
+    }
+
+
+REL, REL_NEW, REL_BOND, REL_US = "INE002A01018", "INE002A01026", "INE002A08534", "US7595091023"
+
+
+@pytest.fixture
+def owners(f):
+    """Saved funds of two fund houses, a list with a third fund house, and no internet."""
+    names = ("One", "Two", "Three", "Four", "Five", "Six", "Seven")
+    schemes = [sources.Scheme(f"SBI {name} Fund", "SBI Mutual Fund") for name in (*names, "Unsaved")]
+    schemes.append(sources.Scheme("DSP Old Fund", "DSP Mutual Fund"))
+    schemes += [sources.Scheme("Axis A Fund", "Axis Mutual Fund"), sources.Scheme("Axis B Fund", "Axis Mutual Fund")]
+    f.fund_list = sources.SchemeRegistry(schemes)
+    for file in list(f.store.root.glob("20*/*.json")):
+        file.unlink()
+    old, new = "2026-10-31", "2026-11-30"
+    limited = "Reliance Industries Limited"
+    for portfolio in (
+        saved("SBI One Fund", old, share(limited, REL, 5, 100)),
+        saved("SBI One Fund", new, share("Reliance Industries Ltd.", REL, 6, 112), share("Tiny", "INE999A01018", 1)),
+        saved("SBI Two Fund", old, share(limited, REL, 5, 100)),
+        saved("SBI Two Fund", new, share("Tiny", "INE999A01018", 1)),
+        saved("SBI Three Fund", old, share("Tiny", "INE999A01018", 1)),
+        saved(
+            "SBI Three Fund",
+            new,
+            share(limited, REL, 2),
+            share(limited, REL_NEW, 1.5),
+            share("Tiny", "INE999A01018", 1),
+        ),
+        saved("SBI Four Fund", new, share("8% Reliance Industries Limited 2028", REL_BOND, 9, kind="debt")),
+        saved("SBI Five Fund", new, share("SBI One Fund", "INF000A01011", 95, kind="fund")),
+        saved("SBI Six Fund", new, share(limited, REL, 9), share("Tata Consultancy Services Ltd.", "INE467B01029", 1)),
+        saved("SBI Seven Fund", new, share(limited, REL, 1), share("Larsen & Toubro Ltd.", "INE018A01030", 1)),
+        saved("DSP Old Fund", "2026-05-31", share(limited, REL, 4), share("Reliance Inc", REL_US, 0.1)),
+    ):
+        f.store.save(portfolio)
+    return f
+
+
+def test_who_owns_a_company(owners):
+    result = owners.who("reliance")
+    assert result["company"] == "Reliance Industries Limited" and result["isins"] == [REL, REL_NEW]
+    assert result["others"] == ["Reliance Inc"]
+    found = [
+        (fund["scheme"], fund["weight_pct"], fund["change"], fund.get("quantity_change_pct"))
+        for fund in result["funds"]
+    ]
+    assert found == [
+        ("SBI Six Fund", 9, None, None),
+        ("SBI One Fund", 6, "added", 12.0),
+        ("DSP Old Fund", 4, None, None),
+        ("SBI Three Fund", 3.5, "new", None),
+        ("SBI Seven Fund", 1, None, None),
+    ]
+    assert [(fund["scheme"], fund["old_weight_pct"]) for fund in result["sold"]] == [("SBI Two Fund", 5)]
+    assert result["bonds_only"] == 1 and result["funds_of_funds"] == 1
+
+
+def test_who_says_what_was_not_searched(owners):
+    result = owners.who("reliance")
+    assert result["searched_count"] == len(result["searched"]) == 8
+    places = [(row["place"], row["searched"], row["all"], row["owners"]) for row in result["coverage"]]
+    assert places == [("SBI Mutual Fund", 7, 8, 4), ("DSP Mutual Fund", 1, 1, 1)]
+    assert result["missing"] == ["SBI Unsaved Fund"]
+    assert result["not_searched"] == {
+        "fund_houses": ["Axis Mutual Fund"],
+        "funds_of_these_houses": 2,
+        "countries": ["Sweden", "USA"],
+        "has_list": True,
+    }
+    assert "old" in result["warnings"][0] and "DSP" in result["warnings"][0] and "SBI" not in result["warnings"][0]
+    owners.fund_list = sources.SchemeRegistry([])
+    assert owners.who("reliance")["not_searched"]["has_list"] is False
+
+
+@pytest.mark.parametrize(
+    "text, name",
+    [
+        (REL.lower(), "Reliance Industries Limited"),
+        ("INE002A01099", "Reliance Industries Limited"),
+        ("Reliance Industries", "Reliance Industries Limited"),
+        ("reliance inc", "Reliance Inc"),
+        ("TCS", "Tata Consultancy Services Ltd."),
+        ("tataconsultancyservices", "Tata Consultancy Services Ltd."),
+        ("l&t", "Larsen & Toubro Ltd."),
+        ("india:tcs", "Tata Consultancy Services Ltd."),
+    ],
+)
+def test_who_finds_the_company(owners, text, name):
+    assert owners.who(text)["company"] == name
+
+
+@pytest.mark.parametrize(
+    "text, options", [("relianc", True), ("lt", False), ("zzz", False), ("&", False), ("ltd", False)]
+)
+def test_who_does_not_find_a_company(owners, text, options):
+    with pytest.raises(sources.NotFoundError) as e:
+        owners.who(text)
+    assert "8 funds that the tool searched (SBI Mutual Fund, DSP Mutual Fund)" in str(e.value)
+    assert ("Reliance Industries Limited" in e.value.options) == options
+
+
+def test_who_does_not_guess_between_companies(owners):
+    owners.store.save(
+        saved(
+            "SBI Six Fund",
+            "2026-12-31",
+            share("Tata Motors", "INE155A01022", 1),
+            share("Tata Steel", "INE081A01020", 1),
+        )
+    )
+    with pytest.raises(sources.NotFoundError) as e:
+        owners.who("tata")
+    assert e.value.has_several and sorted(e.value.options) == [
+        "Tata Consultancy Services Ltd.",
+        "Tata Motors",
+        "Tata Steel",
+    ]
+
+
+def test_who_without_saved_funds(f):
+    for country in ("sweden:volvo", "usa:apple"):
+        with pytest.raises(ValueError, match="no saved funds"):
+            f.who(country)
+
+
+def test_who_searches_all_funds_in_the_swedish_file(world):
+    world.get("sweden:test sverige")
+    asked = len(world.client.asked)
+    result = world.who("sweden:volvo")
+    assert len(world.client.asked) == asked  # It does not download a file.
+    assert result["funds"][0]["weight_pct"] == 40 and result["funds"][0]["country"] == "Sweden"
+    assert [(row["place"], row["searched"], row["all"]) for row in result["coverage"]] == [("Sweden", 1, 1)]
+    assert result["not_searched"]["countries"] == [] and result["bonds_only"] == 0
+    world.get("sweden:test sverige", "2026-06")
+    assert world.who("sweden:volvo")["funds"][0]["quantity_change_pct"] == 200  # 5 shares, then 15.
+
+
+def test_funds_with_almost_the_same_name_have_their_own_file(f):
+    for name in ("Optimal", "Optimal +"):
+        f.store.save(saved(name, "2026-09-30", share("Volvo", VOLVO, 1), country="Sweden"))
+    assert f.store.find("Optimal")["scheme"] == "Optimal" and f.store.find("Optimal +")["scheme"] == "Optimal +"
+
+
+def test_who_on_the_screen(owners, monkeypatch, capsys):
+    monkeypatch.setenv("NO_COLOR", "1")
+    command = cli.WhoCommand(owners, ui.UI())
+    command.show(command.run(cli._parser().parse_args(["who", "reliance"])))
+    out, err = capsys.readouterr()
+    for text in (
+        "5 of the 8 funds",
+        "2 funds of 1 fund houses",
+        "+12.0%",
+        "7 of 8",
+        "Axis",
+        "No saved funds",
+        "sold all of it",
+    ):
+        assert text in out
+    assert "Each fund that was searched" not in out and "Similar names: Reliance Inc" in err and "old" in err
+    command.show(command.run(cli._parser().parse_args(["who", "reliance", "--searched"])))
+    out = capsys.readouterr().out
+    assert "Each fund that was searched" in out and "SBI Unsaved Fund" in out
+    owners.fund_list = sources.SchemeRegistry([])
+    command.show(command.run(cli._parser().parse_args(["who", "reliance"])))
+    out = capsys.readouterr().out
+    assert "Not known" in out and "all funds in the official lists were searched" not in out
+
+
 def test_a_country_and_a_symbol_of_india(world, monkeypatch):
     monkeypatch.setattr(world.exchange, "quote", lambda code: {"isin": "INF000B01019"} if code == "LIQUID" else None)
     assert world.find("India:liquid").name == "Example Large Cap Fund"
@@ -1727,13 +1911,17 @@ def test_mcp_over_stdio(f):
                 ("get_fund", {"fund": "example"}),
                 ("check_setup", {"available_tools": ["kite"]}),
                 ("compare_funds", {"funds": ["example flexi", "example large"], "month": "2026-11"}),
+                ("who_owns", {"company": "bank", "top": 1}),
             ):
                 out.append(json.loads((await s.call_tool(name, args)).content[0].text))
             return tools, out
 
-    tools, (got, choose, setup, both) = asyncio.run(asyncio.wait_for(go(), 60))
+    tools, (got, choose, setup, both, who) = asyncio.run(asyncio.wait_for(go(), 60))
+    assert who["status"] == "ok" and who["funds_total"] == 2 and len(who["funds"]) == 1 and "searched" not in who
+    assert who["not_searched"]["countries"] == ["Sweden", "USA"]
     assert set(tools) == {
         "get_fund",
+        "who_owns",
         "fund_changes",
         "compare_funds",
         "portfolio_lookthrough",

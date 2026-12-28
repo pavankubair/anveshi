@@ -170,6 +170,19 @@ class Sweden:
         self.store.save(found)
         return found
 
+    def save_all(self):
+        """Saves the portfolios of all funds in the two newest zip files that are here. It does not download a file."""
+        for quarter in self._saved_quarters()[:2]:
+            data = self._zip(quarter)
+            marker = f"sweden-{quarter}-all.json"  # It says that this file was read.
+            if readers.read_json(self.store.root / marker) == {"bytes": len(data)}:
+                continue
+            for root in _files(data):
+                found = read_portfolio(root)
+                found["source_url"] = PAGE
+                self.store.save(found)
+            self.store.write(marker, {"bytes": len(data)})
+
     def about(self, scheme):
         """Returns the fee, the size, the benchmark and the risk of a fund."""
         return read_facts(self._read(scheme, ""))
