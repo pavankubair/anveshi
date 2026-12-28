@@ -5,6 +5,12 @@ Type the name of an Indian mutual fund or ETF. Anveshi shows you what is inside 
 It is free, and it works on **Windows, macOS and Linux**. You do not need an account, a broker or a login. It only
 **shows** information: it cannot buy, sell or move your money.
 
+It shows the holdings, the industries, the NAV, the expense ratio, what the fund manager bought and sold, and the overlap
+of 2 to 5 funds. The facts come from the monthly portfolio files of the fund houses (AMCs), AMFI, NSE and BSE. AI
+assistants such as Claude can use it too, as an MCP server.
+
+<!-- mcp-name: io.github.pavankubair/anveshi -->
+
 | I want to | Go to |
 |---|---|
 | Install it | [Getting started](#getting-started): [Windows](#windows), [macOS](#macos), [Linux](#linux) |
@@ -62,7 +68,7 @@ For Windows 10 and 11.
 <!-- install: windows -->
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-& "$HOME\.local\bin\uv.exe" tool install --force --python 3.13 --with pip "anveshi[mcp] @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
+& "$HOME\.local\bin\uv.exe" tool install --force --python 3.13 --with pip "anveshi @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
 & "$HOME\.local\bin\anveshi.exe" web --add-to-menu
 ```
 
@@ -87,7 +93,7 @@ text opens.
 <!-- install: macos -->
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-~/.local/bin/uv tool install --force --python 3.13 --with pip "anveshi[mcp] @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
+~/.local/bin/uv tool install --force --python 3.13 --with pip "anveshi @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
 ~/.local/bin/anveshi web --add-to-menu
 ```
 
@@ -119,7 +125,7 @@ is normal.
 <!-- install: linux -->
 ```bash
 python3 -m venv ~/anveshi-app
-~/anveshi-app/bin/pip install "anveshi[mcp] @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
+~/anveshi-app/bin/pip install "anveshi @ https://github.com/pavankubair/anveshi/archive/refs/heads/main.zip"
 mkdir -p ~/.local/bin
 ln -sf ~/anveshi-app/bin/anveshi ~/anveshi-app/bin/anveshi-mcp ~/.local/bin/
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
@@ -366,24 +372,37 @@ The first scan needs the internet once, to download a language file. Compare the
 
 ### Use it with an AI assistant
 
-Anveshi can give its answers to Claude Code as an MCP server. Install Anveshi first, then run one command.
+Anveshi can give its answers to an AI assistant as an MCP server. The command `anveshi mcp` is the server, and the
+assistant starts it itself.
+
+**Claude Code.** [Install Anveshi](#getting-started) first, then run one command.
 
 On macOS and Linux:
 
 ```bash
-claude mcp add --scope user anveshi -- ~/.local/bin/anveshi-mcp
+claude mcp add --scope user anveshi -- ~/.local/bin/anveshi mcp
 ```
 
 On Windows:
 
 ```powershell
-claude mcp add --scope user anveshi -- "$HOME\.local\bin\anveshi-mcp.exe"
+claude mcp add --scope user anveshi -- "$HOME\.local\bin\anveshi.exe" mcp
 ```
 
 Start Claude Code and ask, for example: "What does ICICI Prudential Multicap own?"
 
 Tools: `get_fund`, `about_fund`, `fund_changes`, `compare_funds`, `exchange_price`, `portfolio_lookthrough`,
 `read_fund_document`, `read_holding_statement`, `import_file`, `check_setup`.
+
+**Claude Desktop, Cursor and other assistants.** Add this to the file with their MCP servers. If the assistant does not
+find `anveshi`, use the full path of the command. `anveshi doctor` shows it.
+
+```json
+{"mcpServers": {"anveshi": {"command": "anveshi", "args": ["mcp"]}}}
+```
+
+If you have [uv](https://docs.astral.sh/uv/), you do not have to install Anveshi: use the command `uvx` with
+`["anveshi", "mcp"]`.
 
 **Skill (optional).** It tells Claude Code how to use the `anveshi` command. Copy the folder `skills/anveshi` of this
 project into the folder `.claude/skills` in your home folder.
@@ -676,9 +695,13 @@ macOS and Linux, and it runs the installation boxes of this page on a new comput
 ### Publish a version
 
 Change the version in `__init__.py`, `pyproject.toml` and this file, merge that into `main`, then run
-`gh release create v0.17.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
+`gh release create v0.18.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
 
-### Status: version 0.17.0, prototype
+GitHub then sends the version to [PyPI](https://pypi.org/project/anveshi/) and to the
+[MCP Registry](https://registry.modelcontextprotocol.io): see `.github/workflows/publish.yml`. A version number can be used
+only one time there.
+
+### Status: version 0.18.0, prototype
 
 GitHub tests each change on Windows, macOS and Linux. On 28 December 2026, real funds of ICICI Prudential, Parag Parikh,
 SBI and Zerodha also worked on Windows and macOS there. Tell us if something looks wrong on your computer.
@@ -697,5 +720,5 @@ For the state of each fund house, see [Which fund houses work?](#which-ones-work
 
 ## Licence
 
-MIT. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for adapted code and libraries.
+MIT. See [THIRD_PARTY_NOTICES.md](https://github.com/pavankubair/anveshi/blob/main/THIRD_PARTY_NOTICES.md) for adapted code and libraries.
 This is research software, not investment advice.

@@ -4,21 +4,37 @@ build-backend = "hatchling.build"
 
 [project]
 name = "anveshi"
-version = "0.17.0"
-description = "Anveshi: Find your fund. Give a fund name, get its official facts. CLI, MCP server and agent skill for Indian mutual funds and ETFs."
+version = "0.18.0"
+description = "See what is inside any Indian mutual fund or ETF, and how much your funds overlap. From a fund name to official facts: command line, browser page and MCP server."
 readme = "README.md"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 license = "MIT"
 requires-python = ">=3.10"
-keywords = ["mutual-funds", "etf", "portfolio", "mcp", "india", "amfi", "overlap"]
-dependencies = ["openpyxl>=3.1", "xlrd>=2.0", "defusedxml>=0.7", "requests>=2.31", "liteparse>=2.23"]
+keywords = [
+  "mutual-funds", "mutual-fund", "india", "etf", "amfi", "sebi", "nse", "portfolio-overlap", "holdings",
+  "personal-finance", "mcp", "mcp-server", "claude",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "Intended Audience :: End Users/Desktop",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Office/Business :: Financial :: Investment",
+]
+dependencies = ["openpyxl>=3.1", "xlrd>=2.0", "defusedxml>=0.7", "requests>=2.31", "liteparse>=2.23", "mcp>=1.2"]
 
 [project.optional-dependencies]
-mcp = ["mcp>=1.2"]
-dev = ["pytest>=8", "mcp>=1.2", "ruff>=0.14", "pywinpty>=2; sys_platform == 'win32'"]
+mcp = []  # Not necessary since version 0.18.0. Older installation steps still use this name.
+dev = ["pytest>=8", "ruff>=0.14", "pywinpty>=2; sys_platform == 'win32'"]
 
 [project.urls]
-Repository = "https://github.com/pavankubair/anveshi"
+Homepage = "https://github.com/pavankubair/anveshi"
+Issues = "https://github.com/pavankubair/anveshi/issues"
+Releases = "https://github.com/pavankubair/anveshi/releases"
 
 [project.scripts]
 anveshi = "anveshi.cli:main"
