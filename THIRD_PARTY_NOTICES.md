@@ -42,7 +42,7 @@ These are installed separately and are not included in this repository.
 | requests | Apache-2.0 |
 | liteparse (reads PDFs; uses Tesseract for OCR) | Apache-2.0 |
 | certifi (used by requests) | MPL-2.0 |
-| mcp (optional) | MIT |
+| mcp | MIT |
 
 ## Data
 
