@@ -3026,6 +3026,44 @@ def test_wait_for_a_file(hdfc):
     assert hdfc.store.check_files()["damaged"] == []
 
 
+def nippon_step(tmp_path, *months):
+    """Nippon India shows the links on a page, and robots.txt does not permit the files."""
+    links = "".join(f'<a href="/F/NIMF-MONTHLY-PORTFOLIO-{month}.xls">x</a>' for month in months)
+    site = Web({sources.NAV_FILE: NAV, "https://mf.nipponindiaim.com/investor": links})
+    get = site.request
+
+    def request(method, url, **more):
+        if "/F/" in url:
+            raise sources.RefusedError("mf.nipponindiaim.com does not permit automated access (robots.txt)")
+        return get(method, url, **more)
+
+    site.request = request
+    return step_of(tool(tmp_path, site), "nippon large cap")
+
+
+def test_the_user_gets_the_address_of_the_file(tmp_path):
+    step = nippon_step(tmp_path, "30-Nov-26", "31-Oct-26")
+    assert (
+        step.link == "https://mf.nipponindiaim.com/F/NIMF-MONTHLY-PORTFOLIO-30-Nov-26.xls" and step.month == "2026-11"
+    )
+    assert f"the download starts: {step.link}" in str(step) and "If it does not start, open https://mf." in str(step)
+    step = nippon_step(tmp_path, "31-Oct-26")  # November is not published yet.
+    assert step.link.endswith("31-Oct-26.xls") and step.month == "2026-10" and "month of Oct 2026" in step.file
+
+
+def test_no_address_without_a_yes(tmp_path, monkeypatch):
+    step = nippon_step(tmp_path, "30-Nov-26")
+    opened = []
+    monkeypatch.setattr(web.DownloadWindow, "open", lambda self, page, link: opened.append((page, link)) or True)
+    monkeypatch.setattr(cli, "MINUTES_TO_WAIT", 0)
+    f = tool(tmp_path, Web({}))
+    monkeypatch.setattr(ui.UI, "ask", lambda self, question: False)
+    assert not cli._get_file(f, ui.UI(), step) and opened == []
+    monkeypatch.setattr(ui.UI, "ask", lambda self, question: "download the file now" in question)
+    cli._get_file(f, ui.UI(), step)
+    assert opened == [(step.page, step.link)]
+
+
 def test_the_user_sees_which_file_to_select():
     step = sources.UserStepError("Nippon India Mutual Fund", "2026-11", "x", "https://x", "Nippon India Large Cap Fund")
     assert "2. Download “Monthly portfolio for the month of Nov 2026”. It is an Excel file." in str(step)
@@ -3087,7 +3125,8 @@ def test_the_settings_of_the_window(tmp_path, monkeypatch, name):
     monkeypatch.setattr(web.time, "sleep", lambda seconds: None)
     window = web.DownloadWindow(tmp_path / "data")
     assert not window.open("") and started == []
-    assert window.open("https://www.example.com/") and started[0][-1] == "https://www.example.com/"
+    assert window.open("https://www.example.com/", "https://www.example.com/a.xls")
+    assert started[0][-2:] == ["https://www.example.com/", "https://www.example.com/a.xls"]
     if name == "firefox":
         lines = (window.settings / "user.js").read_text("utf-8")
         assert json.dumps(str(window.folder)) in lines and 'folderList", 2' in lines
@@ -3130,7 +3169,7 @@ def test_a_browser_of_ubuntu_cannot_write_in_a_hidden_folder(tmp_path, monkeypat
 
 @pytest.mark.skipif(not os.environ.get("ANVESHI_TEST_BROWSER"), reason="It opens a real browser")
 def test_a_real_browser_saves_in_the_folder(tmp_path):
-    """The page downloads the file itself. A real page waits for the click of the user."""
+    """The window gets a page and the address of a file. The file must not go to the downloads of this computer."""
     file = book(sheet(*FLEXI))
 
     class Site(http.server.BaseHTTPRequestHandler):
@@ -3144,13 +3183,14 @@ def test_a_real_browser_saves_in_the_folder(tmp_path):
                 return
             self.send_header("Content-Type", "text/html")
             self.end_headers()
-            self.wfile.write(b"<a id=a href=/p.xls>file</a><script>setTimeout(() => a.click(), 500)</script>")
+            self.wfile.write(b"The official page")
 
     site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
     threading.Thread(target=site.serve_forever, daemon=True).start()
     window = web.DownloadWindow(tmp_path / "data")
     print(window.program, window.folder)
-    assert window.open(f"http://127.0.0.1:{site.server_port}/")
+    address = f"http://127.0.0.1:{site.server_port}/"
+    assert window.open(address, f"{address}p.xls")
     end = time.monotonic() + 60
     names = []
     while names != ["NIMF-MONTHLY-PORTFOLIO-30-Nov-26.xls"] and time.monotonic() < end:

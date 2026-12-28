@@ -79,6 +79,7 @@ class Anveshi:
         self.fund_list = None
         self.countries = [sweden.Sweden(client, store), usa.Usa(client, store, today)]  # Countries other than India.
         self.foreign_lists = {}  # Name of the country: its list of funds.
+        self.refused_link = ""  # The last file that a website does not give to programs.
         self.without_date = []  # Funds in the last file that have no date, so they are not saved.
 
     def set_email(self, address=""):
@@ -301,6 +302,7 @@ class Anveshi:
         if scheme.country:
             return self._get_foreign(scheme, month)
         months = self._months_to_try(month)
+        self.refused_link = ""
         first_problem = ""
         for candidate in months:
             found = self.store.find(scheme.name, candidate)
@@ -308,6 +310,8 @@ class Anveshi:
             is_refused = "permit" in first_problem
             if found is None and not is_refused:
                 found, problem = self._download(scheme, candidate)
+                if self.refused_link:  # This month is published, and only a person can get its file.
+                    month = candidate
                 if first_problem == "":
                     first_problem = problem
             if found is None:
@@ -321,7 +325,7 @@ class Anveshi:
         if first_problem == "":
             first_problem = "the official page does not show a file for this fund that the tool can read"
         page = sources.AMC_PAGES.get(scheme.amc)
-        raise sources.UserStepError(scheme.amc, months[0], first_problem, page, scheme.name)
+        raise sources.UserStepError(scheme.amc, month or months[0], first_problem, page, scheme.name, self.refused_link)
 
     def _get_foreign(self, scheme, month):
         """Returns the portfolio of a fund of another country."""
@@ -375,6 +379,11 @@ class Anveshi:
             months.append(add_months(this_month, -months_ago))
         return months
 
+    def _keep_link(self, url, problem):
+        """Keeps the address of the first file that only a person can get."""
+        if "permit" in problem and url.startswith("https://") and self.refused_link == "":
+            self.refused_link = url
+
     def _download(self, scheme, month):
         """Downloads files until one contains the fund.
 
@@ -406,6 +415,7 @@ class Anveshi:
             except (sources.RefusedError, readers.ParseError) as e:
                 if first_problem == "":
                     first_problem = str(e)
+                self._keep_link(url, str(e))
                 continue
             found = self.store.find(scheme.name, month)
             if found is not None:

@@ -90,10 +90,12 @@ class UserStepError(RuntimeError):
         page: Address of the official page, or None.
         scheme: Name of the fund.
         file: Which file to download, for the user.
+        link: Address of the file itself, if the official page shows it. Programs may not get it, but the user can.
     """
 
-    def __init__(self, amc="", month="", reason="", page="", scheme=""):
+    def __init__(self, amc="", month="", reason="", page="", scheme="", link=""):
         self.amc = amc
+        self.link = link
         self.scheme = scheme
         self.month = month
         self.reason = reason
@@ -106,11 +108,15 @@ class UserStepError(RuntimeError):
         first = f"Open the website of {amc}."
         if page:
             first = f"Open this page: {page}"
+        second = f"Download {self.file}."
+        if link:
+            first = f"Open this address in your browser, and the download starts: {link}"
+            second = f"If it does not start, open {page} and download {self.file}."
         super().__init__(
             f"The tool did not get the file from {amc}.\n"
             f"Reason: {reason}.\n"
             f"1. {first}\n"
-            f"2. Download {self.file}.\n"
+            f"2. {second}\n"
             "3. Run this command: anveshi import FILE"
         )
 

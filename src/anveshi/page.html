@@ -399,18 +399,22 @@ function showProblem(name, answer, next = () => addFund(name)) {
 
 // The tool did not get the file. The user downloads it in a window that saves files in the folder of the tool.
 function showStep(name, step, next) {
-  const status = make("p", { "aria-live": "polite" }, "Then click the download there. Anveshi sees the file and continues by itself.");
-  const page = make("button", { type: "button", class: "action" }, `Open the page of ${step.amc}`);
+  const status = make("p", { "aria-live": "polite" }, "Anveshi sees the file and continues by itself.");
+  const text = step.link ? "Download the file" : `Open the page of ${step.amc}`;
+  const page = make("button", { type: "button", class: "action" }, text);
+  const address = step.link || step.page;
+  const waiting = step.link ? "The download starts by itself. If not, click it in the window that opened."
+    : "Download the file in the window that opened.";
   const isHere = () => dialog.open && status.isConnected;
   page.addEventListener("click", async () => {
     page.disabled = true;
     let answer = await ask("wait", { start: true });
-    if (!answer.error && !answer.has_window && step.page && step.page.startsWith("https://")) {
-      page.replaceWith(make("a", { href: step.page, target: "_blank", rel: "noopener noreferrer" },
-        "Open this page. It opens in a new tab."));
+    if (!answer.error && !answer.has_window && address && address.startsWith("https://")) {
+      page.replaceWith(make("a", { href: address, target: "_blank", rel: "noopener noreferrer" },
+        "Open this address. It opens in a new tab."));
     }
     while (!answer.error && !answer.found && isHere()) {
-      const place = answer.has_window ? "Download the file in the window that opened." : `Anveshi waits for the file in ${answer.folder}.`;
+      const place = answer.has_window ? waiting : `Anveshi waits for the file in ${answer.folder}.`;
       status.textContent = answer.message || `${place} Anveshi sees it and continues by itself.`;
       await new Promise((ready) => setTimeout(ready, 1000));
       if (isHere()) {
@@ -438,7 +442,7 @@ function showStep(name, step, next) {
   openDialog(frame(`${name}: you must get this file yourself`,
     make("p", {}, `The tool did not get the file from ${step.amc}.`),
     make("p", { class: "warning" }, `Reason: ${step.reason}.`),
-    make("p", {}, `Download ${step.file}. The fund is ${step.scheme}.`), page,
+    make("p", {}, `You need ${step.file}. The fund is ${step.scheme}.`), page,
     status, make("p", {}, "Does this not work? Then bring the file here:"), drop, closeButton("Back")));
 }
 

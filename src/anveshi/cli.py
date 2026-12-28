@@ -1093,10 +1093,12 @@ class FullScreen:
         window = web.DownloadWindow(self.tool.store.root)
         wait = core.FileWait(self.tool, step, window.folder)
         place = "Download the file in the window that opened"
-        if not window.open(step.page):
+        if step.link:
+            place = "The download starts by itself. If not, click it in the window that opened"
+        if not window.open(step.page, step.link):
             place = f"Anveshi waits for the file in {wait.folder}"
-            if step.page:
-                webbrowser.open(step.page)
+            if step.link or step.page:
+                webbrowser.open(step.link or step.page)
         while not wait.look():
             state = [["Now", wait.message or place], ["Keys", "Escape: back"]]
             self.screen.draw(self.ui.facts_lines(title, [*rows, *state]))
@@ -2198,17 +2200,23 @@ def _ask_email(tool, look):
 
 def _get_file(tool, look, step):
     """Opens the official page, and waits until the user has the file. Returns False if the user does not want this."""
-    if not look.ask("Or do you want Anveshi to open this page, wait for the file and read it?"):
+    question = "Or do you want Anveshi to open this page, wait for the file and read it?"
+    if step.link:
+        question = "Or do you want to download the file now? Anveshi opens this address for you, and reads the file."
+    if not look.ask(question):
         return False
     window = web.DownloadWindow(tool.store.root)
     wait = core.FileWait(tool, step, window.folder)
-    if window.open(step.page):
+    if window.open(step.page, step.link):
         look.info("Anveshi opened the official page in its own window. A file from there comes directly to Anveshi.")
     else:
-        if step.page:
-            webbrowser.open(step.page)
+        if step.link or step.page:
+            webbrowser.open(step.link or step.page)
         look.info(f"Anveshi waits for the file in {wait.folder}.")
-    look.info(f"Download {step.file}. The fund is {step.scheme}.")
+    if step.link:
+        look.info(f"The download starts by itself. If not, download {step.file}.")
+    else:
+        look.info(f"Download {step.file}. The fund is {step.scheme}.")
     look.info("To stop, press Ctrl and C.")
     message = ""
     end = time.monotonic() + MINUTES_TO_WAIT * 60

@@ -107,6 +107,7 @@ class WebApp:
                     "month": e.month,
                     "scheme": e.scheme,
                     "file": e.file,
+                    "link": e.link,
                 }
                 return 409, {"error": str(e), "step": step}
             except sources.EmailNeededError as e:
@@ -158,7 +159,7 @@ class WebApp:
         if data.get("start") and self.step is not None:
             self.window = DownloadWindow(self.tool.store.root)
             self.file_wait = core.FileWait(self.tool, self.step, self.window.folder)
-            self.has_window = self.window.open(self.step.page)
+            self.has_window = self.window.open(self.step.page, self.step.link)
         if self.file_wait is None:
             raise ValueError("Ask for the fund again")
         is_found = self.file_wait.look()
@@ -403,22 +404,29 @@ class DownloadWindow:
                     return str(place / program)
         return ""
 
-    def open(self, page=""):
-        """Opens an official page.
+    def open(self, page="", link=""):
+        """Opens an official page. Call this only if the user asked for it.
+
+        Args:
+            page: Address of the page.
+            link: Address of the file itself, if it is known. It opens next to the page, and the download starts.
 
         Returns:
             False if this is not possible. Then the user needs the usual browser.
         """
         if not self.program or not page:
             return False
+        addresses = [page]
+        if link:
+            addresses.append(link)
         self.folder.mkdir(parents=True, exist_ok=True)
         if self.is_firefox:
             self._set_firefox()
-            command = [self.program, "-no-remote", "-profile", str(self.settings), page]
+            command = [self.program, "-no-remote", "-profile", str(self.settings), *addresses]
         else:
             self._set_chrome()
             options = ["--no-first-run", "--no-default-browser-check", "--new-window"]
-            command = [self.program, f"--user-data-dir={self.settings}", *options, page]
+            command = [self.program, f"--user-data-dir={self.settings}", *options, *addresses]
         quiet = subprocess.DEVNULL
         try:
             self.process = subprocess.Popen(command, stdin=quiet, stdout=quiet, stderr=quiet, start_new_session=True)

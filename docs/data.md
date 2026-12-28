@@ -60,6 +60,9 @@ this. Anveshi then shows you a web address. You can get the file yourself.
    file. The page can also have a **factsheet** (PDF): this is another document.
 3. Anveshi gets the file, closes the window, and shows your answer.
 
+For Nippon India, step 2 is not necessary: the official page shows the address of the file, so the download starts when you
+say yes. Anveshi does not do this without your yes, and never in a script.
+
 Most fund houses publish the file about ten days after the end of the month. You do this one time for each file.
 
 **Where the file goes:** directly to Anveshi, in the folder `.anveshi/files` in your home folder. It does not go to your
