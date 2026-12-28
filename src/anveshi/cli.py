@@ -890,6 +890,7 @@ class HelpCommand(Command):
         if result["topic"]:
             self._show_one(result["topic"], parser.commands[result["topic"]])
             return
+        self.ui.facts("What you can ask", [[row[0], row[1]] for row in core.QUESTIONS])
         self.ui.facts(
             "Anveshi: Find your fund",
             [
@@ -2251,6 +2252,9 @@ def _run(options, look):
         command.show(result)
         for note in tool.notes:
             look.warning(note)
+        questions = core.other_questions(options.command)
+        if questions:
+            look.facts("You can also ask", questions)
         look.text(f"\n{anveshi.PERSONAL_USE}")
     if command.succeeded(result):
         return 0

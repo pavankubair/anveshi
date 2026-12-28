@@ -1,13 +1,15 @@
 ---
 name: anveshi
-description: Get official facts on a mutual fund or ETF of India, Sweden or the USA from its name. Use for holdings, sectors, NAV, expense ratio, returns, risk, monthly changes, overlap or closing price.
+description: Official facts on mutual funds and ETFs of India, Sweden and the USA. Use when the user asks what is inside a fund, if two funds overlap or are almost the same, what a fund manager bought or sold, which funds own a company, or about the NAV, expense ratio, returns, risk or closing price of a fund or ETF.
 ---
 
 # Anveshi: Find your fund
 
 A fund name is sufficient. Do not ask for a file, a broker login or a portfolio first.
 
-If the `anveshi` MCP tools are available, use them. Otherwise use the `anveshi` command. If neither is available, tell the user how to install it (see the project README).
+If the `anveshi` MCP tools are available, use them. Otherwise use the `anveshi` command. If neither is available, for example in Claude on the web or on a phone, say that Anveshi runs on a computer (Windows, macOS or Linux), and give the link to the installation: https://github.com/pavankubair/anveshi/blob/main/docs/install.md. Then help without it if you can, and say that the facts are not from Anveshi.
+
+If the user asks what Anveshi can do, use the tool `what_anveshi_can_do`, or run `anveshi help`.
 
 ## Answer a question
 

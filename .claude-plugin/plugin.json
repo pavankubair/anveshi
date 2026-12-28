@@ -1,0 +1,37 @@
+{
+  "name": "anveshi",
+  "displayName": "Anveshi: Find your fund",
+  "version": "0.22.0",
+  "description": "Look inside mutual funds and ETFs of India, Sweden and the USA from official files: what a fund owns, if two funds are almost the same, what the manager bought and sold, which funds own a company, and what a fund costs.",
+  "author": {
+    "name": "Pavan Kubair",
+    "url": "https://github.com/pavankubair"
+  },
+  "icon": ".claude-plugin/icon.png",
+  "homepage": "https://github.com/pavankubair/anveshi",
+  "repository": "https://github.com/pavankubair/anveshi",
+  "license": "MIT",
+  "keywords": [
+    "mutual-funds",
+    "etf",
+    "india",
+    "sweden",
+    "usa",
+    "portfolio-overlap",
+    "holdings",
+    "amfi",
+    "personal-finance"
+  ],
+  "documentationUrl": "https://github.com/pavankubair/anveshi/blob/main/docs/guide.md",
+  "supportUrl": "https://github.com/pavankubair/anveshi/issues",
+  "privacyPolicyUrl": "https://github.com/pavankubair/anveshi/blob/main/docs/data.md#privacy-policy",
+  "mcpServers": {
+    "anveshi": {
+      "command": "uvx",
+      "args": [
+        "anveshi==0.22.0",
+        "mcp"
+      ]
+    }
+  }
+}

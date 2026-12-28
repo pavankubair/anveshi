@@ -1,0 +1,15 @@
+{
+  "name": "anveshi",
+  "owner": {
+    "name": "Pavan Kubair",
+    "url": "https://github.com/pavankubair"
+  },
+  "description": "Anveshi: Find your fund",
+  "plugins": [
+    {
+      "name": "anveshi",
+      "source": "./",
+      "description": "Look inside mutual funds and ETFs of India, Sweden and the USA from official files: what a fund owns, if two funds are almost the same, what the manager bought and sold, which funds own a company, and what a fund costs."
+    }
+  ]
+}

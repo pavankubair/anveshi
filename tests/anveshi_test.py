@@ -2036,6 +2036,8 @@ def test_mcp_over_stdio(f):
 
     f.store.save_list(datetime.date.today().isoformat(), f.registry().schemes)
 
+    prompts = []
+
     async def go():
         params = StdioServerParameters(
             command=sys.executable, args=["-m", "anveshi.cli", "--data", str(f.store.root), "mcp"], env=dict(os.environ)
@@ -2043,11 +2045,12 @@ def test_mcp_over_stdio(f):
         async with stdio_client(params) as streams, ClientSession(streams[0], streams[1]) as s:
             await s.initialize()
             tools = {t.name: t for t in (await s.list_tools()).tools}
+            prompts.extend(prompt.name for prompt in (await s.list_prompts()).prompts)
             out = []
             for name, args in (
                 ("get_fund", {"fund": "example flexi", "month": "2026-11"}),
                 ("get_fund", {"fund": "example"}),
-                ("check_setup", {"available_tools": ["kite"]}),
+                ("what_anveshi_can_do", {"available_tools": ["kite"]}),
                 ("compare_funds", {"funds": ["example flexi", "example large"], "month": "2026-11"}),
                 ("who_owns", {"company": "bank", "top": 1}),
             ):
@@ -2064,7 +2067,7 @@ def test_mcp_over_stdio(f):
         "compare_funds",
         "portfolio_lookthrough",
         "import_file",
-        "check_setup",
+        "what_anveshi_can_do",
         "about_fund",
         "exchange_price",
         "read_holding_statement",
@@ -2073,7 +2076,58 @@ def test_mcp_over_stdio(f):
     assert got["status"] == "ok" and got["holdings"][0]["isin"] == BANK
     assert choose["status"] == "choose" and len(choose["options"]) == 4
     assert both["pairs"][0]["overlap_pct"] == 30 and both["shared_total"] == 1
-    assert "personal" in got["use"] and setup["ready"] and setup["optional"][0]["found"] == ["kite"]
+    assert "personal" in got["use"]
+    assert setup["setup"]["ready"] and setup["setup"]["optional"][0]["found"] == ["kite"]
+    assert "advice" in setup["does_not_have"] and {row["tool"] for row in setup["questions"]} <= set(tools)
+    assert got["also_possible"][0][0] == "Are two funds almost the same?" and len(prompts) == 5
+    for name, tool_ in tools.items():
+        # An assistant selects a tool by these texts, and the directory of Claude refuses a tool without them.
+        hints = tool_.annotations.model_dump(by_alias=True)
+        assert tool_.title and hints["destructiveHint"] is False, name
+        assert hints["readOnlyHint"] is (name != "import_file"), name
+        assert "Use this" in tool_.description and len(tool_.description) < 2000, name
+
+
+def test_the_descriptions_for_assistants():
+    from anveshi import mcp_server
+
+    start = mcp_server.INSTRUCTIONS[:700]  # Some assistants read only the start.
+    for word in ("mutual funds", "ETF", "India", "Sweden", "USA", "overlap", "bought and sold", "own a company"):
+        assert word in start
+    assert len(mcp_server.INSTRUCTIONS) < 2000
+    for text in mcp_server.INSTRUCTIONS.split("."):  # The directories do not permit a text that pushes the assistant.
+        assert not re.search(r"\b(always use|must use|prefer|instead of other|never use)\b", text, re.I)
+
+
+def test_all_places_have_this_version():
+    root = pathlib.Path(__file__).parent.parent
+    plugin = json.loads((root / ".claude-plugin/plugin.json").read_text("utf-8"))
+    version = anveshi.__version__
+    assert plugin["version"] == version and plugin["mcpServers"]["anveshi"]["args"] == [f"anveshi=={version}", "mcp"]
+    assert f'version = "{version}"' in (root / "pyproject.toml").read_text("utf-8")
+    assert f"Version {version}" in (root / "README.md").read_text("utf-8")
+    assert f"v{version} " in (root / "CONTRIBUTING.md").read_text("utf-8")
+    assert (root / plugin["icon"]).exists() and (root / "skills/anveshi/SKILL.md").exists()
+
+
+def test_each_question_in_the_help_is_a_command():
+    parser = cli._parser()
+    for question, example, command, _ in core.QUESTIONS:
+        words = shlex.split(example)
+        assert question.endswith("?") and words[0] == "anveshi" and parser.parse_args(words[1:]).command == command
+        assert len(core.other_questions(command)) in (0, 2)
+    assert core.other_questions("doctor") == []
+
+
+def test_the_terminal_shows_what_else_is_possible(f, monkeypatch, capsys):
+    monkeypatch.setattr(core, "Anveshi", lambda store: f)
+    data = ["--data", str(f.store.root)]
+    command = ["get", "example flexi", "--month", "2026-11"]
+    assert cli.main([*data, *command]) == 0
+    out = capsys.readouterr().out
+    assert "You can also ask" in out and "anveshi compare" in out
+    assert cli.main([*data, "--json", *command]) == 0
+    assert "also ask" not in capsys.readouterr().out
 
 
 def test_selftest_reports_every_fault(tmp_path, capsys, monkeypatch):

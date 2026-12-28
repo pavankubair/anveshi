@@ -76,8 +76,8 @@ macOS and Linux, and it runs the installation boxes of `docs/install.md` on a ne
 
 ## Publish a version
 
-Change the version in `__init__.py`, `pyproject.toml` and `README.md`, merge that into `main`, then run
-`gh release create v0.21.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
+Change the version in `__init__.py`, `pyproject.toml`, `README.md` and `.claude-plugin/plugin.json` (two times), merge that into `main`, then run
+`gh release create v0.22.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
 
 GitHub then sends the version to [PyPI](https://pypi.org/project/anveshi/) and to the
 [MCP Registry](https://registry.modelcontextprotocol.io): see `.github/workflows/publish.yml`. A version number can be used

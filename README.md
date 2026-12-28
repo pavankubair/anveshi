@@ -94,10 +94,14 @@ result in a script. `anveshi help` shows all commands.
 **3. Or let an AI assistant ask**
 
 ```bash
-claude mcp add --scope user anveshi -- uvx anveshi mcp
+claude plugin marketplace add pavankubair/anveshi
+claude plugin install anveshi@anveshi
 ```
 
-For Claude Desktop, Cursor and others, see [AI assistants](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md#ai-assistants).
+Then ask as you talk: "Is my SBI Large Cap fund almost the same as DSP Large Cap?", "Which funds own Reliance?" or "What can
+Anveshi do?"
+
+For Cursor and other assistants, see [AI assistants](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md#ai-assistants).
 
 ## Documentation
 
@@ -110,7 +114,7 @@ For Claude Desktop, Cursor and others, see [AI assistants](https://github.com/pa
 
 ## Status
 
-Anveshi is young. Version 0.21.0 covers India, and adds Sweden and the USA. Some fund houses in India permit
+Anveshi is young. Version 0.22.0 covers India, and adds Sweden and the USA. Some fund houses in India permit
 only people to download their files, not programs. For these, Anveshi gives you the official link, and you add the file:
 see [which ones work](https://github.com/pavankubair/anveshi/blob/main/docs/data.md#fund-houses-in-india).
 

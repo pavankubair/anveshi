@@ -93,7 +93,7 @@ The fee is different too: `anveshi about avanza zero` shows 0% each year, and `a
 ### USA: how much of VTI is already in VOO?
 
 The first time, Anveshi asks for your email address. The SEC, the source of American funds, wants a contact address from each
-program. Anveshi sends it only to the SEC: see [your privacy](data.md#your-data-and-your-privacy).
+program. Anveshi sends it only to the SEC: see [your privacy](data.md#privacy-policy).
 
 VOO follows the 500 largest companies, and VTI the whole American market. You can use their symbols.
 
@@ -396,9 +396,28 @@ document after OCR.
 
 ## AI assistants
 
-Anveshi is an MCP server: an assistant can ask it, and give you the answer in its own words.
+Anveshi is an MCP server: an assistant can ask it, and give you the answer in its own words. You ask as you talk:
 
-**Claude Code**
+- "What is inside Parag Parikh Flexi Cap?"
+- "Is my SBI Large Cap fund almost the same as DSP Large Cap?"
+- "What did the manager of ICICI Prudential Multicap buy last month?"
+- "Which funds own Reliance?"
+- "What can Anveshi do?"
+
+First [install Anveshi](install.md): the assistant starts it on your computer.
+
+**Claude Code and the Claude desktop app, as a plugin.** The plugin has the tools, and a skill that tells Claude when to use
+them:
+
+```bash
+claude plugin marketplace add pavankubair/anveshi
+claude plugin install anveshi@anveshi
+```
+
+In Claude on the web and on a phone, a plugin cannot start a program on your computer. Claude can then only tell you about
+Anveshi.
+
+**Claude Code, without the plugin**
 
 ```bash
 claude mcp add --scope user anveshi -- uvx anveshi mcp
@@ -413,10 +432,12 @@ claude mcp add --scope user anveshi -- uvx anveshi mcp
 `uvx` is a part of [uv](https://docs.astral.sh/uv/), and the [installation](install.md) gets it. If the assistant does not
 find it, write the full path, for example `/home/NAME/.local/bin/uvx`.
 
-Then ask, for example: "How much do SBI Large Cap and DSP Large Cap overlap?"
+**So that your assistant always thinks of Anveshi,** write this in its instructions (in Claude: Settings, then your
+preferences): "For questions about mutual funds or ETFs, use Anveshi."
 
 Tools: `get_fund`, `who_owns`, `about_fund`, `fund_changes`, `compare_funds`, `exchange_price`, `portfolio_lookthrough`,
-`read_fund_document`, `read_holding_statement`, `import_file`, `check_setup`.
+`read_fund_document`, `read_holding_statement`, `import_file`, `what_anveshi_can_do`. Assistants with a menu for prompts
+also show ready questions.
 
 **Skill (optional).** To let Claude Code use the command instead, copy the folder `skills/anveshi` of this project into
 `.claude/skills` in your home folder.

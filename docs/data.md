@@ -1,7 +1,7 @@
 # Data and method
 
 [Sources](#sources) | [Fund houses in India](#fund-houses-in-india) | [Overlap](#overlap) | [Industries](#industries) |
-[Checks](#checks) | [Limits](#limits) | [Your data and your privacy](#your-data-and-your-privacy)
+[Checks](#checks) | [Limits](#limits) | [Privacy policy](#privacy-policy)
 
 ## Sources
 
@@ -144,13 +144,25 @@ SEC does not give industries, so for American funds they come from the Swedish f
 - The name of the fund manager comes only from a factsheet or SID that you give.
 - If a fund house in India builds the links on its page with JavaScript, Anveshi cannot see them. It then tells you what to do.
 
-## Your data and your privacy
+## Privacy policy
+
+**In short:** Anveshi has no server of its own. Nobody, the authors included, gets your funds, your documents, your questions
+or statistics about your use.
+
+- **What it collects:** nothing for the authors. The tool on your computer asks the official websites for their files. As
+  with each visit to a website, they see your internet address.
 
 - **Your email address, only for American funds:** the SEC gives data only to programs that send a contact address. Anveshi
   asks you one time, when you ask for an American fund. It saves the address in `settings.json` in the folder `.anveshi`,
   and sends it only to www.sec.gov. To see it: `anveshi email`. To delete it: `anveshi email --remove`.
 - **On your computer:** Anveshi saves the public files in the folder `.anveshi` in your home folder. It does not send your
   funds or your documents to anyone. It asks only the official websites for their files.
-- **Personal use:** the code is open source, but the data is not. It belongs to the fund houses, AMFI, the exchanges, FI and
+- **AI assistants:** if you ask through an assistant such as Claude, it gets the answer of Anveshi, and the file or the
+  holdings that you ask it to read. The privacy policy of that assistant applies to this.
+- **How long:** the files stay in the folder `.anveshi` until you delete it. The [installation guide](install.md) shows how.
+- **Contact:** [open an issue](https://github.com/pavankubair/anveshi/issues/new). Issues are public, so do not write
+  personal data there.
+
+**Personal use:** the code is open source, but the data is not. It belongs to the fund houses, AMFI, the exchanges, FI and
   the SEC, and their terms apply to you. Most of them permit personal use only. Do not republish, sell or host the data for
-  other people without their consent.
+other people without their consent.
