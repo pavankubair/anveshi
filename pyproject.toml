@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "anveshi"
-version = "0.20.0"
+version = "0.21.0"
 description = "See what is inside any mutual fund or ETF of India, Sweden and the USA, and how much your funds overlap. From a fund name to official facts: command line, browser page and MCP server."
 readme = "README.md"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]

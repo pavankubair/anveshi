@@ -83,10 +83,12 @@ class UserStepError(RuntimeError):
         month: Month of the file, as YYYY-MM.
         reason: Why the tool could not get the file.
         page: Address of the official page, or None.
+        scheme: Name of the fund.
     """
 
-    def __init__(self, amc="", month="", reason="", page=""):
+    def __init__(self, amc="", month="", reason="", page="", scheme=""):
         self.amc = amc
+        self.scheme = scheme
         self.month = month
         self.reason = reason
         self.page = page
@@ -100,6 +102,19 @@ class UserStepError(RuntimeError):
             f"2. Download the monthly portfolio file for {month}.\n"
             "3. Run this command: anveshi import FILE"
         )
+
+
+class SeveralStepsError(RefusedError):
+    """The user must get more than one file.
+
+    Attributes:
+        steps: A `UserStepError` for each file.
+    """
+
+    def __init__(self, steps=()):
+        self.steps = steps
+        text = "\n\n".join(str(step) for step in steps)
+        super().__init__(f"The tool needs {len(steps)} files that it did not get.\n\n{text}")
 
 
 # -----------------------------------------------------------------------------

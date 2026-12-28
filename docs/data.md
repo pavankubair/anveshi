@@ -55,10 +55,20 @@ If you download a file yourself, you do it one time for each month. SBI and Nipp
 Some fund houses permit only people to download the file, not programs. HDFC, HSBC, Invesco and Nippon India can do
 this. Anveshi then shows you a web address. You can get the file yourself.
 
-**In the browser page:** click the link, download the **monthly portfolio** file of the newest month, and drop the file on
-the page.
+**In the browser page:** click the link, and download the **monthly portfolio** file of the newest month. Then go back to the
+page. Anveshi sees the file and continues.
 
-**In the terminal:**
+**In the terminal:** Anveshi asks if it can open the page and wait. Type **y**, and download the file. Anveshi sees it and
+continues.
+
+Most fund houses publish the file about ten days after the end of the month. You do this one time for each file.
+
+**What Anveshi does with your folder:** while it waits, it looks for new Excel, CSV and zip files in the folder where your
+browser saves files. If a new file is a portfolio, Anveshi moves it to its own folder, `.anveshi/files` in your home folder.
+Then your downloads stay clean. It does not use, move or delete other files, and it does not look at files that were there
+before.
+
+**If this does not work,** or if you have the file already, give the file yourself:
 
 1. Open that web address in your internet browser, and download the **monthly portfolio** file of the newest month.
    It goes to your **Downloads** folder.

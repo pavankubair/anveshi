@@ -60,6 +60,9 @@ class WebApp:
         self.lock = threading.Lock()  # The browser can ask two things at one time.
         self.questions = {"suggest": self.suggest, "fund": self.fund, "compare": self.compare, "changes": self.changes}
         self.questions["email"] = self.email
+        self.questions["wait"] = self.wait
+        self.step = None  # The last file that the user must get.
+        self.file_wait = None
 
     def answer(self, question="", data=None):
         """Answers one question.
@@ -92,7 +95,8 @@ class WebApp:
             except sources.NotFoundError as e:
                 return 404, {"error": str(e), "options": e.options}
             except sources.UserStepError as e:
-                step = {"amc": e.amc, "reason": e.reason, "page": e.page, "month": e.month}
+                self.step = e
+                step = {"amc": e.amc, "reason": e.reason, "page": e.page, "month": e.month, "scheme": e.scheme}
                 return 409, {"error": str(e), "step": step}
             except sources.EmailNeededError as e:
                 return 409, {"error": str(e), "needs_email": True}
@@ -137,6 +141,15 @@ class WebApp:
         if not isinstance(names, list):
             names = []
         return self.tool.compare([str(name) for name in names], _text(data, "month"))
+
+    def wait(self, data):
+        """Looks one time if the user has the file. The page asks again and again, while its window is open."""
+        if data.get("start") and self.step is not None:
+            self.file_wait = core.FileWait(self.tool, self.step)
+        if self.file_wait is None:
+            raise ValueError("Ask for the fund again")
+        is_found = self.file_wait.look()
+        return {"found": is_found, "message": self.file_wait.message, "folder": str(self.file_wait.folder)}
 
     def email(self, data):
         """Saves the email address that the SEC asks for."""

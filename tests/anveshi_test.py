@@ -2228,7 +2228,7 @@ def test_full_screen_adds_and_removes_funds(play):
     [
         (["example flexi", "Example Flexi Cap Fund"], "already on the screen"),
         (["nothing like this"], "did not find a fund"),
-        (["example unlisted"], "Open the website"),
+        (["example unlisted"], "you must get this file yourself"),
         (["example"], "select one"),
     ],
 )
@@ -2250,7 +2250,7 @@ def test_full_screen_shows_changes_after_enter(f, play):
     _, shots = play(["example flexi"], ["4", "enter", "enter", "q"])
     assert "Press Enter to see what" in shots[-4] and "Exited" in shots[-1] and "2026-10-31 to 2026-11-30" in shots[-1]
     _, shots = play(["example large"], ["4", "enter", "x", "q"])
-    assert any("Open the website" in shot for shot in shots)
+    assert any("Monthly portfolio for 2026-10, Example Large Cap Fund" in shot for shot in shots)
 
 
 @pytest.mark.parametrize("size", [(20, 5), (60, 16), (80, 24), (109, 30), (110, 30), (125, 27), (300, 90)])
@@ -2976,6 +2976,147 @@ def test_the_page_tells_how_to_get_a_missing_file(tmp_path):
     assert answer["step"]["page"].startswith("https://www.hdfcfund.com/")
     status, answer = app.add_file("../x.xlsx", book(sheet("HDFC Flexi Cap Fund", "November 30, 2026")))
     assert status == 200 and answer["saved"] == [{"scheme": "HDFC Flexi Cap Fund", "as_of": "2026-11-30"}]
+    assert app.answer("fund", {"name": "hdfc flexi cap"})[0] == 200
+
+
+FLEXI = ("HDFC Flexi Cap Fund", "November 30, 2026")
+
+
+@pytest.fixture
+def hdfc(tmp_path, monkeypatch):
+    """A fund house that refuses programs, a folder for downloads with one old file, and no browser."""
+    f = tool(tmp_path, Web({"https://portal.amfiindia.com/spages/NAVAll.txt": NAV}))
+    f.downloads = tmp_path / "Downloads"
+    f.downloads.mkdir()
+    (f.downloads / "old.xlsx").write_bytes(book(sheet(*FLEXI)))
+    f.opened = []
+    monkeypatch.setattr(core, "downloads_folder", lambda: f.downloads)
+    monkeypatch.setattr(cli.webbrowser, "open", f.opened.append)
+    return f
+
+
+def step_of(f, name="hdfc flexi cap"):
+    with pytest.raises(sources.UserStepError) as e:
+        f.get(name)
+    return e.value
+
+
+def test_wait_for_a_file(hdfc):
+    wait = core.FileWait(hdfc, step_of(hdfc))
+    assert not wait.look() and not wait.look()  # The old file does not count.
+    new = hdfc.downloads / "portfolio.xlsx"
+    new.write_bytes(b"")  # Firefox starts with an empty file.
+    part = hdfc.downloads / "portfolio.xlsx.part"
+    part.write_bytes(b"x")
+    assert not wait.look() and not wait.look()
+    data = book(sheet(*FLEXI))
+    new.write_bytes(data[:100])
+    part.unlink()
+    assert not wait.look()  # It is new, so the browser can still be busy.
+    new.write_bytes(data)
+    assert not wait.look()
+    assert wait.look()
+    assert hdfc.get("hdfc flexi cap")["as_of"] == "2026-11-30"
+    assert [file.name for file in hdfc.downloads.iterdir()] == ["old.xlsx"]  # The folder is clean again.
+    assert [file.name for file in wait.own_folder.iterdir()] == ["portfolio.xlsx"]
+    assert hdfc.store.check_files()["damaged"] == []
+
+
+def test_wait_ignores_other_files(hdfc):
+    wait = core.FileWait(hdfc, step_of(hdfc))
+    private = hdfc.downloads / "salary.xlsx"
+    private.write_bytes(book([["Name", "Amount"], ["Me", 1]]))
+    (hdfc.downloads / "photo.jpg").write_bytes(b"x")
+    wait.look()
+    assert not wait.look() and "salary.xlsx is not a portfolio file" in wait.message and private.exists()
+    other = hdfc.downloads / "mid.xlsx"
+    other.write_bytes(book(sheet("HDFC Mid Cap Fund", "November 30, 2026")))
+    wait.look()
+    assert not wait.look()
+    assert "HDFC Mid Cap Fund of 2026-11-30" in wait.message and "needs HDFC Flexi Cap Fund for 2026-11" in wait.message
+    assert hdfc.store.find("HDFC Mid Cap Fund", "2026-11") is not None and not other.exists()
+
+
+def test_wait_for_a_file_in_other_places(hdfc):
+    wait = core.FileWait(hdfc, step_of(hdfc))
+    folder = hdfc.downloads / "portfolio"  # Safari opened a zip file.
+    folder.mkdir()
+    (folder / "a.xlsx").write_bytes(book(sheet(*FLEXI)))
+    (wait.own_folder / "a.xlsx").write_bytes(book(sheet("HDFC Mid Cap Fund", "November 30, 2026")))
+    wait.look()
+    assert wait.look()
+    assert sorted(file.name for file in wait.own_folder.iterdir()) == ["a 2.xlsx", "a.xlsx"]
+    hdfc.downloads = hdfc.downloads / "nothing"  # For example, macOS does not permit Downloads.
+    assert core.FileWait(hdfc, wait.step).folder == wait.own_folder
+
+
+def test_the_folder_for_downloads(tmp_path):
+    assert (
+        core.downloads_folder(tmp_path, "linux") == core.downloads_folder(tmp_path, "darwin") == tmp_path / "Downloads"
+    )
+    (tmp_path / ".config").mkdir()
+    (tmp_path / ".config/user-dirs.dirs").write_text('# x\nXDG_DOWNLOAD_DIR="$HOME/Hämtningar"\n', "utf-8")
+    assert core.downloads_folder(tmp_path, "linux") == tmp_path / "Hämtningar"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only Windows has a registry")
+def test_the_folder_for_downloads_on_windows():
+    assert core.downloads_folder().is_dir()
+
+
+def test_the_terminal_waits_for_the_file(hdfc, monkeypatch, capsys):
+    monkeypatch.setattr(core, "Anveshi", lambda store: hdfc)
+    command = ["--data", str(hdfc.store.root), "compare", "hdfc flexi cap", "hdfc mid cap"]
+    assert cli.main(command) == 1 and hdfc.opened == []  # A script never waits.
+    assert "needs 2 files" in capsys.readouterr().err
+    monkeypatch.setattr(ui.UI, "can_ask", lambda self: True)
+    monkeypatch.setattr(ui.UI, "ask", lambda self, question: False)
+    assert cli.main(command) == 1 and hdfc.opened == []
+    monkeypatch.setattr(ui.UI, "ask", lambda self, question: True)
+    names = [FLEXI[0], "HDFC Mid Cap Fund"]
+    pauses = []
+
+    def pause(seconds):  # The user downloads one file after the other.
+        pauses.append(seconds)
+        if len(pauses) % 3 == 2:
+            (hdfc.downloads / "p.xlsx").write_bytes(book(sheet(names.pop(0), FLEXI[1])))
+
+    monkeypatch.setattr(cli.time, "sleep", pause)
+    capsys.readouterr()
+    assert cli.main(command) == 0
+    out, err = capsys.readouterr()
+    assert "How much is the same" in out and err.count("Anveshi has the file") == 2 and names == []
+    assert len(hdfc.opened) == 2 and hdfc.opened[0].startswith("https://www.hdfcfund.com/")
+    monkeypatch.setattr(cli, "MINUTES_TO_WAIT", 0)
+    assert cli.main([*command[:2], "get", "hdfc flexi cap", "--month", "2026-09"]) == 1
+    assert "There was no file" in capsys.readouterr().err
+
+
+def test_the_full_screen_waits_for_the_file(hdfc, monkeypatch):
+    monkeypatch.setattr(ui.UI, "can_draw", lambda self: True)
+
+    class Slow(Keys):
+        def key(self):
+            if "Anveshi waits for the file" in self.shots[-1]:
+                if not (hdfc.downloads / "p.xlsx").exists():
+                    (hdfc.downloads / "p.xlsx").write_bytes(book(sheet(*FLEXI)))
+                return ""
+            return super().key()
+
+    screen = Slow(["enter", "q"])
+    full = cli.FullScreen(hdfc, screen)
+    full.run(["hdfc flexi cap"])
+    assert [fund["scheme"] for fund in full.funds] == ["HDFC Flexi Cap Fund"] and len(hdfc.opened) == 1
+
+
+def test_the_page_waits_for_the_file(hdfc):
+    app = web.WebApp(hdfc)
+    assert app.answer("wait", {"start": True})[0] == 400  # Nobody asked for a fund.
+    assert app.answer("fund", {"name": "hdfc flexi cap"})[1]["step"]["scheme"] == "HDFC Flexi Cap Fund"
+    answer = app.answer("wait", {"start": True})[1]
+    assert not answer["found"] and answer["folder"] == str(hdfc.downloads)
+    (hdfc.downloads / "p.xlsx").write_bytes(book(sheet(*FLEXI)))
+    assert [app.answer("wait", {})[1]["found"] for _ in range(2)] == [False, True]
     assert app.answer("fund", {"name": "hdfc flexi cap"})[0] == 200
 
 
