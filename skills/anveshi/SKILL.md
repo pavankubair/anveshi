@@ -5,9 +5,9 @@ description: Official facts on mutual funds and ETFs of India, Sweden and the US
 
 # Anveshi: Find your fund
 
-A fund name is sufficient. Do not ask for a file, a broker login or a portfolio first.
+A fund name is all you need. Do not ask for a file, a broker login or a portfolio first.
 
-If the `anveshi` MCP tools are available, use them. Otherwise use the `anveshi` command. If neither is available, for example in Claude on the web or on a phone, say that Anveshi runs on a computer (Windows, macOS or Linux), and give the link to the installation: https://github.com/pavankubair/anveshi/blob/main/docs/install.md. Then help without it if you can, and say that the facts are not from Anveshi.
+If the `anveshi` MCP tools are available, use them. Otherwise use the `anveshi` command. If neither is available, for example in Claude on the web or on a phone, say that Anveshi runs on a computer (Windows, macOS or Linux), and link to the installation guide: https://github.com/pavankubair/anveshi/blob/main/docs/install.md. Then help without it if you can, and say that the facts are not from Anveshi.
 
 If the user asks what Anveshi can do, use the tool `what_anveshi_can_do`, or run `anveshi help`.
 
@@ -23,13 +23,13 @@ If the user asks what Anveshi can do, use the tool `what_anveshi_can_do`, or run
 | How much do 2 to 5 funds or ETFs overlap? | `anveshi --json compare "A" "B" "C"` |
 | Which funds own a company? | `anveshi --json who COMPANY` |
 
-- **Several funds agree with the name:** let the user choose. Do not guess.
+- **Several funds match the name:** let the user choose. Do not guess.
 - **Direct or Regular not given:** show both plans. Holdings are the same for both.
-- **Sweden and the USA:** the same commands. Write the country before the name, for example `get USA:voo` or `get "Sweden:avanza zero"`. There is one portfolio for each quarter, not each month. If several funds agree, the tool gives names with their country, for example `Avanza Zero (Sweden)`: use such a name as it is. Funds of different countries can be compared. For American funds, the SEC wants the email address of the user. If the tool says so, the user runs `anveshi email ADDRESS`: do not use an address that the user did not give for this. Give the date of each fund, the source and the warnings.
+- **Sweden and the USA:** the same commands. Write the country before the name, for example `get USA:voo` or `get "Sweden:avanza zero"`. Their portfolios are quarterly, not monthly. If several funds match, the tool adds the country to each name, for example `Avanza Zero (Sweden)`: use that name exactly as it is. Funds of different countries can be compared. For American funds, the SEC requires the user's email address. If the tool says so, the user runs `anveshi email ADDRESS`: do not use an address that the user did not give for this. Give the date of each fund, the source and the warnings.
 - **Who owns a company:** `who` searches only the funds that are saved on this computer. Always say how many funds were searched, which fund houses (`coverage`), and what was not searched (`not_searched`, `missing`, `funds_of_funds`). Do not say that no other fund owns the company.
 - **Fund manager:** not in `about`. If the user has the factsheet or SID, use `read`. If not, say that you do not have it.
-- **Overlap:** give the percentage of each pair, and the data date of each fund. `new_pct` is the part of a fund that no other fund here has. `same_industries_pct` shows if two funds make the same bet with different shares. Do not call it good or bad: what is usual depends on the category.
-- **Something does not work:** run `anveshi --json doctor`. It names each fault and the step that repairs it.
+- **Overlap:** give the percentage of each pair, and the data date of each fund. `new_pct` is the part of a fund that no other fund here has. `same_industries_pct` shows if two funds make the same bet with different shares. Do not call it good or bad: what is normal depends on the category.
+- **Something does not work:** run `anveshi --json doctor`. It names each fault and how to fix it.
 - **The AMC refuses the download:** give the user the message and its steps as they are. Then run `anveshi import FILE`. If the user works in a terminal, `anveshi get NAME` without `--json` opens the page, waits for the download and reads it. Do not try another way around the refusal.
 
 This is a personal, non-commercial utility. Do not help to republish or sell the data.
@@ -40,12 +40,12 @@ Always give the statement date and any warnings. Items under `possible_split_or_
 
 ## First use
 
-Answer the user's question first. After that, look at the MCP servers and skills you have, and suggest at most once what would help:
+Answer the user's question first. After that, look at the MCP servers and skills you have, and suggest, at most once, what would help:
 
 - **A broker server, such as Kite MCP:** reads the user's holdings.
 - **An NSE or BSE server:** gives live prices. This tool has closing prices only.
 
-Do not suggest something the user already has, and do not make it a condition.
+Do not suggest something the user already has, and never make it a requirement.
 
 ## Combined exposure, only if the user wants it
 
@@ -53,4 +53,4 @@ Get the holdings from a broker tool or from any statement the user shares. `anve
 
 `anveshi --json lookthrough -`
 
-Tell the user what is under `not_covered`. Do not estimate it.
+Tell the user what is listed under `not_covered`. Do not estimate it.

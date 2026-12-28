@@ -7,86 +7,86 @@
 
 | | India | Sweden | USA |
 |---|---|---|---|
-| Holdings | The monthly portfolio file of each fund house | Finansinspektionen (FI), one file for all funds | SEC, Form N-PORT |
-| New holdings | Each month, about ten days later | Each quarter, about two months later | Each quarter, about two months later |
-| `about` | NAV, expense ratio, size, returns, risk (AMFI) | Fee, size, benchmark, risk (FI) | Only the trust and the symbols |
-| `price` | Last close, splits and bonus issues (NSE and BSE) | No | No |
+| Holdings | Each fund house's monthly portfolio file | Finansinspektionen (FI), one file for all funds | SEC, Form N-PORT |
+| Updated | Every month, about ten days after it ends | Every quarter, about two months after it ends | Every quarter, about two months after it ends |
+| `about` | NAV, expense ratio, size, returns and risk (AMFI) | Fee, size, benchmark and risk (FI) | Only the trust and the symbols |
+| `price` | Last closing price, splits and bonus issues (NSE and BSE) | Not available | Not available |
 
-- **The first question about a country takes longer.** For Sweden, Anveshi gets one file with all the funds (7 MB), and saves
-  it. For the USA, it looks for the document of your fund in the list of its trust. For a very large trust, this can take
-  some minutes.
-- **If FI does not give its file,** download the newest file from
-  [its page](https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/). Then drop it on the page in the
-  browser, or run `anveshi import FILE`.
-- **Not in these sources:** most ETFs that people buy in Europe. They are registered in Ireland or Luxembourg, and their ISIN
-  starts with IE or LU. FI also does not publish special funds (specialfonder).
+- **Your first question about a country takes longer.** For Sweden, Anveshi downloads one file with all the funds (7 MB) and
+  saves it. For the USA, it searches the fund's trust for the right document. If the trust is very large, this can take a
+  few minutes.
+- **If FI's file does not arrive,** download the newest one from
+  [FI's own page](https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/). Then drop it on the browser page,
+  or run `anveshi import FILE`.
+- **Not covered:** most ETFs sold in Europe. They are registered in Ireland or Luxembourg, and their ISINs start with IE or
+  LU. FI does not publish special funds (specialfonder) either.
 
-How each source was tested:
+How each source has been tested:
 
-| Information | Source | Tested on |
+| Information | Source | Tested with |
 |---|---|---|
-| Holdings and facts, Sweden | FI, one file for each quarter | The real website, and all 688 funds of the third quarter of 2026: the totals agree with those of FI |
-| Holdings, USA | SEC, Form N-PORT | The real website, with VOO and VTI; also made-up files in the layout of the SEC |
-| Holdings, sectors, monthly changes, India | AMC files | 830 real portfolios from 19 AMCs; about 98% passed every check |
-| NAV, category, plans | AMFI daily file | The current file layout |
+| Holdings and facts, Sweden | FI, one file per quarter | The live website, and all 688 funds for the third quarter of 2026: the totals match FI's own |
+| Holdings, USA | SEC, Form N-PORT | The live website, with VOO and VTI, and made-up files in the SEC's layout |
+| Holdings, sectors and monthly changes, India | Fund house files | 830 real portfolios from 19 fund houses; about 98% passed every check |
+| NAV, category and plans | AMFI daily file | The current file layout |
 | Expense ratio | AMFI | The current data layout |
-| Fund size, benchmark, returns, risk | AMFI fund performance | Sample answers; AMFI does not document this one |
-| ETF and share closing prices, splits, bonus issues | NSE and BSE daily files | Sample files |
-| Fund manager, load, objective, ratios | A factsheet or SID that you have | Made-up PDFs in the usual layouts |
+| Fund size, benchmark, returns and risk | AMFI fund performance | Sample answers, because AMFI does not document this source |
+| Closing prices of ETFs and shares, splits, bonus issues | NSE and BSE daily files | Sample files |
+| Fund manager, load, objective and ratios | A factsheet or SID that you provide | Made-up PDFs in the usual layouts |
 | Holding statements (CSV, Excel, PDF, JSON) | Your file | Sample statements |
 
 ## Fund houses in India
 
-Fund houses decide if programs can download their files. Checked in December 2026:
+Each fund house decides whether programs may download its files. This is what we found in December 2026:
 
 | Fund house | How you get its portfolio |
 |---|---|
-| ICICI Prudential, JM Financial, Motilal Oswal, Parag Parikh (PPFAS), quant, SBI, Zerodha | Automatic |
-| HDFC, HSBC, Invesco, Nippon India (also NIFTYBEES) | You download the file, and give it to Anveshi |
-| All others | Automatic if the website permits it. If not, Anveshi shows the steps |
+| ICICI Prudential, JM Financial, Motilal Oswal, Parag Parikh (PPFAS), quant, SBI, Zerodha | Automatically |
+| HDFC, HSBC, Invesco, Nippon India (including NIFTYBEES) | You download the file, and Anveshi reads it |
+| All others | Automatically if the website allows it. If not, Anveshi shows you the steps |
 
-A website can answer in a different way in another country or at another time. From some connections, SBI gives an error, and
-AMFI does not give the expense ratio, the size and the risk. The NAV and the returns come from another address of AMFI.
+A website can respond differently from another country or at another time. On some connections, SBI returns an error, and AMFI
+does not deliver the expense ratio, size and risk. The NAV and the returns still work, because they come from a different
+AMFI address.
 
-If you download a file yourself, you do it one time for each month. SBI and Nippon India have one file for all their funds.
+When you download a file yourself, you do it once a month. SBI and Nippon India put all their funds in one file.
 
 ### When a fund house does not give its file
 
-Some fund houses permit only people to download the file, not programs. HDFC, HSBC, Invesco and Nippon India can do
-this. Anveshi then shows you a web address. You can get the file yourself.
+HDFC, HSBC, Invesco and Nippon India let people download their files, but not programs. Anveshi makes this as easy as it can:
 
-1. Ask for the fund. On the browser page, press the button **Open the page of ...**. In the terminal, type **y**.
-2. Anveshi opens the official page in its own window. Download the **monthly portfolio** there. It is an Excel
-   file. The page can also have a **factsheet** (PDF): this is another document.
-3. Anveshi gets the file, closes the window, and shows your answer.
+1. **Ask for the fund.** On the browser page, click **Open the page of ...**. In the terminal, type **y**.
+2. **Download the monthly portfolio.** Anveshi opens the official page in its own window. Choose the **monthly portfolio**,
+   which is an Excel file. The page may also offer a **factsheet** (PDF), but that is a different document.
+3. **That is all.** Anveshi picks up the file, closes the window and shows your answer.
 
-For Nippon India, step 2 is not necessary: the official page shows the address of the file, so the download starts when you
-say yes. Anveshi does not do this without your yes, and never in a script.
+For Nippon India, you can skip step 2. Its official page shows the address of the file, so the download starts as soon as you
+agree. Anveshi never does this without asking you, and never in a script.
 
-Most fund houses publish the file about ten days after the end of the month. You do this one time for each file.
+Most fund houses publish the file about ten days after the end of the month. You need each file only once.
 
-**Where the file goes:** directly to Anveshi, in the folder `.anveshi/files` in your home folder. It does not go to your
-downloads. The window is your Chrome, Edge, Brave, Chromium or Firefox, with separate settings. Anveshi only sets the
-folder: you see the official website, and you click.
+**Where the file goes.** Straight to Anveshi, in the folder `.anveshi/files` in your home folder, so your downloads folder
+stays tidy. The window is your own Chrome, Edge, Brave, Chromium or Firefox with separate settings. Anveshi only chooses the
+folder: you see the official website, and you do the clicking.
 
-**If you have only another browser, such as Safari,** the page opens there, and the file goes to your usual folder for
-downloads. While Anveshi waits, it looks there for new Excel, CSV and zip files. It moves a portfolio to its own folder. It
-does not use, move or delete other files, and it does not look at files that were there before.
+**If you only have another browser, such as Safari,** the page opens there and the file goes to your usual downloads folder.
+While Anveshi waits, it watches that folder for new Excel, CSV and zip files, and moves the portfolio to its own folder. It
+does not use, move or delete any other file, and it ignores files that were already there.
 
-**If this does not work,** or if you have the file already, give the file yourself:
+**If this does not work,** or if you already have the file, add it yourself:
 
-1. Open that web address in your internet browser, and download the **monthly portfolio** file of the newest month.
-   It goes to your **Downloads** folder.
-2. In the terminal, type `anveshi import` and then **one space**. Do not press Enter yet.
-3. Open your Downloads folder. Hold the file with the mouse, move it onto the terminal window, and let go. The terminal
-   writes the name of the file for you.
-4. Press **Enter**. Then ask your question again.
+1. Open the web address in your browser, and download the newest **monthly portfolio** file. It goes to your **Downloads**
+   folder.
+2. In the terminal, type `anveshi import` followed by **one space**. Do not press Enter yet.
+3. Open your Downloads folder, drag the file onto the terminal window, and let go. The terminal fills in the file name for
+   you.
+4. Press **Enter**, then ask your question again.
 
 ### Why does a website refuse?
 
-The tool uses official addresses, says honestly what it is, waits between requests and obeys `robots.txt`.
-It does not imitate a browser, go around bot checks or use keys from a site's code. If an AMC refuses, you see
-the reason and the steps:
+Anveshi uses official addresses, says openly that it is a program, waits between requests and obeys `robots.txt`. It does not
+pretend to be a browser, work around bot checks or use keys taken from a website's code. If a fund house refuses, you see the
+reason and what to do:
 
 ```text
 The tool did not get the file from HDFC Mutual Fund.
@@ -96,73 +96,75 @@ Reason: cms.hdfcfund.com does not permit this automatic download (HTTP 403).
 3. Run this command: anveshi import FILE
 ```
 
-Some AMCs do not permit robots in their website terms. The tool does not contact these sites for files:
-HSBC. The `robots.txt` of Nippon India does not permit its portfolio files, so the tool does not get them either.
-You can download these files yourself and import them.
+Some fund houses do not allow robots in their website terms. HSBC is one of them, so Anveshi does not contact its website for
+files. The `robots.txt` file of Nippon India excludes its portfolio files, so Anveshi does not collect those by itself either.
+You can still download these files and use them with Anveshi.
 
 ## Overlap
 
-- **Short names:** the tool leaves out the words that all the names have. The first table shows the full names.
-- **Same stocks:** for each shared stock, take the smaller of the two weights, then add them. This is the method in
+- **Short names.** Anveshi leaves out the words that all the fund names share. The first table shows the full names.
+- **Same stocks.** For each shared stock, take the smaller of the two weights, then add them all up. This is the method in
   [SEBI's circular of 26 February 2026](https://www.sebi.gov.in/legal/circulars/feb-2026/categorization-and-rationalization-of-mutual-fund-schemes_99983.html).
-- **Same industries:** two funds can have different stocks and still make the same bet. This shows it.
-- **What only this fund has:** the part of a fund that no other fund here has. A small number means that the other funds
-  already have most of it.
-- **Holdings in 2 funds or more:** those that all the funds have come first. An empty cell means that the fund does not
-  have it.
-- **No "good" or "bad":** what is usual depends on the category. Two large cap funds normally share more than two small
-  cap funds.
-- **Funds of funds:** the tool opens the funds inside, so that a gold fund and its gold ETF have a high overlap.
-- **Gold and silver:** all the bars of one metal are one holding, because each fund house has its own code for them.
-- **Bonds:** two bonds of the same company are different holdings, because each one has its own ISIN.
-- **One company can have two codes.** Infosys has one ISIN in India and another one in the USA. Anveshi compares the codes, so
-  it does not count such a company as the same.
-- **Different dates:** funds of two countries often have different dates. Anveshi shows a warning.
+- **Same industries.** Two funds can own different stocks and still depend on the same kinds of business. This number shows
+  it.
+- **What only this fund has.** The part of a fund that none of the others own. A small number means that your other funds
+  already cover most of it.
+- **Holdings in 2 funds or more.** Holdings that every fund owns come first. An empty cell means that the fund does not own
+  that stock.
+- **No "good" or "bad".** What is normal depends on the category. Two large cap funds usually share more than two small cap
+  funds.
+- **Funds of funds.** Anveshi looks inside the funds they own, so a gold fund and its gold ETF show a high overlap.
+- **Gold and silver.** All bars of the same metal count as one holding, because each fund house uses its own code for them.
+- **Bonds.** Two bonds from the same company count as different holdings, because each has its own ISIN.
+- **One company can have two codes.** Infosys has one ISIN in India and another in the USA. Anveshi compares codes, so it
+  does not treat them as the same company.
+- **Different dates.** Funds from two countries often have different dates. Anveshi warns you when they do.
 
-An ETF that keeps its money in cash, such as LIQUIDCASE, has no shares. Its overlap with a share fund is 0%.
+An ETF that keeps its money in cash, such as LIQUIDCASE, owns no shares, so its overlap with a share fund is 0%.
 
 ## Industries
 
-Each country has its own list of industries. If you compare funds of two countries, Anveshi puts them in 11 large groups. The
-SEC does not give industries, so for American funds they come from the Swedish files. A small American company can have none.
+Each country has its own list of industries. When you compare funds from two countries, Anveshi sorts them into 11 broad
+groups. The SEC does not publish industries, so for American funds they come from the Swedish files. Smaller American
+companies may have no industry.
 
 ## Checks
 
-- It checks each file: total near 100%, weights that agree with market values, no unexplained assets.
-- It never replaces a fund with a similar name. It asks you to choose.
-- It judges purchases and sales by share quantity, because weights also move with prices.
-  It lists probable splits and bonus issues separately, and compares them with NSE's records.
-- It always gives the statement date and the source address.
+- **Every file is checked.** The total must be close to 100%, the weights must agree with the market values, and nothing may
+  be left unexplained.
+- **No silent replacements.** Anveshi never swaps your fund for one with a similar name. It asks you to choose.
+- **Purchases and sales are based on the number of shares,** because weights also move with prices. Likely splits and bonus
+  issues are listed separately and compared with NSE's records.
+- **Every answer includes the date of the data and the address of its source.**
 
 ## Limits
 
-- Holdings are from the end of a month or a quarter, not from today.
-- Futures are not netted against shares, so arbitrage funds look more invested than they are.
-- A holding without an ISIN is reported, but not compared.
-- Files of the type `.xlsb` are not supported.
+- Holdings are from the end of a month or quarter, not from today.
+- Futures are not offset against shares, so arbitrage funds look more invested than they are.
+- Holdings without an ISIN are reported but not compared.
+- Files in the `.xlsb` format are not supported.
 - Prices are closing prices, not live prices.
-- The name of the fund manager comes only from a factsheet or SID that you give.
-- If a fund house in India builds the links on its page with JavaScript, Anveshi cannot see them. It then tells you what to do.
+- The fund manager's name comes only from a factsheet or SID that you provide.
+- If an Indian fund house builds the links on its page with JavaScript, Anveshi cannot see them. It then tells you what to do.
 
 ## Privacy policy
 
-**In short:** Anveshi has no server of its own. Nobody, the authors included, gets your funds, your documents, your questions
-or statistics about your use.
+**In short:** Anveshi has no server of its own. Nobody, including the authors, receives your funds, your documents, your
+questions or statistics about how you use it.
 
-- **What it collects:** nothing for the authors. The tool on your computer asks the official websites for their files. As
-  with each visit to a website, they see your internet address.
-
+- **What the authors collect:** nothing. Anveshi runs on your computer and asks the official websites for their files. Like
+  any website you visit, they can see your internet address.
 - **Your email address, only for American funds:** the SEC gives data only to programs that send a contact address. Anveshi
-  asks you one time, when you ask for an American fund. It saves the address in `settings.json` in the folder `.anveshi`,
-  and sends it only to www.sec.gov. To see it: `anveshi email`. To delete it: `anveshi email --remove`.
+  asks for yours once, the first time you look up an American fund. It saves the address in `settings.json` in the folder
+  `.anveshi`, and sends it only to www.sec.gov. To see it, run `anveshi email`. To delete it, run `anveshi email --remove`.
 - **On your computer:** Anveshi saves the public files in the folder `.anveshi` in your home folder. It does not send your
-  funds or your documents to anyone. It asks only the official websites for their files.
-- **AI assistants:** if you ask through an assistant such as Claude, it gets the answer of Anveshi, and the file or the
-  holdings that you ask it to read. The privacy policy of that assistant applies to this.
+  funds or your documents to anyone.
+- **AI assistants:** when you ask through an assistant such as Claude, the assistant receives Anveshi's answer, and any file
+  or holdings that you ask it to read. That assistant's own privacy policy applies to them.
 - **How long:** the files stay in the folder `.anveshi` until you delete it. The [installation guide](install.md) shows how.
-- **Contact:** [open an issue](https://github.com/pavankubair/anveshi/issues/new). Issues are public, so do not write
-  personal data there.
+- **Contact:** [open an issue](https://github.com/pavankubair/anveshi/issues/new). Issues are public, so do not include
+  personal data.
 
-**Personal use:** the code is open source, but the data is not. It belongs to the fund houses, AMFI, the exchanges, FI and
-  the SEC, and their terms apply to you. Most of them permit personal use only. Do not republish, sell or host the data for
-other people without their consent.
+**Personal use:** the code is open source, but the data is not. It belongs to the fund houses, AMFI, the exchanges, FI and the
+SEC, and their terms apply to you. Most of them allow personal use only. Do not republish, sell or host the data for other
+people without their consent.

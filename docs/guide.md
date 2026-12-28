@@ -1,14 +1,15 @@
 # User guide
 
-[Examples](#examples) | [The page in your browser](#the-page-in-your-browser) |
-[The terminal](#the-terminal) | [Compare funds](#compare-funds) | [The full screen](#the-full-screen) | [Your own documents](#your-own-documents) | [AI assistants](#ai-assistants) |
-[All commands](#all-commands) | [Words](#words)
+[Naming a fund](#naming-a-fund) | [Examples](#examples) | [The browser page](#the-browser-page) |
+[The terminal](#the-terminal) | [Compare funds](#compare-funds) | [The full screen](#the-full-screen) |
+[Your own documents](#your-own-documents) | [AI assistants](#ai-assistants) | [All commands](#all-commands) |
+[Glossary](#glossary)
 
-## How to name a fund
+## Naming a fund
 
-Type a part of the name. Capital letters do not matter. You can also use an ISIN, or the symbol of an ETF.
+Type part of the name. You can also use an ISIN or an ETF's symbol. Capital letters do not matter.
 
-**To select a country,** write it before the name, with a colon:
+**To choose a country,** put it before the name, followed by a colon:
 
 ```bash
 anveshi get India:liquidcase
@@ -16,12 +17,12 @@ anveshi get Sweden:avanza zero
 anveshi get USA:voo
 ```
 
-Capital letters do not matter: `usa:voo` is the same as `USA:voo`. This works with each command, on the page in your browser
-and in the full screen. For `compare`, put a name with spaces in quotation marks: `anveshi compare "Sweden:avanza usa" USA:voo`.
-You can compare funds of the same country or of different countries, two to five at a time.
+This works with every command, on the browser page and in the full screen. When you use `compare`, put names that contain
+spaces in quotation marks: `anveshi compare "Sweden:avanza usa" USA:voo`. You can compare two to five funds at a time, from
+the same country or from different ones.
 
-**Without a country,** Anveshi looks in all three. If one fund agrees, you get it. If several agree, you get a list with the
-country of each fund. Select one, or type its full name:
+**If you leave the country out,** Anveshi searches all three. If only one fund matches, you get it straight away. If several
+match, you get a list with the country of each one. Pick a fund from the list, or type its full name:
 
 ```text
 ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
@@ -32,12 +33,12 @@ ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
 
 ## Examples
 
-Each example starts with a question that investors ask. The results are real, from August and September 2026. They are
-shorter here than on your screen.
+Each example starts with a question that investors often ask. The results are real, from August and September 2026, and are
+shortened to fit this page.
 
 ### India: do my two large cap funds own the same stocks?
 
-You own SBI Large Cap and DSP Large Cap, and you want to know if you need both.
+You own SBI Large Cap and DSP Large Cap, and wonder if you need both.
 
 ```bash
 anveshi compare "India:sbi large cap" "India:dsp large cap"
@@ -58,13 +59,13 @@ anveshi compare "India:sbi large cap" "India:dsp large cap"
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-**How to read it:** almost half of the money in each fund buys the same stocks, first of all ICICI Bank and HDFC Bank. The
-other half is different. To see all of the stocks in one fund, use `anveshi get dsp large cap`.
+**How to read it.** Almost half of the money in each fund goes into the same stocks, led by ICICI Bank and HDFC Bank. The
+other half is different. To see everything that one fund owns, use `anveshi get dsp large cap`.
 
-### Sweden: is Avanza Sweden different from Avanza Zero?
+### Sweden: how different is Avanza Sweden from Avanza Zero?
 
-Avanza Zero owns 30 of the largest Swedish companies. Avanza Sweden owns 208, large and small. You want to know what the
-second one adds.
+Avanza Zero owns 30 of the largest Swedish companies. Avanza Sweden owns 208, both large and small. What does the second
+fund add?
 
 ```bash
 anveshi compare "Sweden:avanza zero" "Sweden:avanza sweden"
@@ -85,30 +86,30 @@ anveshi compare "Sweden:avanza zero" "Sweden:avanza sweden"
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-**How to read it:** 29 of the 30 holdings of Avanza Zero are in Avanza Sweden too, and two thirds of the money is in the same
-stocks. The last third of Avanza Sweden is in companies that Avanza Zero does not have, or has less of.
+**How to read it.** Of the 30 holdings in Avanza Zero, 29 are also in Avanza Sweden, and two thirds of the money is in the
+same stocks. The remaining third of Avanza Sweden is in companies that Avanza Zero does not own, or owns less of.
 
-The fee is different too: `anveshi about avanza zero` shows 0% each year, and `anveshi about avanza sweden` shows 0.15%.
+The fees differ too: `anveshi about avanza zero` shows 0% a year, and `anveshi about avanza sweden` shows 0.15%.
 
 ### USA: how much of VTI is already in VOO?
 
-The first time, Anveshi asks for your email address. The SEC, the source of American funds, wants a contact address from each
-program. Anveshi sends it only to the SEC: see [your privacy](data.md#privacy-policy).
-
-VOO follows the 500 largest companies, and VTI the whole American market. You can use their symbols.
+VOO follows the 500 largest American companies, and VTI follows the whole American market. You can use their symbols.
 
 ```bash
 anveshi compare USA:voo USA:vti
 ```
 
-**How to read it:** look at "Same stocks" first. Then look at "Industries that both own": if that number is much higher, the
-two funds own different companies in the same kind of business. To see what changed since the last quarter, use
-`anveshi changes USA:voo`. The first question about a fund of a large American company can take some minutes, because the SEC
-has one document for each fund.
+The first time you look up an American fund, Anveshi asks for your email address. The SEC, which publishes the data,
+requires a contact address from every program. Anveshi sends it only to the SEC: see [your privacy](data.md#privacy-policy).
+
+**How to read it.** Look at "Same stocks" first, then at "Same industries". If the second number is much higher, the
+funds own different companies in the same kinds of business. To see what changed since the last quarter, use
+`anveshi changes USA:voo`. Your first question about a fund from a large American fund house can take a few minutes, because
+the SEC has a separate document for each fund.
 
 ### Two countries: is my Indian ETF the same as my Swedish fund?
 
-You have an S&P 500 ETF in India and Avanza USA in Sweden.
+You own an S&P 500 ETF in India and Avanza USA in Sweden.
 
 ```bash
 anveshi compare "India:mirae asset s&p 500 top 50 etf" "Sweden:avanza usa"
@@ -129,9 +130,9 @@ anveshi compare "India:mirae asset s&p 500 top 50 etf" "Sweden:avanza usa"
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-**How to read it:** 63% is the same, although the funds are from two countries. The largest part is in a few companies: Apple,
-Nvidia and Microsoft. The Indian file was from August and the Swedish one from September, so Anveshi also shows a warning. To
-compare the same date, add `--month 2026-09`.
+**How to read it.** The funds are from two countries, yet 63% is the same. Most of that is in a few companies, such as Apple,
+Nvidia and Microsoft. The Indian file was from August and the Swedish one from September, so Anveshi also shows a warning.
+To compare the same date, add `--month 2026-09`.
 
 ### Which funds own a company?
 
@@ -168,43 +169,45 @@ anveshi who reliance industries
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-**How to read it:** Anveshi searches only the funds that are saved on your computer, so the answer has three parts:
+**How to read it.** Anveshi searches only the funds saved on your computer, so the answer has three parts:
 
-- **Funds that own it:** 32.43 means that ₹32.43 of each ₹100 in this ETF is in Reliance Industries.
-- **Where Anveshi searched:** each fund house, how many of its funds are saved, and how many of them own the company.
-- **Not searched:** on your screen, a last box names the fund houses and countries without a saved fund. Funds from there
-  can own the company too.
+- **Funds that own it.** The number 32.43 means that ₹32.43 of every ₹100 in this ETF is in Reliance Industries.
+- **Where Anveshi searched.** Each fund house, how many of its funds are saved, and how many of them own the company.
+- **Not searched.** On your screen, a final box lists the fund houses and countries with no saved funds. Funds from there
+  may own the company too.
 
-To fill a gap, get one fund of that fund house, for example `anveshi get parag parikh flexi cap`, and ask again. Many fund
-houses have all their funds in one file, so one fund often adds all the others. The file of Sweden always has all funds.
+To fill a gap, get one fund from that fund house, for example `anveshi get parag parikh flexi cap`, and ask again. Many fund
+houses publish all their funds in one file, so getting one fund often adds the rest. The Swedish file always includes every
+fund.
 
-- `--searched` shows the name of each fund that was searched, and the funds of the same fund houses that are not saved.
-- **Not opened** counts funds that mostly own other funds. They can own the company through those funds.
-- If an older month of a fund is saved too, the table also shows if its manager bought or sold.
-- You can use the ISIN of the share, or a short form such as `tcs`. If several companies agree, you get a list.
+- Add `--searched` to see the name of every fund that was searched, and which funds from the same fund houses are missing.
+- **Not opened** counts funds that mostly invest in other funds. They may own the company through those funds.
+- If you also have an older portfolio of a fund, the table shows whether its manager has bought or sold.
+- You can search by the share's ISIN or by a short name such as `tcs`. If several companies match, you get a list.
 
 These are facts about the funds, not advice to keep or sell one.
 
-## The page in your browser
+## The browser page
 
-Open **Anveshi** from the menu of your computer, or type `anveshi web` in the terminal.
+Open **Anveshi** from your computer's menu, or type `anveshi web` in the terminal.
 
-| Part | What it shows |
+| Page | What it shows |
 |---|---|
-| **1 Overlap** | How much of your funds is the same, and which stocks |
-| **2 Industries** | If your funds make the same bet with different stocks |
-| **3 Holdings** | All that a fund owns |
-| **4 Changes** | What the fund manager bought and sold since the last portfolio |
+| **1 Overlap** | How much your funds have in common, and which stocks they share |
+| **2 Industries** | Whether your funds rely on the same kinds of business, even with different stocks |
+| **3 Holdings** | Everything a fund owns |
+| **4 Changes** | What the fund manager has bought and sold since the last portfolio |
 
-Click **Add a fund** for up to five funds. An orange box is the pair that you look at: click another box to see another pair.
-The keys of [the full screen](#the-full-screen) work here too.
+Click **Add a fund** to add up to five funds. The orange box marks the pair you are looking at, and clicking another box
+shows another pair. The keys of [the full screen](#the-full-screen) work here too.
 
-- **Only your computer can open the page.** The tool listens on `127.0.0.1`. The address has a new key each time, and
-  the tool refuses a question without this key. Other websites in your browser cannot use it.
-- **Do not put it on the internet.** It is made for one person on one computer. The data is for personal use.
+- **Only your computer can open the page.** It runs at `127.0.0.1`, with a new secret key in the address every time. Anveshi
+  ignores requests without that key, so other websites cannot use it.
+- **Do not put it on the internet.** The page is made for one person on one computer, and the data is for personal use.
 - **It stops** when you click Stop, when you press `Ctrl` and `C` in the terminal, or 30 minutes after you close the page.
 
-Options: `--add-to-menu` adds Anveshi to the menu, `--no-browser` only shows the address, and `--port 9000` uses this port.
+Options: `--add-to-menu` adds Anveshi to your computer's menu, `--no-browser` only shows the address, and `--port 9000`
+uses that port.
 
 ## The terminal
 
@@ -237,24 +240,24 @@ anveshi get icici prudential multicap
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-- **Holdings:** the companies that the fund owns. In this example, ₹2.86 of each ₹100 in the fund is in the first one.
-- **Industries:** the kinds of business. A longer bar means more of your money is there.
-- **Date:** the last day of a month. Fund houses publish this list once a month.
+- **Holdings** are the companies that the fund owns. Here, ₹2.86 of every ₹100 in the fund is in the first one.
+- **Industries** are the kinds of business. The longer the bar, the more of your money is there.
+- **Date** is the last day of a month. Indian fund houses publish this list once a month.
 
-The same questions work for each country:
+You can ask the same questions in each country:
 
 | You want to know | India | Sweden | USA |
 |---|---|---|---|
 | What is in the fund? | `anveshi get icici prudential multicap` | `anveshi get Sweden:avanza zero` | `anveshi get USA:voo` |
 | What was in it before? | `anveshi get icici prudential multicap --month 2026-10` | `anveshi get Sweden:avanza zero --month 2026-06` | `anveshi get USA:voo --month 2026-06` |
-| What does it cost? | `anveshi about icici prudential multicap` | `anveshi about Sweden:avanza zero` | Not in the data of the SEC |
+| What does it cost? | `anveshi about icici prudential multicap` | `anveshi about Sweden:avanza zero` | The SEC does not publish it |
 | What did the manager buy and sell? | `anveshi changes icici prudential multicap` | `anveshi changes Sweden:avanza zero` | `anveshi changes USA:voo` |
 | Are two funds almost the same? | `anveshi compare "sbi large cap" "dsp large cap"` | `anveshi compare "Sweden:avanza zero" "Sweden:avanza sweden"` | `anveshi compare USA:voo USA:vti` |
 | Which funds own a company? | `anveshi who reliance industries` | `anveshi who sweden:apple` | `anveshi who usa:apple` |
-| What is the price? | `anveshi price niftybees` | No | No |
+| What is the price? | `anveshi price niftybees` | Not available | Not available |
 
-India has a portfolio for each month. Sweden and the USA have one for each quarter, so use the months 03, 06, 09 and 12 there.
-For two countries, write for example `anveshi compare "Sweden:avanza usa" USA:voo`.
+India publishes a portfolio every month. Sweden and the USA publish one every quarter, so use the months 03, 06, 09 and 12
+there. To compare funds from two countries, write for example `anveshi compare "Sweden:avanza usa" USA:voo`.
 
 For a Swedish fund, `anveshi about avanza zero` shows:
 
@@ -272,13 +275,13 @@ For a Swedish fund, `anveshi about avanza zero` shows:
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-**Direct or Regular?** Both plans of an Indian fund own the same stocks. Only the NAV, the expense ratio and the returns are
-different. If you write `direct` or `regular`, or give an ISIN, you see that plan. If not, you see both. You see the Growth
-option, unless you add `idcw`.
+**Direct or Regular?** Both plans of an Indian fund own the same stocks. Only the NAV, the expense ratio and the returns
+differ. Write `direct` or `regular`, or use the plan's ISIN, to see just that plan. Otherwise you see both. Anveshi shows the
+Growth option unless you add `idcw`.
 
 ## Compare funds
 
-Give 2 to 5 funds or ETFs, each name in quotation marks. They can be from different countries:
+Name 2 to 5 funds or ETFs, each in quotation marks. They can be from different countries:
 
 ```bash
 anveshi compare "icici prudential multicap" "icici prudential nifty 50 etf"
@@ -327,7 +330,7 @@ All the lines together make 11.4%.
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-For three funds or more, the tool shows each pair in one line, the highest overlap first:
+With three or more funds, each pair gets one line, starting with the highest overlap:
 
 ```text
 ╭─ How much is the same? Highest first ────────────────────────────────────────╮
@@ -338,18 +341,18 @@ For three funds or more, the tool shows each pair in one line, the highest overl
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-[Data and method](data.md#overlap) explains the numbers.
+[Data and method](data.md#overlap) explains how the numbers are calculated.
 
 ## The full screen
 
-Type `anveshi`, or start with some funds:
+Type `anveshi` on its own, or name some funds to start with:
 
 ```bash
 anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
 ```
 
 ```text
- anveshi   1 Overlap   2 Industries   3 Holdings   4 Changes                                     3 funds | 31 Aug 2026
+ Λ• anveshi   1 Overlap   2 Industries   3 Holdings   4 Changes                                  3 funds | 31 Aug 2026
 ╭─ Same stocks % ─────────────────────────────────────────╮ ╭─ DSP and ICICI: 36 shared stocks (1 to 12 of 36) ───────╮
 │ FUND                                   SBI   DSP  ICICI │ │ STOCK                         DSP %  ICICI %  IN BOTH % │
 │ SBI Large Cap                            -  47.4   52.5 │ │ ICICI Bank Ltd.               10.15     9.34       9.34 │
@@ -372,31 +375,33 @@ anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
 |---|---|
 | `1` to `4` | Overlap, industries, holdings, changes |
 | Arrows | Select a pair of funds, or one fund |
-| `Enter` | Large window; on page 4, get what the manager bought and sold |
-| `Page Up`, `Page Down` | Move in a long list |
+| `Enter` | Open the large window. On page 4, get what the manager bought and sold |
+| `Page Up`, `Page Down` | Move through a long list |
 | `Escape` | Go back |
 | `a`, `d` | Add or remove a fund |
-| `?`, `q` | Help, close |
+| `?`, `q` | Help, quit |
 
-The two windows need a terminal with 110 columns. In a smaller one, `Enter` goes to the second window.
+To see both windows, make your terminal at least 110 columns wide. In a narrower one, press `Enter` to go to the second
+window.
 
 ## Your own documents
 
-**A factsheet or scheme document.** `anveshi read FILE` shows each key fact with its page, and says what it did not find. It
-reads PDF, CSV and Excel. If the document has several funds, add `--fund "NAME"`. To look for something else, add the words:
-`anveshi read sid.pdf side pocket`.
+**Factsheets and scheme documents.** `anveshi read FILE` lists the key facts, with the page where it found each one, and says
+what it could not find. It reads PDF, CSV and Excel files. If the document covers several funds, add `--fund "NAME"`. To look
+for something else, add your search words: `anveshi read sid.pdf side pocket`.
 
-**A statement of your holdings.** `anveshi lookthrough FILE` shows all that you own through your funds, as one list. It reads
-a statement from any broker, registrar or depository: it needs a column with the name or ISIN, and one with the value. For a
-PDF with a password, add `--ask-password`.
+**Statements of your holdings.** `anveshi lookthrough FILE` looks through your funds and shows everything you own as one
+list. It works with statements from any broker, registrar or depository, as long as there is a column with the name or ISIN
+and one with the value. If the PDF has a password, add `--ask-password`.
 
-Your documents stay on your computer, and Anveshi does not save statements. [LiteParse](https://github.com/run-llama/liteparse)
-reads the PDFs. For a scan it uses OCR, and it needs the internet one time for a language file. Compare the values with your
-document after OCR.
+Your documents stay on your computer, and Anveshi never saves your statements.
+[LiteParse](https://github.com/run-llama/liteparse) reads the PDFs. Scanned pages need text recognition (OCR), which
+downloads a language file the first time. After OCR, always check the values against your document.
 
 ## AI assistants
 
-Anveshi is an MCP server: an assistant can ask it, and give you the answer in its own words. You ask as you talk:
+Anveshi is an MCP server, which means that an AI assistant can look things up in it and answer you in plain words. For
+example:
 
 - "What is inside Parag Parikh Flexi Cap?"
 - "Is my SBI Large Cap fund almost the same as DSP Large Cap?"
@@ -404,18 +409,17 @@ Anveshi is an MCP server: an assistant can ask it, and give you the answer in it
 - "Which funds own Reliance?"
 - "What can Anveshi do?"
 
-First [install Anveshi](install.md): the assistant starts it on your computer.
+[Install Anveshi](install.md) first, because the assistant runs it on your computer.
 
-**Claude Code and the Claude desktop app, as a plugin.** The plugin has the tools, and a skill that tells Claude when to use
-them:
+**Claude Code and the Claude desktop app, with the plugin.** The plugin contains the tools, and a skill that tells Claude
+when to use them:
 
 ```bash
 claude plugin marketplace add pavankubair/anveshi
 claude plugin install anveshi@anveshi
 ```
 
-In Claude on the web and on a phone, a plugin cannot start a program on your computer. Claude can then only tell you about
-Anveshi.
+On the web and on phones, Claude cannot start programs on your computer. There, it can only tell you about Anveshi.
 
 **Claude Code, without the plugin**
 
@@ -423,31 +427,33 @@ Anveshi.
 claude mcp add --scope user anveshi -- uvx anveshi mcp
 ```
 
-**Claude Desktop, Cursor and others.** Add this to the file with their MCP servers:
+**Claude Desktop, Cursor and others.** Add this to the file that lists their MCP servers:
 
 ```json
 {"mcpServers": {"anveshi": {"command": "uvx", "args": ["anveshi", "mcp"]}}}
 ```
 
-`uvx` is a part of [uv](https://docs.astral.sh/uv/), and the [installation](install.md) gets it. If the assistant does not
+`uvx` is part of [uv](https://docs.astral.sh/uv/), which the [installation](install.md) includes. If the assistant cannot
 find it, write the full path, for example `/home/NAME/.local/bin/uvx`.
 
-**So that your assistant always thinks of Anveshi,** write this in its instructions (in Claude: Settings, then your
-preferences): "For questions about mutual funds or ETFs, use Anveshi."
+**To make Anveshi your assistant's first choice,** add this to its instructions (in Claude: Settings, then your preferences):
+"For questions about mutual funds or ETFs, use Anveshi."
 
 Tools: `get_fund`, `who_owns`, `about_fund`, `fund_changes`, `compare_funds`, `exchange_price`, `portfolio_lookthrough`,
-`read_fund_document`, `read_holding_statement`, `import_file`, `what_anveshi_can_do`. Assistants with a menu for prompts
-also show ready questions.
+`read_fund_document`, `read_holding_statement`, `import_file`, `what_anveshi_can_do`. Assistants with a prompt menu also
+offer ready-made questions.
 
-**Skill (optional).** To let Claude Code use the command instead, copy the folder `skills/anveshi` of this project into
-`.claude/skills` in your home folder.
+**Skill (optional).** If you prefer Claude Code to use the `anveshi` command, copy the folder `skills/anveshi` from this
+project into `.claude/skills` in your home folder.
 
-| If you also have | It adds |
+Anveshi also works well next to these:
+
+| If you also use | It adds |
 |---|---|
-| Kite MCP, or your broker's MCP server | Reads your holdings, so that you do not type them |
-| An NSE or BSE MCP server | Live prices. Anveshi itself gives the last close |
+| Kite MCP, or your broker's MCP server | Your holdings, so that you do not have to type them |
+| An NSE or BSE MCP server | Live prices. Anveshi itself shows the last closing price |
 
-`anveshi init` looks for these in the settings of Claude and Cursor. It reads the server names only.
+`anveshi init` checks whether Claude and Cursor already have them. It reads only the names of the servers.
 
 ## All commands
 
@@ -469,27 +475,28 @@ anveshi selftest                                                      # test eve
 anveshi update --check                                                # is there a newer version of this tool?
 ```
 
-Put `--json` before the command for machine-readable output. If a name fits several funds, the tool lists them.
+Put `--json` before the command to get output for scripts. If a name matches several funds, Anveshi lists them.
 
-`anveshi doctor` checks the program, the saved data, the terminal and the websites, and tells you what to do. It changes
-nothing. `anveshi selftest` tries real funds, and writes `anveshi-report.txt` without personal data.
+`anveshi doctor` checks the program, your saved data, the terminal and the websites, and tells you how to fix what it finds.
+It changes nothing. `anveshi selftest` tries real funds on the live websites and writes a report, `anveshi-report.txt`,
+without personal data.
 
-Messages have a tag: `ANVESHI-INFO` (green), `ANVESHI-WARNING` (orange: look at this first) and `ANVESHI-ERROR` (red: the
-command did not do its work). They go to the error stream, so `anveshi --json get NAME > file.json` saves only the result.
-Set `NO_COLOR=1` if you do not want colours.
+Every message starts with a tag: `ANVESHI-INFO` (green), `ANVESHI-WARNING` (orange: read this first) or `ANVESHI-ERROR` (red:
+the command could not finish). Messages go to the error stream, so `anveshi --json get NAME > file.json` saves only the
+result. To turn colours off, set `NO_COLOR=1`.
 
-## Words
+## Glossary
 
-| Word | Meaning |
+| Term | Meaning |
 |---|---|
-| Mutual fund | Many people put their money together, and a manager buys shares or bonds with it |
+| Mutual fund | Many people pool their money, and a manager invests it in shares or bonds |
 | ETF | A fund that you buy and sell on the stock exchange, like a share |
 | Fund house (AMC) | The company that runs the fund, for example ICICI Prudential |
-| Holding | One thing that the fund owns, for example shares of a bank |
-| Weight % | How many of each ₹100 in the fund are in that holding |
+| Holding | Something the fund owns, such as shares in a bank |
+| Weight % | How much of every ₹100 in the fund is in that holding |
 | NAV | The price of one unit of the fund |
-| Expense ratio | What the fund house takes each year, for each ₹100. Lower is cheaper |
-| Direct and Regular | The same fund. Regular costs more, because it pays a distributor |
-| Overlap | How much of two funds is the same |
+| Expense ratio | What the fund house charges each year, for every ₹100 invested. Lower is cheaper |
+| Direct and Regular | Two plans of the same fund. Regular costs more, because it pays a distributor |
+| Overlap | How much two funds have in common |
 
-Anveshi shows facts. It does not tell you what to buy or sell. For that, speak to a registered investment adviser.
+Anveshi shows facts and does not tell you what to buy or sell. For advice, speak to a registered investment adviser.

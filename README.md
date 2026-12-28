@@ -1,37 +1,37 @@
-<img src="https://raw.githubusercontent.com/pavankubair/anveshi/main/src/anveshi/icon.png" alt="The logo of Anveshi" width="96">
+<img src="https://raw.githubusercontent.com/pavankubair/anveshi/main/src/anveshi/icon.png" alt="Anveshi logo" width="96">
 
 # Anveshi
 
-**Find your fund.** See what is inside a mutual fund or ETF, and how much your funds overlap. Type a name, and Anveshi
-brings you the official facts.
+**Find your fund.** See what is really inside your mutual funds and ETFs, and how much they overlap. All you need is a
+name.
 
 [Install](https://github.com/pavankubair/anveshi/blob/main/docs/install.md) | [User guide](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md) | [Data and method](https://github.com/pavankubair/anveshi/blob/main/docs/data.md) |
 [Releases](https://github.com/pavankubair/anveshi/releases) | [Contribute](https://github.com/pavankubair/anveshi/blob/main/CONTRIBUTING.md)
 
 ![Three large cap funds in Anveshi: how much they overlap, and which stocks they share](https://raw.githubusercontent.com/pavankubair/anveshi/main/docs/anveshi.gif)
 
-Funds must publish what they own, but each country and each fund house does it in its own way, and many people never find
-it. *Anveshi* means "seeker": it does the searching for you. It is simple enough for a first-time investor, and complete
-enough for a script.
+Every fund has to publish what it owns. In practice, that information is scattered across many websites and
+files, and many investors never see it. *Anveshi* means "seeker": it finds the official file, reads it, and shows
+you the answer.
 
 <!-- mcp-name: io.github.pavankubair/anveshi -->
 
 ## Features
 
 - **Holdings and industries.** Every stock and bond in a fund, with its weight.
-- **Overlap.** How much 2 to 5 funds have in common, which stocks they share, and what each fund adds.
-- **Changes.** What the fund manager bought, added, cut and sold since the last portfolio.
-- **Owners of a company.** Which of your saved funds own Reliance or Apple, and which funds were not searched.
-- **Costs and returns.** NAV, expense ratio, size, benchmark, returns and risk, where the source gives them.
-- **Three countries.** India, Sweden and the USA. You can compare a fund of one country with a fund of another one.
-- **Three ways to use it.** A page in your browser, the terminal, and AI assistants through MCP.
-- **Official sources only.** Fund houses, AMFI, NSE, BSE, Finansinspektionen and the SEC. Each answer has its date.
-- **Private.** No account, broker or login. It runs on your computer, and it cannot buy, sell or move money.
-  Only for American funds, it asks for your email address, because the SEC wants one.
+- **Overlap.** How much 2 to 5 funds have in common, which stocks they share, and what each one adds.
+- **Changes.** What the fund manager bought, added to, cut and sold since the last portfolio.
+- **Who owns a company.** Which of your saved funds own Reliance or Apple, and which funds were not searched.
+- **Costs and returns.** NAV, expense ratio, size, benchmark, returns and risk, where the source publishes them.
+- **Three countries.** India, Sweden and the USA. You can even compare a fund from one country with a fund from another.
+- **Three ways to use it.** A page in your browser, the terminal, or your AI assistant.
+- **Official sources only.** Fund houses, AMFI, NSE, BSE, Finansinspektionen and the SEC. Every answer shows its date.
+- **Private by design.** No account, broker or login. Anveshi runs on your computer, and it cannot buy, sell or move
+  money. It asks for your email address only if you look up American funds, because the SEC requires one.
 
 ## Installation
 
-Anveshi runs on Windows, macOS and Linux. You do not have to install Python first.
+Anveshi runs on Windows, macOS and Linux. You do not need to install Python first.
 
 **macOS and Linux**
 
@@ -49,24 +49,24 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 & "$HOME\.local\bin\anveshi.exe" web --add-to-menu
 ```
 
-If you already use [uv](https://docs.astral.sh/uv/), `uv tool install anveshi` is sufficient.
+Already using [uv](https://docs.astral.sh/uv/)? Then `uv tool install anveshi` is all you need.
 
-New to the terminal? The [installation guide](https://github.com/pavankubair/anveshi/blob/main/docs/install.md) explains each step for each system, and how to update or
+New to the terminal? The [installation guide](https://github.com/pavankubair/anveshi/blob/main/docs/install.md) takes you through every step, and shows how to update or
 remove Anveshi.
 
 ## Quickstart
 
-**1. Open the page in your browser**
+**1. Use the page in your browser**
 
-Open **Anveshi** from the menu of your computer, or run:
+Open **Anveshi** from your computer's menu, or run:
 
 ```bash
 anveshi web
 ```
 
-Click **Add a fund**, type a part of its name, and select it. Add a second one to see the overlap.
+Click **Add a fund**, type part of its name, and select it. Add a second fund to see how much they overlap.
 
-**2. Or ask in the terminal**
+**2. Use the terminal**
 
 ```bash
 anveshi get parag parikh flexi cap                         # what the fund owns
@@ -76,7 +76,7 @@ anveshi compare "sbi large cap" "dsp large cap"            # how much two funds 
 anveshi who tcs                                            # which saved funds own a company
 ```
 
-To select a country, write it before the name. Capital letters do not matter: `usa:voo` is the same as `USA:voo`.
+To choose a country, put it before the name. Capital letters do not matter, so `usa:voo` works as well as `USA:voo`.
 
 ```bash
 anveshi get India:liquidcase
@@ -85,46 +85,44 @@ anveshi get USA:voo
 anveshi compare "Sweden:avanza usa" USA:voo                # funds of two countries
 ```
 
-Without a country, Anveshi looks in all three. If several funds agree with a name, it shows a list with their countries.
+If you leave the country out, Anveshi searches all three. When several funds match, it lists them with their countries, so
+you can choose.
 
-See [worked examples](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md#examples) for each country, with real
-results and how to read them. `anveshi` alone opens the full screen, with windows and keys.
+The [worked examples](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md#examples) show real results for each country and explain how to read them. Run `anveshi` on its own to open
+the full screen, or `anveshi help` to see every command. For scripts, put `--json` before the command.
 
-Put `--json` before a command to use the
-result in a script. `anveshi help` shows all commands.
-
-**3. Or let an AI assistant ask**
+**3. Ask your AI assistant**
 
 ```bash
 claude plugin marketplace add pavankubair/anveshi
 claude plugin install anveshi@anveshi
 ```
 
-Then ask as you talk: "Is my SBI Large Cap fund almost the same as DSP Large Cap?", "Which funds own Reliance?" or "What can
-Anveshi do?"
+Then ask in your own words: "Is my SBI Large Cap fund almost the same as DSP Large Cap?", "Which funds own Reliance?" or
+"What can Anveshi do?"
 
-For Cursor and other assistants, see [AI assistants](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md#ai-assistants).
+Using Cursor or another assistant? See [AI assistants](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md#ai-assistants).
 
 ## Documentation
 
-| Guide | What is in it |
+| Guide | What you will find |
 |---|---|
-| [Installation](https://github.com/pavankubair/anveshi/blob/main/docs/install.md) | Step by step for Windows, macOS and Linux; update; remove; problems |
-| [User guide](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md) | The page, the terminal, comparing funds, your own documents, AI assistants |
-| [Data and method](https://github.com/pavankubair/anveshi/blob/main/docs/data.md) | Sources for each country, which fund houses work, how the numbers are made, limits |
-| [Contributing](https://github.com/pavankubair/anveshi/blob/main/CONTRIBUTING.md) | Set up the code, the rules for a change, publish a version |
+| [Installation](https://github.com/pavankubair/anveshi/blob/main/docs/install.md) | Step-by-step instructions for Windows, macOS and Linux, updates, removal and troubleshooting |
+| [User guide](https://github.com/pavankubair/anveshi/blob/main/docs/guide.md) | Worked examples, the browser page, the terminal, your own documents and AI assistants |
+| [Data and method](https://github.com/pavankubair/anveshi/blob/main/docs/data.md) | Where the data comes from, how the numbers are calculated, known limits and the privacy policy |
+| [Contributing](https://github.com/pavankubair/anveshi/blob/main/CONTRIBUTING.md) | Setting up the code, guidelines for changes and publishing a version |
 
 ## Status
 
-Anveshi is young. Version 0.22.0 covers India, and adds Sweden and the USA. Some fund houses in India permit
-only people to download their files, not programs. For these, Anveshi gives you the official link, and you add the file:
-see [which ones work](https://github.com/pavankubair/anveshi/blob/main/docs/data.md#fund-houses-in-india).
+Anveshi is a young project. Version 0.22.0 covers India, Sweden and the USA. A few Indian fund houses allow only people,
+not programs, to download their files. For those, Anveshi opens the official page and you click the download:
+see [which fund houses work automatically](https://github.com/pavankubair/anveshi/blob/main/docs/data.md#fund-houses-in-india).
 
-Does something not work, or is something not clear? [Open an issue](https://github.com/pavankubair/anveshi/issues/new).
+Found a problem, or something that is not clear? [Open an issue](https://github.com/pavankubair/anveshi/issues/new).
 
 ## Licence and use
 
-The code has the [MIT licence](https://github.com/pavankubair/anveshi/blob/main/LICENSE). [Third-party notices](https://github.com/pavankubair/anveshi/blob/main/THIRD_PARTY_NOTICES.md) list the libraries.
+The code is released under the [MIT licence](https://github.com/pavankubair/anveshi/blob/main/LICENSE). See also the [third-party notices](https://github.com/pavankubair/anveshi/blob/main/THIRD_PARTY_NOTICES.md).
 
-The data belongs to its sources, and it is for **personal, non-commercial use**: do not republish or sell it. Anveshi shows
-facts. It is not investment advice, and it does not tell you what to buy or sell.
+The data belongs to its sources and is for **personal, non-commercial use** only. Please do not republish or sell it.
+Anveshi shows facts. It does not give investment advice or tell you what to buy or sell.
