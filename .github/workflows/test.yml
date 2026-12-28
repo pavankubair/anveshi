@@ -44,24 +44,24 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
 
-  # Do the installation boxes of README.md work on a new computer? These jobs copy the boxes from README.md, and change
+  # Do the installation boxes of docs/install.md work on a new computer? These jobs copy the boxes, and change
   # one thing: the program comes from this change, not from PyPI. Then they open Anveshi from the menu, and remove it.
   beginner-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps: &unix
       - uses: actions/checkout@v5
-      - name: Copy the boxes from README.md
+      - name: Copy the boxes from docs/install.md
         run: |
           for step in install remove; do
-            sed -n "/<!-- $step: $(uname | sed 's/Darwin/macos/; s/Linux/linux/') -->/,/^\`\`\`$/p" README.md |
-              grep -v -e '^```' -e '^<!--' | sed -E "s#(pip|upgrade) anveshi\$#\1 'anveshi @ $PACKAGE'#" > $step.txt
+            sed -n "/<!-- $step: $(uname | sed 's/Darwin/macos/; s/Linux/linux/') -->/,/^\`\`\`$/p" docs/install.md |
+              grep -v -e '^```' -e '^<!--' | sed -E "s#pip anveshi\$#pip 'anveshi @ $PACKAGE'#" > $step.txt
           done
           grep -q "$GITHUB_SHA" install.txt
           cat install.txt remove.txt
       - name: Install Anveshi, then open a new terminal
         run: |
-          if [ "$(uname)" = Linux ]; then sudo apt install -y python3-venv desktop-file-utils; fi
+          if [ "$(uname)" = Linux ]; then sudo apt install -y desktop-file-utils; fi
           bash -e install.txt
           if [ "$(uname)" = Linux ]; then
             bash -ic "anveshi help && anveshi doctor"
@@ -97,9 +97,9 @@ jobs:
         shell: powershell
     steps:
       - uses: actions/checkout@v5
-      - name: Copy the boxes from README.md
+      - name: Copy the boxes from docs/install.md
         run: |
-          $text = [IO.File]::ReadAllText("$PWD\README.md")
+          $text = [IO.File]::ReadAllText("$PWD\docs\install.md")
           foreach ($step in "install", "remove") {
             $box = [regex]::Match($text, "(?s)<!-- ${step}: windows -->\s*``````powershell\r?\n(.*?)``````").Groups[1].Value
             Set-Content "$step.ps1" ($box -replace "pip anveshi\r?\n", "pip `"anveshi @ $env:PACKAGE`"`n")

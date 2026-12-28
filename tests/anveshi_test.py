@@ -2419,15 +2419,43 @@ def test_the_tool_asks_before_it_installs(monkeypatch, capsys, tmp_path, answers
 # -----------------------------------------------------------------------------
 
 
-def test_each_link_and_command_in_the_readme_exists():
-    text = (pathlib.Path(__file__).parent.parent / "README.md").read_text("utf-8")
-    targets = set()
-    for heading in re.findall(r"^#+ (.+)$", text, re.M):
-        targets.add(re.sub(r"[^a-z0-9 -]", "", heading.lower()).replace(" ", "-"))
-    for link in re.findall(r"\]\(#([^)]+)\)", text):
-        assert link in targets, link
-    for command in re.findall(r"`anveshi (?:--json )?([a-z]+)", text):
+ROOT = pathlib.Path(__file__).parent.parent
+DOCUMENTS = ("README.md", "CONTRIBUTING.md", "docs/install.md", "docs/guide.md", "docs/data.md")
+
+
+def anchors(text):
+    """The names that GitHub gives to the headings of a document."""
+    names = set()
+    for heading in re.findall(r"^#+ (.+)$", re.sub(r"```.*?```", "", text, flags=re.DOTALL), re.MULTILINE):
+        names.add(re.sub(r"[^a-z0-9 -]", "", heading.lower()).replace(" ", "-"))
+    return names
+
+
+@pytest.mark.parametrize("name", DOCUMENTS)
+def test_each_link_and_command_in_the_documents_exists(name):
+    text = (ROOT / name).read_text("utf-8")
+    for link in re.findall(r"\]\(([^)\s]+)\)", text):
+        link = link.replace("https://github.com/pavankubair/anveshi/blob/main/", f"{ROOT.as_posix()}/")
+        link = link.replace("https://raw.githubusercontent.com/pavankubair/anveshi/main/", f"{ROOT.as_posix()}/")
+        if link.startswith("https://"):
+            continue
+        file, _, anchor = link.partition("#")
+        target = ROOT / name
+        if file:
+            target = (ROOT / name).parent / file
+        assert target.exists(), link
+        if anchor:
+            assert anchor in anchors(target.read_text("utf-8")), link
+    for command in re.findall(r"(?:^|`)anveshi (?:--json )?([a-z]+)", text, re.MULTILINE):
         assert command in cli.COMMANDS, command
+
+
+def test_the_readme_has_the_installation_that_github_tests():
+    guide = (ROOT / "docs/install.md").read_text("utf-8")
+    boxes = dict(re.findall(r"<!-- install: (\w+) -->\n```\w+\n(.*?)```", guide, re.DOTALL))
+    assert set(boxes) == {"windows", "macos", "linux"} and boxes["macos"] == boxes["linux"]
+    readme = (ROOT / "README.md").read_text("utf-8")
+    assert boxes["windows"] in readme and boxes["macos"] in readme
 
 
 # -----------------------------------------------------------------------------

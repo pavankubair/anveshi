@@ -1,0 +1,285 @@
+# User guide
+
+[The page in your browser](#the-page-in-your-browser) | [The terminal](#the-terminal) | [Compare funds](#compare-funds) |
+[The full screen](#the-full-screen) | [Your own documents](#your-own-documents) | [AI assistants](#ai-assistants) |
+[All commands](#all-commands) | [Words](#words)
+
+## How to name a fund
+
+Type a part of the name. Capital letters do not matter. You can also use an ISIN, or the symbol of an ETF such as
+`LIQUIDCASE` or `VOO`.
+
+Anveshi looks in India, Sweden and the USA. If one fund agrees, you get it. If several agree, you get a list with the country
+of each fund. Select one, or type its full name:
+
+```text
+ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
+- PLUS Global Index (Sweden)
+- Länsförsäkringar Global Index (Sweden)
+- Handelsbanken Global Index Core (Sweden)
+```
+
+## The page in your browser
+
+Open **Anveshi** from the menu of your computer, or type `anveshi web` in the terminal.
+
+| Part | What it shows |
+|---|---|
+| **1 Overlap** | How much of your funds is the same, and which stocks |
+| **2 Industries** | If your funds make the same bet with different stocks |
+| **3 Holdings** | All that a fund owns |
+| **4 Changes** | What the fund manager bought and sold since the last portfolio |
+
+Click **Add a fund** for up to five funds. An orange box is the pair that you look at: click another box to see another pair.
+The keys of [the full screen](#the-full-screen) work here too.
+
+- **Only your computer can open the page.** The tool listens on `127.0.0.1`. The address has a new key each time, and
+  the tool refuses a question without this key. Other websites in your browser cannot use it.
+- **Do not put it on the internet.** It is made for one person on one computer. The data is for personal use.
+- **It stops** when you click Stop, when you press `Ctrl` and `C` in the terminal, or 30 minutes after you close the page.
+
+Options: `--add-to-menu` adds Anveshi to the menu, `--no-browser` only shows the address, and `--port 9000` uses this port.
+
+## The terminal
+
+```bash
+anveshi get icici prudential multicap
+```
+
+```text
+╭─ ICICI Prudential Multi Cap Fund ────────────────────────────────────────────╮
+│ Fund house                   ICICI Prudential Mutual Fund                    │
+│ Date                         2026-08-31                                      │
+│ Holdings                     164                                             │
+│ Cash, derivatives and other  2.02%                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Holdings ───────────────────────────────────────────────────────────────────╮
+│ HOLDING                                   INDUSTRY                  WEIGHT % │
+│ Vedanta Aluminium Metal Ltd.              Non - Ferrous Metals          2.86 │
+│ Apar Industries Ltd.                      Electrical Equipment          2.72 │
+│ BSE Ltd.                                  Capital Markets               2.59 │
+│ Ultratech Cement Ltd.                     Cement & Cement Products      2.45 │
+│ Jindal Steel Ltd.                         Ferrous Metals                2.41 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Industries ─────────────────────────────────────────────────────────────────╮
+│ INDUSTRY                                      WEIGHT %  0% TO 100%           │
+│ Electrical Equipment                              9.31  ██░░░░░░░░░░░░░░░░░░ │
+│ Industrial Products                               7.97  ██░░░░░░░░░░░░░░░░░░ │
+│ Auto Components                                   7.79  ██░░░░░░░░░░░░░░░░░░ │
+│ Chemicals & Petrochemicals                        6.97  █░░░░░░░░░░░░░░░░░░░ │
+│ Finance                                           6.83  █░░░░░░░░░░░░░░░░░░░ │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+- **Holdings:** the companies that the fund owns. In this example, ₹2.86 of each ₹100 in the fund is in the first one.
+- **Industries:** the kinds of business. A longer bar means more of your money is there.
+- **Date:** the last day of a month. Fund houses publish this list once a month.
+
+| You want to know | Type this |
+|---|---|
+| What is in my fund? | `anveshi get icici prudential multicap` |
+| What was in it before? | `anveshi get icici prudential multicap --month 2026-10` |
+| What does it cost, and how did it do? | `anveshi about icici prudential multicap` |
+| What did the fund manager buy and sell? | `anveshi changes icici prudential multicap` |
+| Are my two funds almost the same? | `anveshi compare "icici prudential multicap" "parag parikh flexi cap"` |
+| What is the price of an ETF or a share in India? | `anveshi price niftybees` |
+
+**Direct or Regular?** Both plans of an Indian fund own the same stocks. Only the NAV, the expense ratio and the returns are
+different. If you write `direct` or `regular`, or give an ISIN, you see that plan. If not, you see both. You see the Growth
+option, unless you add `idcw`.
+
+## Compare funds
+
+Give 2 to 5 funds or ETFs, each name in quotation marks. They can be from different countries:
+
+```bash
+anveshi compare "icici prudential multicap" "icici prudential nifty 50 etf"
+anveshi compare "sbi flexicap" "jm flexi cap" "icici prudential multicap"
+anveshi compare "avanza usa" voo
+```
+
+```text
+╭─ What is compared ───────────────────────────────────────────────────────────╮
+│ SHORT NAME    FULL NAME                                          HOLDINGS OF │
+│ Multi Cap     ICICI Prudential Multi Cap Fund                    31 Aug 2026 │
+│ Nifty 50 ETF  ICICI Prudential Nifty 50 ETF                      31 Aug 2026 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      ███░░░░░░░░░░░░░░░░░░░░░░░░░░░ 11%                          │
+│ Same industries  █████████░░░░░░░░░░░░░░░░░░░░░ 31%                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ How to read this ───────────────────────────────────────────────────────────╮
+│ 0%          The funds do not share stocks.                                   │
+│ 11%         Multi Cap and Nifty 50 ETF: if you put the same amount in each,  │
+│             11% of it buys the same stocks.                                  │
+│ 100%        The funds own the same stocks in the same amounts.               │
+│ Industries  The same scale, for the kind of business. Funds can own          │
+│             different banks, but both own banks.                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Multi Cap and Nifty 50 ETF: 15 shared stocks ───────────────────────────────╮
+│ STOCK                                 MULTI CAP %  NIFTY 50 ETF %  IN BOTH % │
+│ Ultratech Cement Ltd.                        2.45            1.23       1.23 │
+│ JSW Steel Ltd.                               1.51            1.11       1.11 │
+│ Grasim Industries Ltd.                       1.11            1.15       1.11 │
+│ Interglobe Aviation Ltd.                     2.21            1.07       1.07 │
+│ Mahindra & Mahindra Ltd.                     1.00            2.66       1.00 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+In both: the smaller of the two numbers, because only that part is the same.
+All the lines together make 11.4%.
+
+╭─ Industries that both own ───────────────────────────────────────────────────╮
+│ INDUSTRY                                         MULTI CAP %  NIFTY 50 ETF % │
+│ Finance                                                  6.8             5.8 │
+│ Automobiles                                              3.4             7.1 │
+│ Consumer Durables                                        4.8             3.0 │
+│ Ferrous Metals                                           5.3             2.5 │
+│ Petroleum Products                                       2.4             7.8 │
+│ Cement & Cement Products                                 4.5             2.4 │
+│ Pharmaceuticals & Biotechnology                          2.2             3.3 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+For three funds or more, the tool shows each pair in one line, the highest overlap first:
+
+```text
+╭─ How much is the same? Highest first ────────────────────────────────────────╮
+│ THIS FUND     AND THIS FUND          STOCKS %  0% TO 100%       INDUSTRIES % │
+│ SBI Flexicap  JM Flexi cap                 31  █████░░░░░░░░░░            63 │
+│ SBI Flexicap  ICICI Multi Cap              14  ██░░░░░░░░░░░░░            38 │
+│ JM Flexi cap  ICICI Multi Cap              13  ██░░░░░░░░░░░░░            51 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+[Data and method](data.md#overlap) explains the numbers.
+
+## The full screen
+
+Type `anveshi`, or start with some funds:
+
+```bash
+anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
+```
+
+```text
+ anveshi   1 Overlap   2 Industries   3 Holdings   4 Changes                                     3 funds | 31 Aug 2026
+╭─ Same stocks % ─────────────────────────────────────────╮ ╭─ DSP and ICICI: 36 shared stocks (1 to 12 of 36) ───────╮
+│ FUND                                   SBI   DSP  ICICI │ │ STOCK                         DSP %  ICICI %  IN BOTH % │
+│ SBI Large Cap                            -  47.4   52.5 │ │ ICICI Bank Ltd.               10.15     9.34       9.34 │
+│ DSP Large Cap                         47.4     -   66.9 │ │ HDFC Bank Ltd.                 9.44     7.86       7.86 │
+│ ICICI Prudential Large Cap            52.5  66.9      - │ │ Larsen & Toubro Ltd.           4.77     4.11       4.11 │
+╰─────────────────────────────────────────────────────────╯ │ Reliance Industries Ltd.       4.08     5.59       4.08 │
+╭─ What does each fund add? ──────────────────────────────╮ │ Axis Bank Ltd.                 5.86     4.08       4.08 │
+│ FUND                              NEW %  0% TO 100%     │ │ Bharti Airtel Ltd.             5.83     3.98       3.98 │
+│ SBI Large Cap                      41.8  ██████░░░░░░░░ │ │ Infosys Ltd.                   4.52     2.74       2.74 │
+│ DSP Large Cap                      27.4  ████░░░░░░░░░░ │ │ Ultratech Cement Ltd.          2.67     2.91       2.67 │
+│ ICICI Prudential Large Cap         20.1  ███░░░░░░░░░░░ │ │ Mahindra & Mahindra Limited    5.04     2.47       2.47 │
+╰─────────────────────────────────────────────────────────╯ │ Kotak Mahindra Bank Ltd.       2.42     2.47       2.42 │
+                                                            │ Maruti Suzuki India Limited    2.39     2.93       2.39 │
+                                                            │ NTPC Limited                   2.92     2.00       2.00 │
+                                                            ╰─────────────────────────────────────────────────────────╯
+ Arrows: select a pair   Enter: all stocks   a: add a fund   d: remove a fund   ?: help   q: quit
+```
+
+| Key | What it does |
+|---|---|
+| `1` to `4` | Overlap, industries, holdings, changes |
+| Arrows | Select a pair of funds, or one fund |
+| `Enter` | Large window; on page 4, get what the manager bought and sold |
+| `Page Up`, `Page Down` | Move in a long list |
+| `Escape` | Go back |
+| `a`, `d` | Add or remove a fund |
+| `?`, `q` | Help, close |
+
+The two windows need a terminal with 110 columns. In a smaller one, `Enter` goes to the second window.
+
+## Your own documents
+
+**A factsheet or scheme document.** `anveshi read FILE` shows each key fact with its page, and says what it did not find. It
+reads PDF, CSV and Excel. If the document has several funds, add `--fund "NAME"`. To look for something else, add the words:
+`anveshi read sid.pdf side pocket`.
+
+**A statement of your holdings.** `anveshi lookthrough FILE` shows all that you own through your funds, as one list. It reads
+a statement from any broker, registrar or depository: it needs a column with the name or ISIN, and one with the value. For a
+PDF with a password, add `--ask-password`.
+
+Your documents stay on your computer, and Anveshi does not save statements. [LiteParse](https://github.com/run-llama/liteparse)
+reads the PDFs. For a scan it uses OCR, and it needs the internet one time for a language file. Compare the values with your
+document after OCR.
+
+## AI assistants
+
+Anveshi is an MCP server: an assistant can ask it, and give you the answer in its own words.
+
+**Claude Code**
+
+```bash
+claude mcp add --scope user anveshi -- uvx anveshi mcp
+```
+
+**Claude Desktop, Cursor and others.** Add this to the file with their MCP servers:
+
+```json
+{"mcpServers": {"anveshi": {"command": "uvx", "args": ["anveshi", "mcp"]}}}
+```
+
+`uvx` is a part of [uv](https://docs.astral.sh/uv/), and the [installation](install.md) gets it. If the assistant does not
+find it, write the full path, for example `/home/NAME/.local/bin/uvx`.
+
+Then ask, for example: "How much do SBI Large Cap and DSP Large Cap overlap?"
+
+Tools: `get_fund`, `about_fund`, `fund_changes`, `compare_funds`, `exchange_price`, `portfolio_lookthrough`,
+`read_fund_document`, `read_holding_statement`, `import_file`, `check_setup`.
+
+**Skill (optional).** To let Claude Code use the command instead, copy the folder `skills/anveshi` of this project into
+`.claude/skills` in your home folder.
+
+| If you also have | It adds |
+|---|---|
+| Kite MCP, or your broker's MCP server | Reads your holdings, so that you do not type them |
+| An NSE or BSE MCP server | Live prices. Anveshi itself gives the last close |
+
+`anveshi init` looks for these in the settings of Claude and Cursor. It reads the server names only.
+
+## All commands
+
+```bash
+anveshi help                                                          # all commands; anveshi help compare explains one
+anveshi get icici prudential multicap                                 # holdings and sectors, newest month
+anveshi about icici prudential multicap                               # NAV, expense ratio, size, benchmark, returns, risk
+anveshi changes icici prudential multicap                             # bought, added, cut, sold
+anveshi compare "icici prudential multicap" "parag parikh flexi cap"  # overlap of 2 to 5 funds or ETFs
+anveshi                                                               # full screen with windows and keys
+anveshi web                                                           # the same windows as a page in your browser
+anveshi price niftybees                                               # last closing price of an ETF or a share
+anveshi read factsheet.pdf                                            # key facts from a factsheet or SID that you have
+anveshi lookthrough statement.xlsx                                    # your combined exposure
+anveshi doctor                                                        # find out why something does not work
+anveshi selftest                                                      # test everything on the live websites
+anveshi update --check                                                # is there a newer version of this tool?
+```
+
+Put `--json` before the command for machine-readable output. If a name fits several funds, the tool lists them.
+
+`anveshi doctor` checks the program, the saved data, the terminal and the websites, and tells you what to do. It changes
+nothing. `anveshi selftest` tries real funds, and writes `anveshi-report.txt` without personal data. For a script, a country
+can also come before the name: `"usa: voo"`.
+
+Messages have a tag: `ANVESHI-INFO` (green), `ANVESHI-WARNING` (orange: look at this first) and `ANVESHI-ERROR` (red: the
+command did not do its work). They go to the error stream, so `anveshi --json get NAME > file.json` saves only the result.
+Set `NO_COLOR=1` if you do not want colours.
+
+## Words
+
+| Word | Meaning |
+|---|---|
+| Mutual fund | Many people put their money together, and a manager buys shares or bonds with it |
+| ETF | A fund that you buy and sell on the stock exchange, like a share |
+| Fund house (AMC) | The company that runs the fund, for example ICICI Prudential |
+| Holding | One thing that the fund owns, for example shares of a bank |
+| Weight % | How many of each ₹100 in the fund are in that holding |
+| NAV | The price of one unit of the fund |
+| Expense ratio | What the fund house takes each year, for each ₹100. Lower is cheaper |
+| Direct and Regular | The same fund. Regular costs more, because it pays a distributor |
+| Overlap | How much of two funds is the same |
+
+Anveshi shows facts. It does not tell you what to buy or sell. For that, speak to a registered investment adviser.
