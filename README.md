@@ -24,6 +24,7 @@ enough for a script.
 - **Three ways to use it.** A page in your browser, the terminal, and AI assistants through MCP.
 - **Official sources only.** Fund houses, AMFI, NSE, BSE, Finansinspektionen and the SEC. Each answer has its date.
 - **Private.** No account, broker or login. It runs on your computer, and it cannot buy, sell or move money.
+  Only for American funds, it asks for your email address, because the SEC wants one.
 
 ## Installation
 

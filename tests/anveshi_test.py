@@ -103,7 +103,7 @@ class Web:
     """A pretend internet: address prefix -> bytes, text or JSON. Anything else refuses."""
 
     def __init__(self, pages):
-        self.pages, self.asked = pages, []
+        self.pages, self.asked, self.email = pages, [], ""
 
     def request(self, method, url, **kw):
         self.asked.append(url)
@@ -309,23 +309,28 @@ SEC_NAMES = """Reporting File Number,CIK Number,Entity Name,Entity Org Type,Seri
 811-1,0000000036,BIG TRUST,30,S000000002,Big 500 Index Fund,C000000002,ETF Shares,
 811-2,0000000037,OTHER TRUST,30,S000000003,Growth Fund,C000000003,Investor,
 """
+SEC_INDEX = """Description:           Master Index of EDGAR Dissemination Feed
+
+CIK|Company Name|Form Type|Date Filed|Filename
+--------------------------------------------------------------------------------
+36|BIG TRUST|N-CEN|2026-12-01|edgar/data/36/0000000036-26-000009.txt
+36|BIG TRUST|NPORT-P/A|2026-12-20|edgar/data/36/0000000036-26-000008.txt
+36|BIG TRUST|NPORT-P|2026-11-26|edgar/data/36/0000000036-26-000002.txt
+36|BIG TRUST|NPORT-P|2026-11-27|edgar/data/36/0000000036-26-000003.txt
+"""
+SEC_INDEX_BEFORE = "36|BIG TRUST|NPORT-P|2026-08-27|edgar/data/36/0000000036-26-000001.txt\n"
 SEC_FILES = "https://www.sec.gov/Archives/edgar/data/36"
 SEC = {
     "https://www.sec.gov/files/investment": SEC_NAMES.encode(),
     "https://www.sec.gov/files/company_tickers_mf.json": {"data": [[36, "S000000002", "C000000002", "BIG"]]},
-    "https://data.sec.gov/submissions/CIK0000000036.json": {
-        "filings": {
-            "recent": {
-                "form": ["NPORT-P", "N-CEN", "NPORT-P", "NPORT-P"],
-                "reportDate": ["2026-09-30", "2026-09-30", "2026-09-30", "2026-06-30"],
-                "accessionNumber": ["0000000036-26-000003", "x", "0000000036-26-000002", "0000000036-26-000001"],
-            }
-        }
-    },
-    f"{SEC_FILES}/000000003626000003/0000000036-26-000003-index-headers": "&lt;SERIES-ID&gt;S000000001",
-    f"{SEC_FILES}/000000003626000002/0000000036-26-000002-index-headers": "<SERIES-ID>S000000002\n",
-    f"{SEC_FILES}/000000003626000001/0000000036-26-000001-index-headers": "<SERIES-ID>S000000001\n",
+    "https://www.sec.gov/Archives/edgar/full-index/2026/QTR4/master.idx": SEC_INDEX.encode(),
+    "https://www.sec.gov/Archives/edgar/full-index/2026/QTR3/master.idx": SEC_INDEX_BEFORE.encode(),
+    "https://www.sec.gov/Archives/edgar/full-index/2026/QTR2/master.idx": b"",
+    f"{SEC_FILES}/000000003626000003/0000000036-26-000003-index-headers": "&lt;PERIOD&gt;20260930 &lt;SERIES-ID&gt;S000000001",
+    f"{SEC_FILES}/000000003626000002/0000000036-26-000002-index-headers": "<PERIOD>20260930\n<SERIES-ID>S000000002\n",
+    f"{SEC_FILES}/000000003626000001/0000000036-26-000001-index-headers": "<PERIOD>20260630\n<SERIES-ID>S000000002\n",
     f"{SEC_FILES}/000000003626000002/primary_doc.xml": NPORT.encode(),
+    f"{SEC_FILES}/000000003626000001/primary_doc.xml": NPORT.replace("2026-09-30", "2026-06-30").encode(),
 }
 FI = {
     f"{FI_FILE}2026Q3": Q3,
@@ -341,11 +346,19 @@ def world(f):
 
     class Site(Web):
         def request(self, method, url, **kw):
+            if "www.sec.gov" in url and not self.email:
+                raise sources.EmailNeededError()
             answer = super().request(method, url, **kw)
             answer.url = url
             return answer
 
+        def json(self, method, url, **kw):
+            if not self.email:
+                raise sources.EmailNeededError()
+            return super().json(method, url, **kw)
+
     f.client = Site({**SEC, **FI})
+    f.set_email("someone@example.com")
     for country in f.countries:
         country.client = f.client
     return f
@@ -388,8 +401,8 @@ def test_an_american_fund(world):
     assert p["holdings"][0]["industry"] == "Information technology"  # From the Swedish files.
     assert [row["kind"] for row in p["other"]] == ["cash", "unidentified"] and "no ISIN" in p["warnings"][0]
     asked = len(world.client.asked)
-    assert world.get("big")["scheme"] == p["scheme"]  # The saved portfolio: only the list of documents is new.
-    assert len(world.client.asked) == asked + 1
+    assert world.get("big")["scheme"] == p["scheme"]  # The saved portfolio.
+    assert len(world.client.asked) == asked
     assert dict(world.about("big")["facts"])["Symbols"] == "BIG"
 
 
@@ -429,7 +442,114 @@ def test_symbols_work_without_the_file_with_names(world):
     assert p["scheme"] == "BIG" and weights(p)[APPLE] == 60
 
 
+def test_an_older_american_portfolio(world):
+    assert world.get("usa:big", "2026-06")["as_of"] == "2026-06-30"
+    result = world.changes("usa:big")
+    assert (result["from"], result["to"]) == ("2026-06-30", "2026-09-30")
+    with pytest.raises(ValueError, match="one for each quarter"):
+        world.get("usa:big", "2026-08")
+
+
+@pytest.mark.parametrize(
+    "today, month, quarters",
+    [
+        ("2026-12-28", "", ["2026Q4", "2026Q3", "2026Q2"]),
+        ("2027-01-02", "", ["2027Q1", "2026Q4", "2026Q3"]),
+        ("2026-12-28", "2026-09", ["2026Q4", "2026Q3", "2026Q2"]),
+        ("2026-12-28", "2026-10", ["2026Q4", "2026Q3"]),
+        ("2026-12-28", "2025-12", ["2026Q1", "2025Q4", "2025Q3"]),
+        ("2026-12-28", "2027-12", []),
+    ],
+)
+def test_the_quarters_in_which_the_sec_can_have_a_portfolio(today, month, quarters):
+    assert usa.Usa(None, None, datetime.date.fromisoformat(today))._quarters(month) == quarters
+
+
+def test_the_index_of_the_sec(world):
+    country = world.countries[1]
+    assert country._documents("2026Q4") == {"36": ["0000000036-26-000003", "0000000036-26-000002"]}
+    asked = len(world.client.asked)
+    country._documents("2026Q4")
+    country.today = datetime.date(2027, 5, 1)
+    country._documents("2026Q4")  # Saved in the same quarter, so later documents can be missing.
+    assert len(world.client.asked) == asked + 1
+    country.today = datetime.date(2028, 5, 1)
+    country._documents("2026Q4")  # Complete.
+    assert len(world.client.asked) == asked + 1
+
+    def no_index(method, url):
+        raise sources.RefusedError("www.sec.gov does not have this file (HTTP 404)")
+
+    world.client.request = no_index
+    assert country._documents("2028Q2") == {}  # The first days of a quarter.
+
+
+def test_only_the_sec_gets_the_email_address(monkeypatch):
+    sent = []
+
+    def send(self, method, url, **kwargs):
+        sent.append((url, kwargs.get("headers")))
+        return types.SimpleNamespace(status_code=404, ok=False, url=url)
+
+    monkeypatch.setattr(requests.Session, "request", send)
+    client = sources.WebClient(delay=0)
+    with pytest.raises(sources.EmailNeededError):
+        client.request("GET", "https://www.sec.gov/files/x")
+    assert sent == []  # Not one question without an address.
+    client.email = "someone@example.com"
+    for url in ("https://www.sec.gov/files/x", "https://www.fi.se/x", "https://www.sec.gov.example.com/x"):
+        with pytest.raises(sources.RefusedError):
+            client.request("GET", url)
+    for url, headers in sent:
+        if url.startswith("https://www.sec.gov/"):
+            assert headers == {"User-Agent": "anveshi someone@example.com"}
+        else:
+            assert headers is None
+    assert "@" not in client.session.headers["User-Agent"]
+
+
+def test_american_funds_need_an_email_address(world):
+    world.set_email("")
+    for name in ("usa:big", "Big (USA)"):
+        with pytest.raises(sources.EmailNeededError, match="anveshi email"):
+            world.get(name)
+    with pytest.raises(sources.NotFoundError, match="write the country before the name, for example USA:voo"):
+        world.get("big")
+    assert world.get("test sverige")["country"] == "Sweden"
+    for wrong in ("me", "me@x", "a b@example.com", "me@example.com\nX: y", "me@example.com\r\n"[:-1] + "Z"):
+        with pytest.raises(ValueError, match="not an email address"):
+            world.set_email(wrong)
+    world.set_email(" me@example.com ")
+    assert world.store.email() == "me@example.com" and world.get("usa:big")["scheme"] == "Big 500 Index Fund"
+
+
+def test_the_terminal_asks_for_the_address_one_time(world, monkeypatch, capsys):
+    world.set_email("")
+    asked = []
+    monkeypatch.setattr(core, "Anveshi", lambda store: world)
+    monkeypatch.setattr(ui.UI, "ask_text", lambda self, question: asked.append(question) or "me@example.com")
+    command = ["--data", str(world.store.root), "get", "usa:big"]
+    monkeypatch.setattr(ui.UI, "can_ask", lambda self: False)
+    assert cli.main(command) == 1 and "anveshi email" in capsys.readouterr().err  # A script never waits.
+    monkeypatch.setattr(ui.UI, "can_ask", lambda self: True)
+    assert cli.main(command) == 0 and "Big 500 Index Fund" in capsys.readouterr().out
+    assert cli.main(command) == 0 and len(asked) == 1
+    assert cli.main([*command[:2], "email"]) == 0 and "me@example.com" in capsys.readouterr().out
+    assert cli.main([*command[:2], "email", "--remove"]) == 0 and world.store.email() == ""
+
+
+def test_the_page_asks_for_the_address(world):
+    world.set_email("")
+    app = web.WebApp(world)
+    status, answer = app.answer("fund", {"name": "usa:big"})
+    assert status == 409 and answer["needs_email"]
+    assert app.answer("email", {"address": ""})[0] == app.answer("email", {"address": "me"})[0] == 400
+    assert app.answer("email", {"address": "me@example.com"})[0] == 200
+    assert app.answer("fund", {"name": "usa:big"})[1]["scheme"] == "Big 500 Index Fund"
+
+
 def test_the_user_sees_why_a_list_is_missing(f):
+    f.set_email("someone@example.com")
     with pytest.raises(sources.NotFoundError, match=r"The list of funds, USA, is not available \(the website refused"):
         f.find("usa: voo")
     with pytest.raises(sources.NotFoundError, match="voo.*The list of funds, USA.*The list of funds, Sweden"):

@@ -49,6 +49,16 @@ class RefusedError(RuntimeError):
     """A website does not permit, or does not answer, an automated request."""
 
 
+class EmailNeededError(RefusedError):
+    """The SEC wants to know who asks, and the user did not give an address yet."""
+
+    def __init__(self):
+        super().__init__(
+            "The SEC of the USA gives data only to programs that send a contact email address. Give yours one time:"
+            " anveshi email you@example.com. Anveshi saves it only on this computer, and sends it only to the SEC."
+        )
+
+
 class NotFoundError(LookupError):
     """No fund has this name, or several do.
 
@@ -399,6 +409,7 @@ def amc_from_name(name=""):
 
 
 USER_AGENT = f"anveshi/{anveshi.__version__} (personal portfolio research; https://github.com/pavankubair/anveshi)"
+SEC_HOST = "www.sec.gov"
 ROBOT_NAME = "anveshi"  # The name that a robots.txt file can use for this tool.
 MAX_DOWNLOAD_BYTES = 300_000_000
 
@@ -413,7 +424,8 @@ class WebClient:
         self.session.headers["User-Agent"] = USER_AGENT
         self.delay = delay
         self.last_request = 0.0
-        self.delays = {"www.sec.gov": 0.2, "data.sec.gov": 0.2}  # The SEC permits 10 requests each second.
+        self.email = ""  # Only for the SEC. See `EmailNeededError`.
+        self.delays = {SEC_HOST: 0.2}  # The SEC permits 10 requests each second.
         self.robots = {}
         self.pages = {}
         self.down = {}  # Host: why it could not be reached.
@@ -507,6 +519,11 @@ class WebClient:
         import requests
 
         host = urllib.parse.urlparse(url).netloc
+        if host == SEC_HOST:
+            if not self.email:
+                raise EmailNeededError()
+            # The form that the SEC asks for: https://www.sec.gov/os/accessing-edgar-data
+            kwargs["headers"] = {**kwargs.get("headers", {}), "User-Agent": f"anveshi {self.email}"}
         if host in self.down:
             raise RefusedError(self.down[host])
         wait = self.last_request + min(self.delay, self.delays.get(host, self.delay)) - time.monotonic()

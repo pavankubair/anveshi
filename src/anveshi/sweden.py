@@ -49,6 +49,7 @@ class Sweden:
     name = "Sweden"
     words = ("sweden", "se")
     months_between = 3
+    needs_email = False
     list_file = "schemes-sweden.json"
 
     def __init__(self, client, store):

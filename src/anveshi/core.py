@@ -38,6 +38,7 @@ from anveshi import usa
 SUFFIXES = (".xlsx", ".xlsm", ".xls", ".csv", ".zip")
 MONTHS_TO_TRY = 3  # Files usually appear about ten days after the month ends.
 LIST_FILE = "schemes.json"
+SETTINGS_FILE = "settings.json"
 MIN_PYTHON = (3, 10)
 INDIA = "India"
 MAX_FOREIGN_OPTIONS = 5  # Names to select from, for each country other than India.
@@ -66,12 +67,27 @@ class Anveshi:
         self.store = store
         self.client = client
         self.today = today
+        self.client.email = store.email()
         self.exchange = sources.Exchange(client, today)
         self.notes = []
         self.fund_list = None
-        self.countries = [sweden.Sweden(client, store), usa.Usa(client, store)]  # Countries other than India.
+        self.countries = [sweden.Sweden(client, store), usa.Usa(client, store, today)]  # Countries other than India.
         self.foreign_lists = {}  # Name of the country: its list of funds.
         self.without_date = []  # Funds in the last file that have no date, so they are not saved.
+
+    def set_email(self, address=""):
+        """Saves the email address that the SEC asks for. "" removes it.
+
+        Raises:
+            ValueError: This is not an email address.
+        """
+        address = address.strip()
+        if address and not re.fullmatch(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", address, re.ASCII):
+            raise ValueError("This is not an email address. Write it like this: you@example.com")
+        self.store.write(SETTINGS_FILE, {"email": address})
+        self.client.email = address
+        self.foreign_lists.clear()  # Try the SEC again.
+        self.notes.clear()
 
     # Names.
 
@@ -118,6 +134,11 @@ class Anveshi:
             try:
                 saved["schemes"] = country.schemes(self.today.year)
                 self.store.save_list(self.today.isoformat(), saved["schemes"], country.list_file)
+            except sources.EmailNeededError:
+                self.notes.append(
+                    "The list of funds, USA, needs your email address. To add American funds, write the country before"
+                    " the name, for example USA:voo."
+                )
             except (sources.RefusedError, KeyError, ValueError, TypeError) as e:
                 self.notes.append(f"The list of funds, {country.name}, is not available ({e}).")
         self.foreign_lists[country.name] = sources.SchemeRegistry(saved["schemes"], False)
@@ -191,6 +212,8 @@ class Anveshi:
             except sources.NotFoundError as e:
                 if e.has_several:
                     options.extend(e.options[:MAX_FOREIGN_OPTIONS])
+            except sources.EmailNeededError:  # The notes say it. The user did not ask for this country.
+                continue
         if len(found) == 1 and not options:
             return found[0][1]
         for country, scheme in found:
@@ -203,6 +226,8 @@ class Anveshi:
     def _find_in(self, country, name):
         """Finds a fund of one country. The names to select from have the country."""
         registry = self.foreign_registry(country)
+        if country.needs_email and not self.client.email and not registry.schemes:
+            raise sources.EmailNeededError()
         if not registry.schemes:
             raise sources.NotFoundError(" ".join(self.notes))  # The reason why there is no list.
         try:
@@ -763,6 +788,13 @@ class Store:
         new_path = self.root / f"{name}.new"
         new_path.write_bytes(data)
         new_path.replace(self.root / name)
+
+    def email(self):
+        """Returns the email address for the SEC, or "" if the user did not give one."""
+        saved = readers.read_json(self.root / SETTINGS_FILE)
+        if isinstance(saved, dict):
+            return saved.get("email", "")
+        return ""
 
     # The list of funds.
 

@@ -59,6 +59,7 @@ class WebApp:
         self.tool = tool
         self.lock = threading.Lock()  # The browser can ask two things at one time.
         self.questions = {"suggest": self.suggest, "fund": self.fund, "compare": self.compare, "changes": self.changes}
+        self.questions["email"] = self.email
 
     def answer(self, question="", data=None):
         """Answers one question.
@@ -93,6 +94,8 @@ class WebApp:
             except sources.UserStepError as e:
                 step = {"amc": e.amc, "reason": e.reason, "page": e.page, "month": e.month}
                 return 409, {"error": str(e), "step": step}
+            except sources.EmailNeededError as e:
+                return 409, {"error": str(e), "needs_email": True}
             except (ValueError, OSError, sources.RefusedError) as e:
                 return 400, {"error": str(e)}
             except Exception as e:  # A fault in the tool. The page must show it, and stay open.
@@ -134,6 +137,14 @@ class WebApp:
         if not isinstance(names, list):
             names = []
         return self.tool.compare([str(name) for name in names], _text(data, "month"))
+
+    def email(self, data):
+        """Saves the email address that the SEC asks for."""
+        address = _text(data, "address")
+        if not address:
+            raise ValueError("Write your email address")
+        self.tool.set_email(address)
+        return {}
 
     def changes(self, data):
         """Returns what the manager of a fund bought and sold."""

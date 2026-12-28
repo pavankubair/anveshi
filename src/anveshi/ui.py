@@ -102,6 +102,16 @@ class UI:
             if answer in ("n", "no"):
                 return False
 
+    def ask_text(self, question=""):
+        """Asks for a line of text."""
+        print(
+            self.paint(f"{self.name}-WARNING: {question} ", self.orange, sys.stderr),
+            end="",
+            file=sys.stderr,
+            flush=True,
+        )
+        return input().strip()
+
     # Results.
 
     def text(self, line=""):

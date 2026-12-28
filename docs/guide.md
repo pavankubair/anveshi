@@ -92,6 +92,9 @@ The fee is different too: `anveshi about avanza zero` shows 0% each year, and `a
 
 ### USA: how much of VTI is already in VOO?
 
+The first time, Anveshi asks for your email address. The SEC, the source of American funds, wants a contact address from each
+program. Anveshi sends it only to the SEC: see [your privacy](data.md#your-data-and-your-privacy).
+
 VOO follows the 500 largest companies, and VTI the whole American market. You can use their symbols.
 
 ```bash
@@ -100,7 +103,8 @@ anveshi compare USA:voo USA:vti
 
 **How to read it:** look at "Same stocks" first. Then look at "Industries that both own": if that number is much higher, the
 two funds own different companies in the same kind of business. To see what changed since the last quarter, use
-`anveshi changes voo`.
+`anveshi changes USA:voo`. The first question about a fund of a large American company can take some minutes, because the SEC
+has one document for each fund.
 
 ### Two countries: is my Indian ETF the same as my Swedish fund?
 
@@ -383,6 +387,7 @@ anveshi changes icici prudential multicap                             # bought, 
 anveshi compare "icici prudential multicap" "parag parikh flexi cap"  # overlap of 2 to 5 funds or ETFs
 anveshi                                                               # full screen with windows and keys
 anveshi web                                                           # the same windows as a page in your browser
+anveshi email you@example.com                                         # save the address that the SEC asks for (American funds)
 anveshi price niftybees                                               # last closing price of an ETF or a share
 anveshi read factsheet.pdf                                            # key facts from a factsheet or SID that you have
 anveshi lookthrough statement.xlsx                                    # your combined exposure
