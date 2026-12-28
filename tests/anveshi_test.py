@@ -24,8 +24,8 @@ import sys
 import threading
 import time
 import types
+import urllib.parse
 import zipfile
-from urllib.parse import urlparse
 
 import openpyxl
 import pytest
@@ -350,7 +350,7 @@ def world(f):
 
     class Site(Web):
         def request(self, method, url, **kw):
-            host = urlparse(url).hostname
+            host = urllib.parse.urlparse(url).hostname
             if host == "www.sec.gov" and not self.email:
                 raise sources.EmailNeededError()
             answer = super().request(method, url, **kw)
