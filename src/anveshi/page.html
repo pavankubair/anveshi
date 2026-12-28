@@ -307,7 +307,7 @@ async function getChanges() {
   pleaseWait(name, "The tool gets two months.");
   const result = await ask("changes", { name });
   if (result.error) {
-    showProblem(name, result);
+    showProblem(name, result, getChanges);
     return;
   }
   state.changes[name] = result;
@@ -315,7 +315,7 @@ async function getChanges() {
   draw();
 }
 
-async function importFile(file, name, month) {
+async function importFile(file, name, month, next) {
   pleaseWait(file.name, "The tool reads the file.");
   const result = await send("import", file, { "X-File-Name": encodeURIComponent(file.name) });
   if (result.error) {
@@ -327,7 +327,7 @@ async function importFile(file, name, month) {
     tell(file.name, `The file has data of ${day(dates[dates.length - 1])}. Download the file for ${month}, then try again.`);
     return;
   }
-  await addFund(name);
+  await next();
 }
 
 async function stop() {
@@ -384,26 +384,51 @@ function tell(title, message) {
   openDialog(frame(title, ...lines, closeButton("Continue")));
 }
 
-function showProblem(name, answer) {
+// next: what to do after the user solved the problem.
+function showProblem(name, answer, next = () => addFund(name)) {
   if (answer.options && answer.options.length) {
     openDialog(frame(`${name}: select one, or go back and give more words`, ...choices(answer.options, addFund), closeButton("Back")));
   } else if (answer.step) {
-    showStep(name, answer.step);
+    showStep(name, answer.step, next);
   } else if (answer.needs_email) {
-    showEmail(name);
+    showEmail(next);
   } else {
     tell(name, answer.error);
   }
 }
 
-// The tool did not get the file. The user can get it, and drop it here.
-function showStep(name, step) {
-  let page = `Open the website of ${step.amc}.`;
-  if (step.page && step.page.startsWith("https://")) {
-    page = make("a", { href: step.page, target: "_blank", rel: "noopener noreferrer" }, "Open this page. It opens in a new tab.");
-  }
+// The tool did not get the file. The user downloads it in a window that saves files in the folder of the tool.
+function showStep(name, step, next) {
+  const status = make("p", { "aria-live": "polite" }, "Anveshi sees the file and continues by itself.");
+  const text = step.link ? "Download the file" : `Open the page of ${step.amc}`;
+  const page = make("button", { type: "button", class: "action" }, text);
+  const address = step.link || step.page;
+  const waiting = step.link ? "The download starts by itself. If not, click it in the window that opened."
+    : "Download the file in the window that opened.";
+  const isHere = () => dialog.open && status.isConnected;
+  page.addEventListener("click", async () => {
+    page.disabled = true;
+    let answer = await ask("wait", { start: true });
+    if (!answer.error && !answer.has_window && address && address.startsWith("https://")) {
+      page.replaceWith(make("a", { href: address, target: "_blank", rel: "noopener noreferrer" },
+        "Open this address. It opens in a new tab."));
+    }
+    while (!answer.error && !answer.found && isHere()) {
+      const place = answer.has_window ? waiting : `Anveshi waits for the file in ${answer.folder}.`;
+      status.textContent = answer.message || `${place} Anveshi sees it and continues by itself.`;
+      await new Promise((ready) => setTimeout(ready, 1000));
+      if (isHere()) {
+        answer = await ask("wait", {});
+      }
+    }
+    if (answer.error) {
+      status.textContent = answer.error;
+    } else if (answer.found && isHere()) {
+      await next();
+    }
+  });
   const choose = make("input", { type: "file", id: "file", hidden: "", accept: ".xls,.xlsx,.xlsm,.csv,.zip" });
-  choose.addEventListener("change", () => importFile(choose.files[0], name, step.month));
+  choose.addEventListener("change", () => importFile(choose.files[0], name, step.month, next));
   const drop = make("div", { class: "drop" }, "Drop the file here, or ",
     make("button", { type: "button", class: "action", click: () => choose.click() }, "select it"), choose);
   drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("over"); });
@@ -411,20 +436,18 @@ function showStep(name, step) {
   drop.addEventListener("drop", (event) => {
     event.preventDefault();
     if (event.dataTransfer.files.length) {
-      importFile(event.dataTransfer.files[0], name, step.month);
+      importFile(event.dataTransfer.files[0], name, step.month, next);
     }
   });
   openDialog(frame(`${name}: you must get this file yourself`,
     make("p", {}, `The tool did not get the file from ${step.amc}.`),
     make("p", { class: "warning" }, `Reason: ${step.reason}.`),
-    make("ol", {}, make("li", {}, page),
-      make("li", {}, `Download the monthly portfolio file for ${step.month}.`),
-      make("li", {}, "Bring the file here:")),
-    drop, closeButton("Back")));
+    make("p", {}, `You need ${step.file}. The fund is ${step.scheme}.`), page,
+    status, make("p", {}, "Does this not work? Then bring the file here:"), drop, closeButton("Back")));
 }
 
 // The SEC asks for a contact address. After that, the page asks for the fund again.
-function showEmail(name) {
+function showEmail(next) {
   const input = make("input", { id: "name", type: "email", autocomplete: "email", "aria-label": "Your email address",
     placeholder: "you@example.com" });
   const problem = make("p", { class: "warning", "aria-live": "polite" });
@@ -433,7 +456,7 @@ function showEmail(name) {
     if (answer.error) {
       problem.textContent = answer.error;
     } else {
-      addFund(name);
+      next();
     }
   };
   input.addEventListener("keydown", (event) => {

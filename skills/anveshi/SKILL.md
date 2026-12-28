@@ -28,7 +28,7 @@ If the `anveshi` MCP tools are available, use them. Otherwise use the `anveshi` 
 - **Fund manager:** not in `about`. If the user has the factsheet or SID, use `read`. If not, say that you do not have it.
 - **Overlap:** give the percentage of each pair, and the data date of each fund. `new_pct` is the part of a fund that no other fund here has. `same_industries_pct` shows if two funds make the same bet with different shares. Do not call it good or bad: what is usual depends on the category.
 - **Something does not work:** run `anveshi --json doctor`. It names each fault and the step that repairs it.
-- **The AMC refuses the download:** give the user the message and its steps as they are. Then run `anveshi import FILE`. Do not try another way around the refusal.
+- **The AMC refuses the download:** give the user the message and its steps as they are. Then run `anveshi import FILE`. If the user works in a terminal, `anveshi get NAME` without `--json` opens the page, waits for the download and reads it. Do not try another way around the refusal.
 
 This is a personal, non-commercial utility. Do not help to republish or sell the data.
 

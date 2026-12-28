@@ -4,6 +4,7 @@
 
   Anveshi       one method for each question; the CLI and MCP server use it
   Store         the portfolios that the tool already read, saved as JSON
+  FileWait      waits for a file that only the user can download, and reads it
   LookThrough   what the user owns through all funds and shares together
   Comparison    what two to five funds have in common
   Owners        which saved funds own a company, and which funds were not searched
@@ -41,6 +42,7 @@ SUFFIXES = (".xlsx", ".xlsm", ".xls", ".csv", ".zip")
 MONTHS_TO_TRY = 3  # Files usually appear about ten days after the month ends.
 LIST_FILE = "schemes.json"
 SETTINGS_FILE = "settings.json"
+PARTS = (".crdownload", ".part", ".tmp", ".download")  # Files that a browser did not complete yet.
 MIN_PYTHON = (3, 10)
 INDIA = "India"
 MAX_FOREIGN_OPTIONS = 5  # Names to select from, for each country other than India.
@@ -77,6 +79,7 @@ class Anveshi:
         self.fund_list = None
         self.countries = [sweden.Sweden(client, store), usa.Usa(client, store, today)]  # Countries other than India.
         self.foreign_lists = {}  # Name of the country: its list of funds.
+        self.refused_link = ""  # The last file that a website does not give to programs.
         self.without_date = []  # Funds in the last file that have no date, so they are not saved.
 
     def set_email(self, address=""):
@@ -299,6 +302,7 @@ class Anveshi:
         if scheme.country:
             return self._get_foreign(scheme, month)
         months = self._months_to_try(month)
+        self.refused_link = ""
         first_problem = ""
         for candidate in months:
             found = self.store.find(scheme.name, candidate)
@@ -306,6 +310,8 @@ class Anveshi:
             is_refused = "permit" in first_problem
             if found is None and not is_refused:
                 found, problem = self._download(scheme, candidate)
+                if self.refused_link:  # This month is published, and only a person can get its file.
+                    month = candidate
                 if first_problem == "":
                     first_problem = problem
             if found is None:
@@ -319,7 +325,7 @@ class Anveshi:
         if first_problem == "":
             first_problem = "the official page does not show a file for this fund that the tool can read"
         page = sources.AMC_PAGES.get(scheme.amc)
-        raise sources.UserStepError(scheme.amc, months[0], first_problem, page)
+        raise sources.UserStepError(scheme.amc, month or months[0], first_problem, page, scheme.name, self.refused_link)
 
     def _get_foreign(self, scheme, month):
         """Returns the portfolio of a fund of another country."""
@@ -373,6 +379,11 @@ class Anveshi:
             months.append(add_months(this_month, -months_ago))
         return months
 
+    def _keep_link(self, url, problem):
+        """Keeps the address of the first file that only a person can get."""
+        if "permit" in problem and url.startswith("https://") and self.refused_link == "":
+            self.refused_link = url
+
     def _download(self, scheme, month):
         """Downloads files until one contains the fund.
 
@@ -404,6 +415,7 @@ class Anveshi:
             except (sources.RefusedError, readers.ParseError) as e:
                 if first_problem == "":
                     first_problem = str(e)
+                self._keep_link(url, str(e))
                 continue
             found = self.store.find(scheme.name, month)
             if found is not None:
@@ -554,8 +566,7 @@ class Anveshi:
         if len(missing) == 1:
             raise missing[0]
         if missing:
-            steps = "\n\n".join(str(problem) for problem in missing)
-            raise sources.RefusedError(f"The tool needs {len(missing)} files that it did not get.\n\n{steps}")
+            raise sources.SeveralStepsError(missing)
         return Comparison(funds).result()
 
     def who(self, company=""):
@@ -963,6 +974,149 @@ class Store:
                 else:
                     portfolios += 1
         return {"months": months, "portfolios": portfolios, "damaged": damaged}
+
+
+class FileWait:
+    """Waits for a portfolio file that the user downloads in a browser, and reads it.
+
+    There are two places. `web.DownloadWindow` saves files in a folder of Anveshi, so there each new file counts. If the
+    user has another browser, the file comes to the usual folder for downloads. There, only new Excel, CSV and zip files
+    count. A portfolio goes from there to the folder of Anveshi, and other files stay where they are.
+
+    Attributes:
+        folder: The usual folder for downloads, or `own_folder` if Anveshi cannot look there.
+        own_folder: The folder `files` in the data folder of Anveshi.
+        message: What happened to the last file, for the user. "" if there was none.
+    """
+
+    def __init__(self, tool, step, window_folder=None):
+        """Remembers the files that are there now.
+
+        Args:
+            tool: The Anveshi object.
+            step: The `sources.UserStepError` that says which file is necessary.
+            window_folder: Where the window of Anveshi saves files. If not given, `own_folder`.
+        """
+        self.tool = tool
+        self.step = step
+        self.message = ""
+        self.own_folder = tool.store.root / "files"
+        self.window_folder = window_folder or self.own_folder
+        self.own_folder.mkdir(parents=True, exist_ok=True)
+        self.window_folder.mkdir(parents=True, exist_ok=True)
+        self.folder = downloads_folder()
+        try:
+            list(self.folder.iterdir())
+        except OSError:  # It is not there, or macOS does not permit it.
+            self.folder = self.own_folder
+        self.old_folders = {item for item in self.folder.iterdir() if item.is_dir()}
+        self.seen = self._files()
+        self.before = self.seen  # The files at the last look.
+
+    def look(self):
+        """Looks one time for new files, and reads them. Returns True if the portfolio is there now."""
+        files = self._files()
+        found = False
+        for file, state in files.items():
+            if self.seen.get(file) == state or found:
+                continue
+            if self.before.get(file) != state:  # It is new, so the browser can still be busy. Read it at the next look.
+                self.message = f"Anveshi sees {file.name}, and reads it now."
+                continue
+            self.seen[file] = state
+            found = self._read(file)
+        self.before = files
+        return found
+
+    def _files(self):
+        """Returns the size and the time of each file that can be a portfolio."""
+        items = []
+        for item in self.folder.iterdir():
+            if item.suffix.lower() in SUFFIXES:
+                items.append(item)
+            if item.is_dir() and item not in self.old_folders:  # Safari opens a zip file itself, and makes a folder.
+                items.extend(file for file in item.iterdir() if file.suffix.lower() in SUFFIXES)
+        for folder in {self.own_folder, self.window_folder}:
+            items.extend(folder.iterdir())
+        files = {}
+        for item in items:
+            is_part = item.suffix.lower() in PARTS or item.name.startswith(".")
+            is_busy = item.with_name(f"{item.name}.part").exists()  # Firefox.
+            if is_part or is_busy or item.is_symlink() or not item.is_file():
+                continue
+            try:
+                state = item.stat()
+            except OSError:  # The browser gave the file another name in the meantime.
+                continue
+            if state.st_size > 0:
+                files[item] = (state.st_size, state.st_mtime_ns)
+        return files
+
+    def _read(self, file):
+        try:
+            name, data = readers.read_file(file)
+            if readers.is_pdf(data):  # Most fund houses have a factsheet next to the portfolio.
+                self.message = f"{name} is a PDF, probably a factsheet. Download {self.step.file}."
+                return False
+            saved = self.tool.import_bytes(name, data)
+        except readers.ParseError as e:
+            self.message = f"Anveshi cannot use this file: {e}"
+            return False
+        self._move(file)
+        if self.tool.store.find(self.step.scheme, self.step.month) is not None:
+            return True
+        names = ", ".join(f"{item['scheme']} of {item['as_of']}" for item in saved[:3])
+        if len(saved) > 3:
+            names = f"{names} and {len(saved) - 3} more funds"
+        self.message = (
+            f"Anveshi saved {names} from {name}. But it needs {self.step.scheme} for {self.step.month}, and that is not"
+            " in this file."
+        )
+        return False
+
+    def _move(self, file):
+        """Moves a file to the folder of Anveshi. If there is a file with this name, the new one gets a number."""
+        if file.parent == self.own_folder:
+            return
+        place = self.own_folder / file.name
+        number = 2
+        while place.exists():
+            place = self.own_folder / f"{file.stem} {number}{file.suffix}"
+            number += 1
+        try:
+            shutil.move(file, place)
+        except OSError:  # On Windows, another program can still use the file. The portfolio is saved already.
+            return
+        state = place.stat()
+        self.seen[place] = (state.st_size, state.st_mtime_ns)
+
+
+def downloads_folder(home=None, system=""):
+    """Returns the folder where browsers save files. Its name can be in another language.
+
+    Args:
+        home: Home folder of the user.
+        system: For tests. If not given, the system of this computer, for example "win32".
+    """
+    if home is None:
+        home = pathlib.Path.home()
+    if not system:
+        system = sys.platform
+    if system == "win32":
+        import winreg  # Only Windows has it.
+
+        folders = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, folders) as key:
+                return pathlib.Path(winreg.QueryValueEx(key, "{374DE290-123F-4565-9164-39C4925E467B}")[0])
+        except OSError:
+            return home / "Downloads"
+    settings = home / ".config/user-dirs.dirs"  # Linux: XDG_DOWNLOAD_DIR="$HOME/Hämtningar"
+    if settings.exists():
+        found = re.search(r'^XDG_DOWNLOAD_DIR="(.+)"', settings.read_text("utf-8", "replace"), re.M)
+        if found:
+            return pathlib.Path(found[1].replace("$HOME", str(home)))
+    return home / "Downloads"
 
 
 def check_month(month=""):

@@ -55,10 +55,25 @@ If you download a file yourself, you do it one time for each month. SBI and Nipp
 Some fund houses permit only people to download the file, not programs. HDFC, HSBC, Invesco and Nippon India can do
 this. Anveshi then shows you a web address. You can get the file yourself.
 
-**In the browser page:** click the link, download the **monthly portfolio** file of the newest month, and drop the file on
-the page.
+1. Ask for the fund. On the browser page, press the button **Open the page of ...**. In the terminal, type **y**.
+2. Anveshi opens the official page in its own window. Download the **monthly portfolio** there. It is an Excel
+   file. The page can also have a **factsheet** (PDF): this is another document.
+3. Anveshi gets the file, closes the window, and shows your answer.
 
-**In the terminal:**
+For Nippon India, step 2 is not necessary: the official page shows the address of the file, so the download starts when you
+say yes. Anveshi does not do this without your yes, and never in a script.
+
+Most fund houses publish the file about ten days after the end of the month. You do this one time for each file.
+
+**Where the file goes:** directly to Anveshi, in the folder `.anveshi/files` in your home folder. It does not go to your
+downloads. The window is your Chrome, Edge, Brave, Chromium or Firefox, with separate settings. Anveshi only sets the
+folder: you see the official website, and you click.
+
+**If you have only another browser, such as Safari,** the page opens there, and the file goes to your usual folder for
+downloads. While Anveshi waits, it looks there for new Excel, CSV and zip files. It moves a portfolio to its own folder. It
+does not use, move or delete other files, and it does not look at files that were there before.
+
+**If this does not work,** or if you have the file already, give the file yourself:
 
 1. Open that web address in your internet browser, and download the **monthly portfolio** file of the newest month.
    It goes to your **Downloads** folder.
@@ -77,7 +92,7 @@ the reason and the steps:
 The tool did not get the file from HDFC Mutual Fund.
 Reason: cms.hdfcfund.com does not permit this automatic download (HTTP 403).
 1. Open this page: https://www.hdfcfund.com/statutory-disclosure/portfolio/monthly-portfolio
-2. Download the monthly portfolio file for 2026-11.
+2. Download the monthly portfolio file for 2026-11. It is an Excel file. A PDF is another document.
 3. Run this command: anveshi import FILE
 ```
 

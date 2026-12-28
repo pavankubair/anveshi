@@ -110,7 +110,7 @@ For Claude Desktop, Cursor and others, see [AI assistants](https://github.com/pa
 
 ## Status
 
-Anveshi is young. Version 0.20.0 covers India, and adds Sweden and the USA. Some fund houses in India permit
+Anveshi is young. Version 0.21.0 covers India, and adds Sweden and the USA. Some fund houses in India permit
 only people to download their files, not programs. For these, Anveshi gives you the official link, and you add the file:
 see [which ones work](https://github.com/pavankubair/anveshi/blob/main/docs/data.md#fund-houses-in-india).
 

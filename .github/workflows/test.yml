@@ -43,6 +43,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]"
       - run: pytest -q
+        env:
+          ANVESHI_TEST_BROWSER: "yes"  # These computers have a screen and a browser.
 
   # Do the installation boxes of docs/install.md work on a new computer? These jobs copy the boxes, and change
   # one thing: the program comes from this change, not from PyPI. Then they open Anveshi from the menu, and remove it.

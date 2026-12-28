@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: MIT
 """The page of `anveshi web`: the same answers as the command, in a browser.
 
-  WebApp       answers the questions of the page with `core.Anveshi`
-  WebServer    a small web server for this computer only
-  add_to_menu  makes an entry in the menu of applications
+  WebApp           answers the questions of the page with `core.Anveshi`
+  WebServer        a small web server for this computer only
+  DownloadWindow   a browser window that saves files directly in a folder of Anveshi
+  add_to_menu      makes an entry in the menu of applications
 
 The page itself is `page.html`. It gets plain data from here and draws it.
 
@@ -26,6 +27,7 @@ import pathlib
 import plistlib
 import secrets
 import shlex
+import shutil
 import socketserver
 import subprocess
 import sys
@@ -60,6 +62,11 @@ class WebApp:
         self.lock = threading.Lock()  # The browser can ask two things at one time.
         self.questions = {"suggest": self.suggest, "fund": self.fund, "compare": self.compare, "changes": self.changes}
         self.questions["email"] = self.email
+        self.questions["wait"] = self.wait
+        self.step = None  # The last file that the user must get.
+        self.file_wait = None
+        self.window = None
+        self.has_window = False
 
     def answer(self, question="", data=None):
         """Answers one question.
@@ -92,7 +99,16 @@ class WebApp:
             except sources.NotFoundError as e:
                 return 404, {"error": str(e), "options": e.options}
             except sources.UserStepError as e:
-                step = {"amc": e.amc, "reason": e.reason, "page": e.page, "month": e.month}
+                self.step = e
+                step = {
+                    "amc": e.amc,
+                    "reason": e.reason,
+                    "page": e.page,
+                    "month": e.month,
+                    "scheme": e.scheme,
+                    "file": e.file,
+                    "link": e.link,
+                }
                 return 409, {"error": str(e), "step": step}
             except sources.EmailNeededError as e:
                 return 409, {"error": str(e), "needs_email": True}
@@ -137,6 +153,20 @@ class WebApp:
         if not isinstance(names, list):
             names = []
         return self.tool.compare([str(name) for name in names], _text(data, "month"))
+
+    def wait(self, data):
+        """Looks one time if the user has the file. The page asks again and again, while its window is open."""
+        if data.get("start") and self.step is not None:
+            self.window = DownloadWindow(self.tool.store.root)
+            self.file_wait = core.FileWait(self.tool, self.step, self.window.folder)
+            self.has_window = self.window.open(self.step.page, self.step.link)
+        if self.file_wait is None:
+            raise ValueError("Ask for the fund again")
+        is_found = self.file_wait.look()
+        if is_found:
+            self.window.close()
+        answer = {"found": is_found, "message": self.file_wait.message, "folder": str(self.file_wait.folder)}
+        return {**answer, "has_window": self.has_window}
 
     def email(self, data):
         """Saves the email address that the SEC asks for."""
@@ -305,6 +335,147 @@ class WebRequest(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *values):
         """Prints nothing. The address has the key, and the terminal is for the user."""
+
+
+class DownloadWindow:
+    """A window of the user's browser that saves files directly in a folder of Anveshi.
+
+    Some fund houses permit only people to download their files. The user sees the official website in this window and
+    clicks there. Anveshi does not control the window: it only sets the folder. The window has its own settings, so the
+    usual browser of the user stays as it is.
+
+    Attributes:
+        folder: Where the window saves files.
+    """
+
+    def __init__(self, root, home=None, system=""):
+        """Finds a browser: Chrome, Edge, Chromium, Brave or Firefox.
+
+        Args:
+            root: The data folder of Anveshi.
+            home: Home folder of the user.
+            system: For tests. If not given, the system of this computer, for example "win32".
+        """
+        self.home = home or pathlib.Path.home()
+        self.system = system or sys.platform
+        self.program = self._find_program()
+        self.process = None
+        place = pathlib.Path(root).resolve()
+        name = _snap_name(self.program)
+        if name:  # Ubuntu does not let these browsers write in a hidden folder.
+            place = self.home / "snap" / name / "common/anveshi"
+        self.folder = place / "files"
+        self.is_firefox = "firefox" in pathlib.PurePath(self.program).name.lower()
+        self.settings = place / "browser"
+        if self.is_firefox:
+            self.settings = place / "browser-firefox"
+
+    def _find_program(self):
+        """Returns the path of a browser, or "" if there is none that Anveshi can use, for example only Safari."""
+        if self.system == "win32":
+            places = []
+            for name in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+                if os.environ.get(name):
+                    places.append(pathlib.Path(os.environ[name]))
+            programs = (
+                "Google/Chrome/Application/chrome.exe",
+                "Microsoft/Edge/Application/msedge.exe",
+                "BraveSoftware/Brave-Browser/Application/brave.exe",
+                "Mozilla Firefox/firefox.exe",
+            )
+        elif self.system == "darwin":
+            places = [pathlib.Path("/Applications"), self.home / "Applications"]
+            programs = (
+                "Google Chrome.app/Contents/MacOS/Google Chrome",
+                "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                "Brave Browser.app/Contents/MacOS/Brave Browser",
+                "Chromium.app/Contents/MacOS/Chromium",
+                "Firefox.app/Contents/MacOS/firefox",
+            )
+        else:
+            names = ("google-chrome", "google-chrome-stable", "microsoft-edge", "brave-browser", "chromium")
+            for name in (*names, "chromium-browser", "firefox"):
+                if shutil.which(name):
+                    return shutil.which(name)
+            return ""
+        for program in programs:
+            for place in places:
+                if (place / program).exists():
+                    return str(place / program)
+        return ""
+
+    def open(self, page="", link=""):
+        """Opens an official page. Call this only if the user asked for it.
+
+        Args:
+            page: Address of the page.
+            link: Address of the file itself, if it is known. It opens next to the page, and the download starts.
+
+        Returns:
+            False if this is not possible. Then the user needs the usual browser.
+        """
+        if not self.program or not page:
+            return False
+        addresses = [page]
+        if link:
+            addresses.append(link)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        if self.is_firefox:
+            self._set_firefox()
+            command = [self.program, "-no-remote", "-profile", str(self.settings), *addresses]
+        else:
+            self._set_chrome()
+            options = ["--no-first-run", "--no-default-browser-check", "--new-window"]
+            command = [self.program, f"--user-data-dir={self.settings}", *options, *addresses]
+        quiet = subprocess.DEVNULL
+        try:
+            self.process = subprocess.Popen(command, stdin=quiet, stdout=quiet, stderr=quiet, start_new_session=True)
+        except OSError:
+            return False
+        time.sleep(1.5)  # Without a screen, a browser stops at once.
+        return self.process.poll() in (None, 0)  # 0: the window was open already, and it shows the page.
+
+    def close(self):
+        """Closes the window, if it is still open."""
+        if self.process is not None and self.process.poll() is None:
+            self.process.terminate()
+
+    def _set_chrome(self):
+        """Chrome, Edge, Chromium and Brave have the same settings file."""
+        file = self.settings / "Default/Preferences"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        settings = readers.read_json(file)
+        if not isinstance(settings, dict):
+            settings = {}
+        settings["download"] = {"default_directory": str(self.folder), "prompt_for_download": False}
+        settings.setdefault("profile", {})["exit_type"] = "Normal"  # `close` is not a crash.
+        file.write_text(json.dumps(settings), "utf-8")
+
+    def _set_firefox(self):
+        self.settings.mkdir(parents=True, exist_ok=True)
+        settings = {
+            "browser.download.folderList": 2,  # Use the folder in the next line.
+            "browser.download.dir": str(self.folder),
+            "browser.download.useDownloadDir": True,
+            "browser.download.always_ask_before_handling_new_types": False,
+            "browser.shell.checkDefaultBrowser": False,
+            "browser.aboutwelcome.enabled": False,
+            "datareporting.policy.dataSubmissionPolicyBypassNotification": True,
+        }
+        lines = [f"user_pref({json.dumps(name)}, {json.dumps(value)});" for name, value in settings.items()]
+        (self.settings / "user.js").write_text("\n".join(lines) + "\n", "utf-8")
+
+
+def _snap_name(program):
+    """Returns the name of a browser that came as a snap package of Ubuntu, for example "firefox", or ""."""
+    if not program or not sys.platform.startswith("linux"):
+        return ""
+    with open(program, "rb") as file:
+        start = file.read(5000)
+    is_script = start.startswith(b"#!") and b"/snap/bin/" in start  # Ubuntu has a small script for some browsers.
+    if program.startswith("/snap/") or os.path.realpath(program) == "/usr/bin/snap" or is_script:
+        return pathlib.PurePath(program).name.removesuffix("-browser")
+    return ""
 
 
 def add_to_menu(command="", home=None, system=""):

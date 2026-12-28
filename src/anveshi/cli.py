@@ -38,6 +38,8 @@ from anveshi import sources
 from anveshi import ui
 from anveshi import web
 
+MINUTES_TO_WAIT = 15  # For a file that the user downloads.
+
 # -----------------------------------------------------------------------------
 # Commands
 # -----------------------------------------------------------------------------
@@ -1010,7 +1012,11 @@ class FullScreen:
         except sources.NotFoundError as e:
             self._offer(name, e)
             return
-        except (sources.UserStepError, sources.RefusedError, ValueError, OSError) as e:
+        except sources.UserStepError as e:
+            if self._wait_for_file(name, e):
+                self.add(name)
+            return
+        except (sources.RefusedError, ValueError, OSError) as e:
             self._tell(name, str(e))
             return
         if fund["scheme"] in self.names:
@@ -1062,9 +1068,44 @@ class FullScreen:
         self.screen.draw(self.ui.facts_lines("Please wait", [["Fund", scheme], ["Work", "The tool gets two months."]]))
         try:
             self.changes[scheme] = self.tool.changes(self.names[scheme], "", self.month)
-        except (sources.NotFoundError, sources.UserStepError, sources.RefusedError, ValueError, OSError) as e:
+        except sources.UserStepError as e:
+            if self._wait_for_file(scheme, e):
+                self._get_changes()
+        except (sources.NotFoundError, sources.RefusedError, ValueError, OSError) as e:
             self._tell(scheme, str(e))
         self.tool.notes.clear()
+
+    def _wait_for_file(self, name, step):
+        """Opens the official page and waits for the file. Returns False if the user goes back."""
+        rows = [
+            ["Reason", step.reason],
+            ["Page", step.page or f"The website of {step.amc}"],
+            ["Fund", step.scheme],
+            ["Download", step.file],
+        ]
+        title = f"{name}: you must get this file yourself"
+        keys = [["Keys", "Enter: open the page and wait for the file   Escape: back"]]
+        key = ""
+        while key != "enter":
+            key = self.screen.wait(self.ui.facts_lines(title, [*rows, *keys]))
+            if key in ("escape", "end"):
+                return False
+        window = web.DownloadWindow(self.tool.store.root)
+        wait = core.FileWait(self.tool, step, window.folder)
+        place = "Download the file in the window that opened"
+        if step.link:
+            place = "The download starts by itself. If not, click it in the window that opened"
+        if not window.open(step.page, step.link):
+            place = f"Anveshi waits for the file in {wait.folder}"
+            if step.link or step.page:
+                webbrowser.open(step.link or step.page)
+        while not wait.look():
+            state = [["Now", wait.message or place], ["Keys", "Escape: back"]]
+            self.screen.draw(self.ui.facts_lines(title, [*rows, *state]))
+            if self.screen.key() in ("escape", "end"):
+                return False
+        window.close()
+        return True
 
     def _tell(self, title, message):
         """Shows a message until the user presses a key."""
@@ -2126,6 +2167,72 @@ def _run_alone(command, options, look):
     return 1
 
 
+def _result_of(command, options, look):
+    """Runs a command. If it needs something that only the user can give, asks for it, and runs the command again.
+
+    Returns:
+        The result, or None if the user does not want to continue.
+    """
+    while True:
+        try:
+            return command.run(options)
+        except sources.EmailNeededError as e:
+            if not look.can_ask():
+                raise
+            look.warning(str(e))
+            if not _ask_email(command.tool, look):
+                return None
+        except (sources.UserStepError, sources.SeveralStepsError) as e:
+            if not look.can_ask():
+                raise
+            look.warning(str(e))
+            step = e
+            if isinstance(e, sources.SeveralStepsError):
+                step = e.steps[0]  # The others come after this one.
+            if not _get_file(command.tool, look, step):
+                return None
+
+
+def _ask_email(tool, look):
+    tool.set_email(look.ask_text("Your email address, or only Enter to stop:"))
+    return tool.client.email != ""
+
+
+def _get_file(tool, look, step):
+    """Opens the official page, and waits until the user has the file. Returns False if the user does not want this."""
+    question = "Or do you want Anveshi to open this page, wait for the file and read it?"
+    if step.link:
+        question = "Or do you want to download the file now? Anveshi opens this address for you, and reads the file."
+    if not look.ask(question):
+        return False
+    window = web.DownloadWindow(tool.store.root)
+    wait = core.FileWait(tool, step, window.folder)
+    if window.open(step.page, step.link):
+        look.info("Anveshi opened the official page in its own window. A file from there comes directly to Anveshi.")
+    else:
+        if step.link or step.page:
+            webbrowser.open(step.link or step.page)
+        look.info(f"Anveshi waits for the file in {wait.folder}.")
+    if step.link:
+        look.info(f"The download starts by itself. If not, download {step.file}.")
+    else:
+        look.info(f"Download {step.file}. The fund is {step.scheme}.")
+    look.info("To stop, press Ctrl and C.")
+    message = ""
+    end = time.monotonic() + MINUTES_TO_WAIT * 60
+    while time.monotonic() < end:
+        if wait.look():
+            look.info("Anveshi has the file.")
+            window.close()
+            return True
+        if wait.message != message:
+            message = wait.message
+            look.warning(message)
+        time.sleep(1)
+    look.warning("There was no file, so Anveshi stopped. Give the command again when you are ready.")
+    return False
+
+
 def _run(options, look):
     if COMMANDS[options.command].works_alone:
         return _run_alone(COMMANDS[options.command](None, look, options.top), options, look)
@@ -2134,16 +2241,9 @@ def _run(options, look):
         return 1
     tool = core.Anveshi(core.Store(options.data))
     command = COMMANDS[options.command](tool, look, options.top)
-    try:
-        result = command.run(options)
-    except sources.EmailNeededError as e:
-        if not look.can_ask():
-            raise
-        look.warning(str(e))
-        tool.set_email(look.ask_text("Your email address, or only Enter to stop:"))
-        if not tool.client.email:
-            return 1
-        result = command.run(options)
+    result = _result_of(command, options, look)
+    if result is None:  # The user stopped it.
+        return 1
     if options.json:
         answer = {**result, "tool_notes": tool.notes, "use": anveshi.PERSONAL_USE}
         look.text(_json(answer, look))

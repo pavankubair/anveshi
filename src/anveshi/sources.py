@@ -73,6 +73,11 @@ class NotFoundError(LookupError):
         self.has_several = has_several
 
 
+MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+# What the website calls the file, if its page has many files. {month} is, for example, Nov 2026.
+FILE_TITLES = {"Nippon India Mutual Fund": "Monthly portfolio for the month of {month}"}
+
+
 class UserStepError(RuntimeError):
     """The official file exists, but only the user can get it.
 
@@ -83,23 +88,50 @@ class UserStepError(RuntimeError):
         month: Month of the file, as YYYY-MM.
         reason: Why the tool could not get the file.
         page: Address of the official page, or None.
+        scheme: Name of the fund.
+        file: Which file to download, for the user.
+        link: Address of the file itself, if the official page shows it. Programs may not get it, but the user can.
     """
 
-    def __init__(self, amc="", month="", reason="", page=""):
+    def __init__(self, amc="", month="", reason="", page="", scheme="", link=""):
         self.amc = amc
+        self.link = link
+        self.scheme = scheme
         self.month = month
         self.reason = reason
         self.page = page
+        self.file = f"the monthly portfolio file for {month}. It is an Excel file. A PDF is another document"
+        if amc in FILE_TITLES:
+            day = datetime.date.fromisoformat(f"{month}-01")
+            title = FILE_TITLES[amc].replace("{month}", f"{MONTH_NAMES[day.month - 1]} {day.year}")
+            self.file = f"“{title}”. It is an Excel file. A PDF, such as a factsheet, is another document"
         first = f"Open the website of {amc}."
         if page:
             first = f"Open this page: {page}"
+        second = f"Download {self.file}."
+        if link:
+            first = f"Open this address in your browser, and the download starts: {link}"
+            second = f"If it does not start, open {page} and download {self.file}."
         super().__init__(
             f"The tool did not get the file from {amc}.\n"
             f"Reason: {reason}.\n"
             f"1. {first}\n"
-            f"2. Download the monthly portfolio file for {month}.\n"
+            f"2. {second}\n"
             "3. Run this command: anveshi import FILE"
         )
+
+
+class SeveralStepsError(RefusedError):
+    """The user must get more than one file.
+
+    Attributes:
+        steps: A `UserStepError` for each file.
+    """
+
+    def __init__(self, steps=()):
+        self.steps = steps
+        text = "\n\n".join(str(step) for step in steps)
+        super().__init__(f"The tool needs {len(steps)} files that it did not get.\n\n{text}")
 
 
 # -----------------------------------------------------------------------------
