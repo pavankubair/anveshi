@@ -39,6 +39,8 @@ SUFFIXES = (".xlsx", ".xlsm", ".xls", ".csv", ".zip")
 MONTHS_TO_TRY = 3  # Files usually appear about ten days after the month ends.
 LIST_FILE = "schemes.json"
 MIN_PYTHON = (3, 10)
+INDIA = "India"
+MAX_FOREIGN_OPTIONS = 5  # Names to select from, for each country other than India.
 MAX_COMPARED = 5  # More funds do not fit on a screen.
 FUND_OF_FUNDS_PCT = 50  # With more than this in other funds, `compare` opens those funds.
 
@@ -122,9 +124,10 @@ class Anveshi:
         return self.foreign_lists[country.name]
 
     def find(self, name=""):
-        """Finds the fund that a name, an ISIN or the symbol of an ETF means.
+        """Finds the fund that a name, an ISIN or a symbol means, in all countries.
 
-        A fund of India comes first. For another country, the user can write the country before the name: "usa: voo".
+        If several funds agree, the error has a list of them, with the country after each name. The user can give such a
+        name back: "Avanza Zero (Sweden)". For scripts, "sweden: avanza zero" means the same.
 
         Args:
             name: What the user typed.
@@ -135,54 +138,77 @@ class Anveshi:
         Raises:
             sources.NotFoundError: No fund agrees, or several do.
         """
-        country, short_name_of_fund = self._country_in(name)
+        name, country = self._country_in(name)
+        if country == INDIA:
+            return self._find_in_india(name)
         if country is not None:
-            return self._find_in(country, short_name_of_fund)
+            return self._find_in(country, name)
         exact = self.registry().find_exact(name)
         for country in self.countries:  # The full name of a foreign fund, as the tool shows it.
             if exact is None:
                 exact = self.foreign_registry(country, False).find_exact(name)
         if exact is not None:
             return exact
-        if readers.is_isin(name.strip().upper()) and not name.strip().upper().startswith("IN"):
-            return self._find_foreign_isin(name.strip().upper())
+        code = name.strip().upper()
+        if readers.is_isin(code) and not code.startswith("IN"):
+            return self._find_foreign_isin(code)
         try:
             return self._find_in_india(name)
         except sources.NotFoundError as e:
-            if e.has_several or readers.is_isin(name.strip().upper()):
+            if readers.is_isin(code):
                 raise
-            found = self._find_in_other_countries(name)
-            if found is not None:
-                return found
-            missing = [note for note in self.notes if note.startswith("The list of funds,")]
-            raise sources.NotFoundError(" ".join([str(e), *missing]), e.options) from e
+            in_india = e
+        return self._find_in_all(name, in_india)
 
     def _country_in(self, name):
-        """Returns the country that the user wrote before a name, and the name. None if there is no country."""
+        """Returns a name without its country, and the country: INDIA, one of `countries`, or None."""
+        known = [(INDIA, INDIA.lower())]
         for country in self.countries:
             for word in country.words:
-                if name.lower().startswith(f"{word}:"):
-                    return country, name[len(word) + 1 :]
-        return None, name
+                known.append((country, word))
+        text = name.strip()
+        for country, word in known:
+            if text.lower().startswith(f"{word}:"):
+                return text[len(word) + 1 :].strip(), country
+            if text.lower().endswith(f" ({word})"):
+                return text[: -len(word) - 2].strip(), country
+        return name, None
 
-    def _find_in_other_countries(self, name):
+    def _find_in_all(self, name, in_india):
+        """Finds a fund if India does not have exactly one that agrees.
+
+        Args:
+            name: What the user typed.
+            in_india: The error with the funds of India: several that agree, or some that are similar.
+        """
+        options = []
+        if in_india.has_several:
+            options = [f"{option} ({INDIA})" for option in in_india.options]
+        found = []
         for country in self.countries:
             try:
-                return self._find_in(country, name)
+                found.append((country, self._find_in(country, name)))
             except sources.NotFoundError as e:
                 if e.has_several:
-                    raise
-        return None
+                    options.extend(e.options[:MAX_FOREIGN_OPTIONS])
+        if len(found) == 1 and not options:
+            return found[0][1]
+        for country, scheme in found:
+            options.append(f"{scheme.name} ({country.name})")
+        if options:
+            raise sources.NotFoundError(f"More than one fund agrees with “{name[:80]}”. Select one.", options, True)
+        missing = [note for note in self.notes if note.startswith("The list of funds,")]
+        raise sources.NotFoundError(" ".join([str(in_india), *missing]), in_india.options)
 
     def _find_in(self, country, name):
-        """Finds a fund of one country. The names to select from have the country, so that they are clear."""
+        """Finds a fund of one country. The names to select from have the country."""
         registry = self.foreign_registry(country)
         if not registry.schemes:
             raise sources.NotFoundError(" ".join(self.notes))  # The reason why there is no list.
         try:
             return registry.find(name)
         except sources.NotFoundError as e:
-            options = [f"{country.words[0]}: {option}" for option in e.options]
+            options = [f"{option} ({country.name})" for option in e.options]
             raise sources.NotFoundError(str(e), options, e.has_several) from e
 
     def _find_foreign_isin(self, isin):

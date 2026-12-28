@@ -386,10 +386,10 @@ def test_an_american_fund(world):
 def test_american_funds_with_the_same_name_show_the_trust(world):
     with pytest.raises(sources.NotFoundError) as e:
         world.find("usa: growth fund")
-    assert e.value.options == ["usa: Growth Fund (BIG TRUST)", "usa: Growth Fund (OTHER TRUST)"]
+    assert e.value.options == ["Growth Fund (BIG TRUST) (USA)", "Growth Fund (OTHER TRUST) (USA)"]
     with pytest.raises(sources.NotFoundError) as e:
         world.find("trust fund")
-    assert e.value.options == ["usa: Growth Fund (BIG TRUST)", "usa: Growth Fund (OTHER TRUST)"]
+    assert e.value.options == ["Growth Fund (BIG TRUST) (USA)", "Growth Fund (OTHER TRUST) (USA)"]
     assert world.find(e.value.options[1]).code == "0000000037/S000000003"
 
 
@@ -449,7 +449,27 @@ def test_india_comes_first(world):
     assert world.client.asked == []  # No question to other countries.
 
 
-def test_funds_of_two_countries(world, capsys):
+def test_one_list_for_all_countries(world):
+    world.fund_list.schemes.append(sources.Scheme("Example Big Index Fund", "Example Mutual Fund"))
+    assert world.find("big index").country == ""  # India has exactly one, so this is not a question.
+    world.fund_list.schemes.append(sources.Scheme("Other Big Index Fund", "Example Mutual Fund"))
+    with pytest.raises(sources.NotFoundError, match="More than one") as e:
+        world.find("index")
+    names = ["Other Big Index Fund (India)", "Example Big Index Fund (India)", "Big 500 Index Fund (USA)"]
+    assert e.value.options == names
+    assert [world.find(name).country for name in names] == ["", "", "USA"]
+
+
+def test_the_page_suggests_funds_of_all_countries(world):
+    app = web.WebApp(world)
+    assert app.suggest({"text": "test"}) == {"names": []}  # The Swedish list is not here yet.
+    world.get("test sverige")
+    assert app.suggest({"text": "test"}) == {"names": ["Test Sverige (Sweden)"]}
+    status, result = app.answer("compare", {"names": ["Example Large Cap Fund", "Test Sverige (Sweden)"]})
+    assert status == 200 and len(result["funds"]) == 2
+
+
+def test_funds_of_two_countries(world):
     both = world.compare(["usa: big", "test sverige"])
     assert both["pairs"][0]["overlap_pct"] == 20 and both["pairs"][0]["same_industries_pct"] == 20
     assert both["sources"] == ["Finansinspektionen (FI), 2026-09-30", "SEC, Form N-PORT, 2026-09-30"]

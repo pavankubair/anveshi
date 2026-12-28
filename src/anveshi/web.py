@@ -106,17 +106,17 @@ class WebApp:
     def suggest(self, data):
         """Returns names of funds that have all the words that the user typed."""
         words = readers.plain_name(_text(data, "text")).lower().split()
-        names = []
-        if words:
-            schemes = list(self.tool.registry().schemes)
-            for country in self.tool.countries:  # Only the saved lists: a suggestion must come at once.
-                schemes += self.tool.foreign_registry(country, False).schemes
-            for scheme in schemes:
-                name = readers.plain_name(scheme.name).lower()
-                if all(word in name for word in words):
-                    names.append(scheme.name)
-        names.sort(key=len)  # The shortest name is usually the one that people mean.
-        return {"names": names[:MAX_SUGGESTIONS]}
+        if not words:
+            return {"names": []}
+        names = _names_with(words, self.tool.registry())
+        foreign = []
+        for country in self.tool.countries:  # Only the saved lists: a suggestion must come at once.
+            for name in _names_with(words, self.tool.foreign_registry(country, False)):
+                foreign.append(f"{name} ({country.name})")
+        foreign.sort(key=len)
+        space = max(MAX_SUGGESTIONS // 3, MAX_SUGGESTIONS - len(names))  # Some lines are always for other countries.
+        foreign = foreign[:space]
+        return {"names": names[: MAX_SUGGESTIONS - len(foreign)] + foreign}
 
     def fund(self, data):
         """Returns the holdings of one fund."""
@@ -132,6 +132,16 @@ class WebApp:
     def changes(self, data):
         """Returns what the manager of a fund bought and sold."""
         return self.tool.changes(_text(data, "name"))
+
+
+def _names_with(words, registry):
+    """Returns the names that have all the words. The shortest name is usually the one that people mean."""
+    names = []
+    for scheme in registry.schemes:
+        name = readers.plain_name(scheme.name).lower()
+        if all(word in name for word in words):
+            names.append(scheme.name)
+    return sorted(names, key=len)
 
 
 def _json(body):
