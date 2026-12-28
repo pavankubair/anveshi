@@ -83,15 +83,24 @@ class Usa:
         Raises:
             sources.RefusedError: The SEC does not answer.
         """
-        try:
-            answer = self.client.request("GET", NAMES.replace("{year}", str(year)))
-        except sources.RefusedError:  # The file of this year comes in the course of the year.
-            answer = self.client.request("GET", NAMES.replace("{year}", str(year - 1)))
-        funds = read_names(answer.content.decode("utf-8-sig", "replace"))
-        rows = self.client.json("GET", TICKERS)["data"]  # The symbols change more often than the names.
-        for _, series, _, symbol in rows:
-            if series in funds and symbol and symbol not in funds[series]["symbols"]:
-                funds[series]["symbols"].append(symbol)
+        funds = {}
+        for file_year in (year, year - 1):  # The file of this year comes in the course of the year.
+            if funds:
+                break
+            try:
+                answer = self.client.request("GET", NAMES.replace("{year}", str(file_year)))
+                funds = read_names(answer.content.decode("utf-8-sig", "replace"))
+            except sources.RefusedError:  # The next file has the symbols, and they are sufficient to find a fund.
+                continue
+        for trust, series, _, symbol in self.client.json("GET", TICKERS)["data"]:
+            if not symbol:
+                continue
+            # A new fund is not in the file with the names. Then its symbol is also its name.
+            fund = funds.setdefault(
+                series, {"name": symbol, "trust": str(trust), "trust_name": "", "series": series, "symbols": []}
+            )
+            if symbol not in fund["symbols"]:
+                fund["symbols"].append(symbol)
         return _with_different_names(funds.values())
 
     # One portfolio.
@@ -183,8 +192,12 @@ def read_names(body=""):
     for number, heading in enumerate(next(lines, [])):
         columns[re.sub(r"[^a-z]", "", heading.lower())] = number
     places = []
-    for names in (("ciknumber", "cik"), ("entityname", "nameofinvestmentcompany"), ("seriesid",), ("seriesname",)):
-        places.append(next((columns[name] for name in names if name in columns), None))
+    for words in (("cik",), ("entityname", "nameofinvestmentcompany"), ("seriesid",), ("seriesname",)):
+        found = None
+        for name, number in columns.items():
+            if found is None and any(word in name for word in words):
+                found = number
+        places.append(found)
     symbol_place = next((number for name, number in columns.items() if "ticker" in name), None)
     if None in places or symbol_place is None:
         raise sources.RefusedError("the SEC changed its list of funds, and the tool cannot read it")

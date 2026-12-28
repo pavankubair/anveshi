@@ -152,9 +152,10 @@ class Anveshi:
             if e.has_several or readers.is_isin(name.strip().upper()):
                 raise
             found = self._find_in_other_countries(name)
-            if found is None:
-                raise
-            return found
+            if found is not None:
+                return found
+            missing = [note for note in self.notes if note.startswith("The list of funds,")]
+            raise sources.NotFoundError(" ".join([str(e), *missing]), e.options) from e
 
     def _country_in(self, name):
         """Returns the country that the user wrote before a name, and the name. None if there is no country."""
@@ -175,8 +176,11 @@ class Anveshi:
 
     def _find_in(self, country, name):
         """Finds a fund of one country. The names to select from have the country, so that they are clear."""
+        registry = self.foreign_registry(country)
+        if not registry.schemes:
+            raise sources.NotFoundError(" ".join(self.notes))  # The reason why there is no list.
         try:
-            return self.foreign_registry(country).find(name)
+            return registry.find(name)
         except sources.NotFoundError as e:
             options = [f"{country.words[0]}: {option}" for option in e.options]
             raise sources.NotFoundError(str(e), options, e.has_several) from e

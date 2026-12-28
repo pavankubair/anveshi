@@ -33,6 +33,7 @@ from anveshi import core
 from anveshi import readers
 from anveshi import sources
 from anveshi import ui
+from anveshi import usa
 from anveshi import web
 
 # -----------------------------------------------------------------------------
@@ -390,6 +391,39 @@ def test_american_funds_with_the_same_name_show_the_trust(world):
         world.find("trust fund")
     assert e.value.options == ["usa: Growth Fund (BIG TRUST)", "usa: Growth Fund (OTHER TRUST)"]
     assert world.find(e.value.options[1]).code == "0000000037/S000000003"
+
+
+def test_real_values_of_an_american_document():
+    """The first holdings of the Vanguard 500 Index Fund, 30 September 2026, as the SEC publishes them."""
+    rows = ""
+    for name, cusip, isin, weight in (
+        ("AFLAC INC", "001055102", "US0010551028", "0.075605110248"),
+        ("AES CORP", "00130H105", "US00130H1059", "0.016118184223"),
+    ):
+        rows += (
+            f"<invstOrSec><title>{name}</title><cusip>{cusip}</cusip><identifiers><other value='{isin}'/></identifiers>"
+            f"<balance>1.00000000</balance><valUSD>2.0</valUSD><pctVal>{weight}</pctVal><assetCat>EC</assetCat>"
+            "<issuerCat>CORP</issuerCat><invCountry>US</invCountry></invstOrSec>"
+        )
+    head = (
+        "<genInfo><seriesName>X</seriesName><repPdEnd>2026-12-31</repPdEnd><repPdDate>2026-09-30</repPdDate></genInfo>"
+    )
+    p = usa.read_portfolio(f"<a xmlns='http://www.sec.gov/edgar/nport'>{head}{rows}</a>".encode())
+    assert p["as_of"] == "2026-09-30"  # And not the end of the fiscal year.
+    assert weights(p) == {"US0010551028": 0.075605, "US00130H1059": 0.016118}  # ISINs made from the CUSIPs.
+
+
+def test_symbols_work_without_the_file_with_names(world):
+    del world.client.pages["https://www.sec.gov/files/investment"]
+    p = world.get("usa: big")
+    assert p["scheme"] == "BIG" and weights(p)[APPLE] == 60
+
+
+def test_the_user_sees_why_a_list_is_missing(f):
+    with pytest.raises(sources.NotFoundError, match=r"The list of funds, USA, is not available \(the website refused"):
+        f.find("usa: voo")
+    with pytest.raises(sources.NotFoundError, match="voo.*The list of funds, USA.*The list of funds, Sweden"):
+        f.find("voo")
 
 
 def test_american_names_must_agree_exactly(world):
