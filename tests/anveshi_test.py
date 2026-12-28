@@ -460,11 +460,36 @@ def test_one_list_for_all_countries(world):
     assert [world.find(name).country for name in names] == ["", "", "USA"]
 
 
+@pytest.mark.parametrize(
+    "name, country",
+    [
+        ("USA:big", "USA"),
+        ("usa: big", "USA"),
+        ("Sweden:test sverige", "Sweden"),
+        ("Sweden: Test Sverige", "Sweden"),
+        ("India:example flexi", ""),
+        ("INDIA: Example Flexi Cap Fund", ""),
+    ],
+)
+def test_the_country_before_the_name(world, name, country):
+    assert world.find(name).country == country
+
+
+def test_a_country_and_a_symbol_of_india(world, monkeypatch):
+    monkeypatch.setattr(world.exchange, "quote", lambda code: {"isin": "INF000B01019"} if code == "LIQUID" else None)
+    assert world.find("India:liquid").name == "Example Large Cap Fund"
+    with pytest.raises(sources.NotFoundError):
+        world.find("India:test sverige")  # Only in Sweden.
+
+
 def test_the_page_suggests_funds_of_all_countries(world):
     app = web.WebApp(world)
     assert app.suggest({"text": "test"}) == {"names": []}  # The Swedish list is not here yet.
     world.get("test sverige")
     assert app.suggest({"text": "test"}) == {"names": ["Test Sverige (Sweden)"]}
+    assert app.suggest({"text": "Sweden:sver"}) == {"names": ["Test Sverige (Sweden)"]}
+    assert app.suggest({"text": "India:test"}) == app.suggest({"text": "Sweden:example"}) == {"names": []}
+    assert len(app.suggest({"text": "India:example"})["names"]) == 4
     status, result = app.answer("compare", {"names": ["Example Large Cap Fund", "Test Sverige (Sweden)"]})
     assert status == 200 and len(result["funds"]) == 2
 

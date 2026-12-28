@@ -83,8 +83,9 @@ class GetCommand(Command):
     examples = (
         "anveshi get icici prudential multicap",
         "anveshi get INF109K014O9",
-        "anveshi get avanza zero",
-        "anveshi get voo",
+        "anveshi get India:liquidcase",
+        "anveshi get Sweden:avanza zero",
+        "anveshi get USA:voo",
         "anveshi get icici prudential multicap --month 2026-10",
     )
 
@@ -130,7 +131,7 @@ class AboutCommand(Command):
     examples = (
         "anveshi about icici prudential multicap",
         "anveshi about icici prudential multicap direct",
-        "anveshi about avanza zero",
+        "anveshi about Sweden:avanza zero",
     )
 
     def add_options(self, parser):
@@ -230,7 +231,7 @@ class PriceCommand(Command):
 class ChangesCommand(Command):
     """What the fund manager bought and sold."""
 
-    examples = ("anveshi changes icici prudential multicap", "anveshi changes voo")
+    examples = ("anveshi changes icici prudential multicap", "anveshi changes USA:voo")
 
     def add_options(self, parser):
         """See base class."""
@@ -274,7 +275,7 @@ class CompareCommand(Command):
     examples = (
         'anveshi compare "icici multicap" "parag parikh flexi cap"',
         'anveshi compare "icici nifty 50 etf" "sbi large cap"',
-        'anveshi compare "avanza usa" voo',
+        'anveshi compare "Sweden:avanza usa" USA:voo',
     )
 
     def add_options(self, parser):
@@ -753,9 +754,9 @@ class HelpCommand(Command):
         self.ui.facts(
             "Anveshi: Find your fund",
             [
-                ["India", "anveshi get icici prudential multicap"],
-                ["Sweden", "anveshi get avanza zero"],
-                ["USA", "anveshi get voo"],
+                ["India", "anveshi get India:liquidcase"],
+                ["Sweden", "anveshi get Sweden:avanza zero"],
+                ["USA", "anveshi get USA:voo"],
                 ["Compare", 'anveshi compare "icici multicap" "parag parikh flexi cap"'],
                 ["Full screen", "anveshi"],
                 ["In the browser", "anveshi web"],

@@ -101,8 +101,9 @@ def get_fund(fund: str, month: str = "", top: int = 50) -> dict:
 
     Downloads the official file when needed. month is YYYY-MM; leave it out for
     the newest. India has a file for each month, Sweden and the USA for each
-    quarter. If a name is in several countries, India comes first. Write
-    "sweden: NAME" or "usa: NAME" to select the country.
+    quarter. To select a country, write it before the name: USA:voo,
+    Sweden:avanza zero, India:liquidcase. If several funds agree, the options
+    have the country after the name: give such a name back as it is.
     """
     tool = new_tool()
     result = answer(tool, tool.get, fund, month)

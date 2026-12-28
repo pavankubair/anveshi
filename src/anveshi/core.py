@@ -127,7 +127,7 @@ class Anveshi:
         """Finds the fund that a name, an ISIN or a symbol means, in all countries.
 
         If several funds agree, the error has a list of them, with the country after each name. The user can give such a
-        name back: "Avanza Zero (Sweden)". For scripts, "sweden: avanza zero" means the same.
+        name back: "Avanza Zero (Sweden)". "Sweden:avanza zero" means the same.
 
         Args:
             name: What the user typed.
@@ -138,7 +138,7 @@ class Anveshi:
         Raises:
             sources.NotFoundError: No fund agrees, or several do.
         """
-        name, country = self._country_in(name)
+        name, country = self.country_in(name)
         if country == INDIA:
             return self._find_in_india(name)
         if country is not None:
@@ -160,7 +160,7 @@ class Anveshi:
             in_india = e
         return self._find_in_all(name, in_india)
 
-    def _country_in(self, name):
+    def country_in(self, name):
         """Returns a name without its country, and the country: INDIA, one of `countries`, or None."""
         known = [(INDIA, INDIA.lower())]
         for country in self.countries:

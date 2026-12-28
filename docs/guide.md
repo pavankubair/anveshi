@@ -6,11 +6,21 @@
 
 ## How to name a fund
 
-Type a part of the name. Capital letters do not matter. You can also use an ISIN, or the symbol of an ETF such as
-`LIQUIDCASE` or `VOO`.
+Type a part of the name. Capital letters do not matter. You can also use an ISIN, or the symbol of an ETF.
 
-Anveshi looks in India, Sweden and the USA. If one fund agrees, you get it. If several agree, you get a list with the country
-of each fund. Select one, or type its full name:
+**To select a country,** write it before the name, with a colon:
+
+```bash
+anveshi get India:liquidcase
+anveshi get Sweden:avanza zero
+anveshi get USA:voo
+```
+
+This works with each command, on the page in your browser and in the full screen. For `compare`, put a name with spaces in
+quotation marks: `anveshi compare "Sweden:avanza usa" USA:voo`.
+
+**Without a country,** Anveshi looks in all three. If one fund agrees, you get it. If several agree, you get a list with the
+country of each fund. Select one, or type its full name:
 
 ```text
 ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
@@ -29,7 +39,7 @@ shorter here than on your screen.
 You own SBI Large Cap and DSP Large Cap, and you want to know if you need both.
 
 ```bash
-anveshi compare "sbi large cap" "dsp large cap"
+anveshi compare "India:sbi large cap" "India:dsp large cap"
 ```
 
 ```text
@@ -56,7 +66,7 @@ Avanza Zero owns 30 of the largest Swedish companies. Avanza Sweden owns 208, la
 second one adds.
 
 ```bash
-anveshi compare "avanza zero" "avanza sweden"
+anveshi compare "Sweden:avanza zero" "Sweden:avanza sweden"
 ```
 
 ```text
@@ -84,7 +94,7 @@ The fee is different too: `anveshi about avanza zero` shows 0% each year, and `a
 VOO follows the 500 largest companies, and VTI the whole American market. You can use their symbols.
 
 ```bash
-anveshi compare voo vti
+anveshi compare USA:voo USA:vti
 ```
 
 **How to read it:** look at "Same stocks" first. Then look at "Industries that both own": if that number is much higher, the
@@ -96,7 +106,7 @@ two funds own different companies in the same kind of business. To see what chan
 You have an S&P 500 ETF in India and Avanza USA in Sweden.
 
 ```bash
-anveshi compare "mirae asset s&p 500 top 50 etf" "avanza usa"
+anveshi compare "India:mirae asset s&p 500 top 50 etf" "Sweden:avanza usa"
 ```
 
 ```text
@@ -180,15 +190,15 @@ The same questions work for each country:
 
 | You want to know | India | Sweden | USA |
 |---|---|---|---|
-| What is in the fund? | `anveshi get icici prudential multicap` | `anveshi get avanza zero` | `anveshi get voo` |
-| What was in it before? | `anveshi get icici prudential multicap --month 2026-10` | `anveshi get avanza zero --month 2026-06` | `anveshi get voo --month 2026-06` |
-| What does it cost? | `anveshi about icici prudential multicap` | `anveshi about avanza zero` | Not in the data of the SEC |
-| What did the manager buy and sell? | `anveshi changes icici prudential multicap` | `anveshi changes avanza zero` | `anveshi changes voo` |
-| Are two funds almost the same? | `anveshi compare "sbi large cap" "dsp large cap"` | `anveshi compare "avanza zero" "avanza sweden"` | `anveshi compare voo vti` |
+| What is in the fund? | `anveshi get icici prudential multicap` | `anveshi get Sweden:avanza zero` | `anveshi get USA:voo` |
+| What was in it before? | `anveshi get icici prudential multicap --month 2026-10` | `anveshi get Sweden:avanza zero --month 2026-06` | `anveshi get USA:voo --month 2026-06` |
+| What does it cost? | `anveshi about icici prudential multicap` | `anveshi about Sweden:avanza zero` | Not in the data of the SEC |
+| What did the manager buy and sell? | `anveshi changes icici prudential multicap` | `anveshi changes Sweden:avanza zero` | `anveshi changes USA:voo` |
+| Are two funds almost the same? | `anveshi compare "sbi large cap" "dsp large cap"` | `anveshi compare "Sweden:avanza zero" "Sweden:avanza sweden"` | `anveshi compare USA:voo USA:vti` |
 | What is the price? | `anveshi price niftybees` | No | No |
 
 India has a portfolio for each month. Sweden and the USA have one for each quarter, so use the months 03, 06, 09 and 12 there.
-For two countries, write for example `anveshi compare "avanza usa" voo`.
+For two countries, write for example `anveshi compare "Sweden:avanza usa" USA:voo`.
 
 For a Swedish fund, `anveshi about avanza zero` shows:
 
@@ -217,7 +227,7 @@ Give 2 to 5 funds or ETFs, each name in quotation marks. They can be from differ
 ```bash
 anveshi compare "icici prudential multicap" "icici prudential nifty 50 etf"
 anveshi compare "sbi flexicap" "jm flexi cap" "icici prudential multicap"
-anveshi compare "avanza usa" voo
+anveshi compare "Sweden:avanza usa" USA:voo
 ```
 
 ```text
@@ -383,8 +393,7 @@ anveshi update --check                                                # is there
 Put `--json` before the command for machine-readable output. If a name fits several funds, the tool lists them.
 
 `anveshi doctor` checks the program, the saved data, the terminal and the websites, and tells you what to do. It changes
-nothing. `anveshi selftest` tries real funds, and writes `anveshi-report.txt` without personal data. For a script, a country
-can also come before the name: `"usa: voo"`.
+nothing. `anveshi selftest` tries real funds, and writes `anveshi-report.txt` without personal data.
 
 Messages have a tag: `ANVESHI-INFO` (green), `ANVESHI-WARNING` (orange: look at this first) and `ANVESHI-ERROR` (red: the
 command did not do its work). They go to the error stream, so `anveshi --json get NAME > file.json` saves only the result.

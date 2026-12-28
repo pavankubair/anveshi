@@ -35,6 +35,7 @@ import traceback
 import urllib.parse
 
 import anveshi
+from anveshi import core
 from anveshi import readers
 from anveshi import sources
 
@@ -105,12 +106,17 @@ class WebApp:
 
     def suggest(self, data):
         """Returns names of funds that have all the words that the user typed."""
-        words = readers.plain_name(_text(data, "text")).lower().split()
+        text, wanted = self.tool.country_in(_text(data, "text"))  # For example "Sweden:avanza".
+        words = readers.plain_name(text).lower().split()
         if not words:
             return {"names": []}
-        names = _names_with(words, self.tool.registry())
+        names = []
+        if wanted in (None, core.INDIA):
+            names = _names_with(words, self.tool.registry())
         foreign = []
         for country in self.tool.countries:  # Only the saved lists: a suggestion must come at once.
+            if wanted not in (None, country):
+                continue
             for name in _names_with(words, self.tool.foreign_registry(country, False)):
                 foreign.append(f"{name} ({country.name})")
         foreign.sort(key=len)

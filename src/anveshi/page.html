@@ -427,7 +427,7 @@ function choices(names, action) {
 
 function showAdd() {
   const input = make("input", { id: "name", type: "text", autocomplete: "off", spellcheck: "false",
-    "aria-label": "Name, ISIN or ETF symbol", placeholder: "for example: icici multicap" });
+    "aria-label": "Name, ISIN or ETF symbol. With a country: Sweden:avanza zero", placeholder: "for example: icici multicap" });
   const found = make("div", { "aria-live": "polite" });
   let timer = 0;
   let selected = -1;
@@ -454,7 +454,7 @@ function showAdd() {
     }
   });
   const add = () => { if (input.value.trim()) { addFund(input.value.trim()); } };
-  openDialog(frame("Add a fund", make("p", {}, "Name, ISIN or ETF symbol"), input, found,
+  openDialog(frame("Add a fund", make("p", {}, "Name, ISIN or ETF symbol. With a country: Sweden:avanza zero"), input, found,
     make("button", { class: "action", type: "button", click: add }, "Add"), closeButton("Back")));
   input.focus();
 }
