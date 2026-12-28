@@ -18,6 +18,7 @@ import queue
 import re
 import select
 import shlex
+import struct
 import subprocess
 import sys
 import threading
@@ -3385,6 +3386,7 @@ def test_the_menu_entry_starts_the_page(tmp_path):
     text = file.read_text("utf-8")
     assert file == tmp_path / ".local/share/applications/anveshi.desktop"
     assert 'Exec="/home/a b/100%%\\"/anveshi" web' in text and "Terminal=false" in text
+    assert pathlib.Path(re.search(r"^Icon=(.+)$", text, re.M)[1]).read_bytes().startswith(b"\x89PNG")
 
 
 def test_the_menu_entry_of_macos_is_a_small_application(tmp_path):
@@ -3395,15 +3397,33 @@ def test_the_menu_entry_of_macos_is_a_small_application(tmp_path):
     assert description["LSArchitecturePriority"][0] == "arm64" and description["LSRequiresNativeExecution"]
     assert script.read_text("utf-8") == "#!/bin/sh\nnohup '/Users/a b/anveshi' web >/dev/null 2>&1 &\n"
     assert sys.platform == "win32" or os.access(script, os.X_OK)
+    icon = (folder / "Contents/Resources" / f"{description['CFBundleIconFile']}.icns").read_bytes()
+    assert icon[:4] == b"icns" and int.from_bytes(icon[4:8], "big") == len(icon) and icon[16:].startswith(b"\x89PNG")
+
+
+def test_the_icon_of_windows():
+    png = web.ICON.read_bytes()
+    icon = web._windows_icon(png)
+    size, start = struct.unpack("<II", icon[14:22])
+    assert icon[:6] == b"\0\0\1\0\1\0" and icon[start:] == png and size == len(png)
+    assert struct.unpack(">II", png[16:24]) == (256, 256)  # The .ico and .icns files say this size.
+
+
+def test_the_logo_in_the_terminal(monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setattr(ui.UI, "can_draw", lambda self: True)
+    assert cli._logo(ui.UI()) == "Λ•"
+    monkeypatch.setattr(ui.UI, "can_draw", lambda self: False)
+    assert cli._logo(ui.UI()) == "A."
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Only Windows has these entries")
 def test_the_menu_entry_of_windows_is_a_shortcut(tmp_path):
     file = web.add_to_menu(r"C:\Users\a b\it's $x\anveshi.exe", tmp_path)
-    ask = "$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); $link.TargetPath + ' ' + $link.Arguments"
+    ask = "$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); $link.TargetPath + ' ' + $link.Arguments + ' ' + $link.IconLocation"
     command = ["powershell", "-NoProfile", "-Command", ask]
     answer = subprocess.run(command, env={**os.environ, "LINK": str(file)}, capture_output=True, text=True, check=True)
-    assert answer.stdout.strip() == r"C:\Users\a b\it's $x\anveshi.exe web"
+    assert answer.stdout.strip() == r"C:\Users\a b\it's $x\anveshi.exe web " + f"{tmp_path / '.anveshi/anveshi.ico'},0"
 
 
 def test_the_registry_finds_what_it_needs():

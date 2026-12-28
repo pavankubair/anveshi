@@ -69,6 +69,9 @@ macOS and Linux, and it runs the installation boxes of `docs/install.md` on a ne
   with `_` is a helper: only its own file uses it. Keep a change small, and include its tests.
 - **One look:** print results only with `UI` in `ui.py`: `table`, `facts`, `checks`, `bar`, `text`, and `info`, `warning` and `error`.
   It knows nothing about funds, so other tools can use it: `from anveshi.ui import UI`, then `UI("MYTOOL")`.
+- **Logo:** a line that climbs, and the yellow point that it finds. Colours: `#0e0f12`, `#ffffff` and `#ffc928`. The drawing is at
+  the top of `page.html` (SVG), and the pictures are `src/anveshi/icon.png` and `.claude-plugin/icon.png`. If you change one,
+  change all.
 - **Messages:** short, active sentences with one instruction each, in the style of ASD-STE100.
 - **Never guess:** if a fact is missing, say so. If a name fits several funds, let the user select.
 - **Websites:** obey `robots.txt` and the terms. No browser imitation, and no keys from the code of a site.

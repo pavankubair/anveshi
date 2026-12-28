@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/pavankubair/anveshi/main/src/anveshi/icon.png" alt="The logo of Anveshi" width="96">
+
 # Anveshi
 
 **Find your fund.** See what is inside a mutual fund or ETF, and how much your funds overlap. Type a name, and Anveshi

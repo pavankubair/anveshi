@@ -58,6 +58,14 @@ jobs:
             "title": "Anveshi: Find your fund",
             "description": "Look inside mutual funds and ETFs of India, Sweden and the USA: holdings, changes and overlap",
             "version": "$VERSION",
+            "websiteUrl": "https://github.com/pavankubair/anveshi",
+            "icons": [
+              {
+                "src": "https://raw.githubusercontent.com/pavankubair/anveshi/main/src/anveshi/icon.png",
+                "mimeType": "image/png",
+                "sizes": ["256x256"]
+              }
+            ],
             "repository": {"url": "https://github.com/pavankubair/anveshi", "source": "github"},
             "packages": [
               {
