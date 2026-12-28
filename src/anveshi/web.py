@@ -29,6 +29,7 @@ import secrets
 import shlex
 import shutil
 import socketserver
+import struct
 import subprocess
 import sys
 import threading
@@ -45,6 +46,7 @@ HOST = "127.0.0.1"
 USUAL_PORT = 8765
 MAX_UPLOAD_BYTES = 64_000_000
 MAX_SUGGESTIONS = 12
+ICON = pathlib.Path(__file__).with_name("icon.png")  # The logo, 256 x 256.
 ABOUT = "See what is inside a mutual fund or ETF"
 IDLE_SECONDS = 30 * 60  # The page says each half minute that it is open.
 
@@ -284,7 +286,7 @@ class WebRequest(http.server.BaseHTTPRequestHandler):
         # Only the code of this page can run, and it can speak only to this server.
         policy = (
             f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self';"
-            " base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            " img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         )
         self._send(200, "text/html", page.encode("utf-8"), policy)
 
@@ -510,7 +512,7 @@ def _add_to_linux(command, home):
         "Name=Anveshi",
         f"Comment={ABOUT}",
         f'Exec="{program}" web',
-        "Icon=accessories-calculator",
+        f"Icon={ICON}",
         "Terminal=false",
         "Categories=Office;Finance;",
     ]
@@ -527,6 +529,7 @@ def _add_to_macos(command, home):
         "CFBundleName": "Anveshi",
         "CFBundleIdentifier": "io.github.pavankubair.anveshi",
         "CFBundleExecutable": script.name,
+        "CFBundleIconFile": "anveshi",
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": anveshi.__version__,
         "LSUIElement": True,  # No icon in the Dock: the browser shows the page.
@@ -535,10 +538,26 @@ def _add_to_macos(command, home):
         "LSRequiresNativeExecution": True,
     }
     (folder / "Contents/Info.plist").write_bytes(plistlib.dumps(description))
+    icon = folder / "Contents/Resources/anveshi.icns"
+    icon.parent.mkdir(exist_ok=True)
+    icon.write_bytes(_mac_icon(ICON.read_bytes()))
     # The script does not wait. If it did, a second click would do nothing while Anveshi runs.
     script.write_text(f"#!/bin/sh\nnohup {shlex.quote(str(command))} web >/dev/null 2>&1 &\n", "utf-8")
     script.chmod(0o755)
     return folder
+
+
+def _mac_icon(png):
+    """Returns an .icns file with one picture of 256 x 256. The file and the picture start with a mark and a size."""
+    picture = b"ic08" + (len(png) + 8).to_bytes(4, "big") + png
+    return b"icns" + (len(picture) + 8).to_bytes(4, "big") + picture
+
+
+def _windows_icon(png):
+    """Returns an .ico file with one picture of 256 x 256. The picture starts after 22 bytes."""
+    head = struct.pack("<HHH", 0, 1, 1)  # An icon, with one picture.
+    entry = struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, len(png), len(head) + 16)  # Size 0 means 256.
+    return head + entry + png
 
 
 def _add_to_windows(command, home):
@@ -550,11 +569,20 @@ def _add_to_windows(command, home):
         "$link.TargetPath = $env:ANVESHI_PROGRAM",
         "$link.Arguments = 'web'",
         "$link.Description = $env:ANVESHI_ABOUT",
+        "$link.IconLocation = $env:ANVESHI_ICON",
         "$link.WindowStyle = 7",  # The terminal stays small, in the bar at the bottom.
         "$link.Save()",
     ]
+    icon = home / ".anveshi/anveshi.ico"
+    icon.parent.mkdir(exist_ok=True)
+    icon.write_bytes(_windows_icon(ICON.read_bytes()))
     # The paths go in the environment, because a path can have characters that PowerShell reads as code.
-    names = {"ANVESHI_LINK": str(file), "ANVESHI_PROGRAM": str(command), "ANVESHI_ABOUT": ABOUT}
+    names = {
+        "ANVESHI_LINK": str(file),
+        "ANVESHI_PROGRAM": str(command),
+        "ANVESHI_ABOUT": ABOUT,
+        "ANVESHI_ICON": str(icon),
+    }
     program = ["powershell", "-NoProfile", "-NonInteractive", "-Command", "; ".join(steps)]
     answer = subprocess.run(program, env={**os.environ, **names}, capture_output=True, check=False)
     if answer.returncode != 0 or not file.exists():

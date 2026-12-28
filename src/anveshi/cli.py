@@ -890,6 +890,8 @@ class HelpCommand(Command):
         if result["topic"]:
             self._show_one(result["topic"], parser.commands[result["topic"]])
             return
+        self.ui.text(f"{_logo(self.ui)} anveshi {anveshi.__version__}")
+        self.ui.facts("What you can ask", [[row[0], row[1]] for row in core.QUESTIONS])
         self.ui.facts(
             "Anveshi: Find your fund",
             [
@@ -1207,7 +1209,7 @@ class FullScreen:
         return self.ui.beside(left(left_width), right(columns - left_width - 1))
 
     def _top_line(self, columns):
-        parts = [self.ui.paint(" anveshi ", self.ui.blue)]
+        parts = [f" {_logo(self.ui)} {self.ui.paint('anveshi', self.ui.blue)} "]
         for number, page in enumerate(self.pages):
             text = f" {number + 1} {page} "
             if number == self.page:
@@ -2023,6 +2025,13 @@ def _not_searched(result):
     return "; ".join(parts) or "nothing: all funds in the official lists were searched"
 
 
+def _logo(look):
+    """Returns the logo for a terminal: an A without its bar, and a yellow point. The picture is icon.png."""
+    if not look.can_draw():
+        return "A."
+    return look.paint("Λ", "1;97") + look.paint("•", "38;5;220")
+
+
 def _day(date):
     """Returns 2026-08-31 as 31 Aug 2026."""
     day = datetime.date.fromisoformat(date)
@@ -2251,6 +2260,9 @@ def _run(options, look):
         command.show(result)
         for note in tool.notes:
             look.warning(note)
+        questions = core.other_questions(options.command)
+        if questions:
+            look.facts("You can also ask", questions)
         look.text(f"\n{anveshi.PERSONAL_USE}")
     if command.succeeded(result):
         return 0

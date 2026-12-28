@@ -2318,6 +2318,38 @@ def is_development_copy():
     return "site-packages" not in folders and "dist-packages" not in folders
 
 
+# What Anveshi can answer. The help, the terminal and the AI assistants show these, so a user learns what is possible.
+# Each line: the question, an example, the command, and the tool of the MCP server.
+QUESTIONS = (
+    ("What is inside a fund?", "anveshi get parag parikh flexi cap", "get", "get_fund"),
+    ("Are two funds almost the same?", 'anveshi compare "sbi large cap" "dsp large cap"', "compare", "compare_funds"),
+    ("What did the manager buy and sell?", "anveshi changes parag parikh flexi cap", "changes", "fund_changes"),
+    ("Which funds own a company?", "anveshi who reliance", "who", "who_owns"),
+    ("What does a fund cost, and what did it return?", "anveshi about sbi large cap", "about", "about_fund"),
+    ("What do I own through all my funds?", "anveshi lookthrough FILE", "lookthrough", "portfolio_lookthrough"),
+    ("What does this factsheet say?", "anveshi read FILE", "read", "read_fund_document"),
+    ("What was the last price of an ETF?", "anveshi price niftybees", "price", "exchange_price"),
+)
+NOT_POSSIBLE = "Live prices, news, forecasts and advice. It cannot buy, sell or move money."
+
+
+def other_questions(command=""):
+    """Returns two questions that fit after a command: [[question, example], ...]. Empty if there are none."""
+    next_commands = {
+        "get": ("compare", "changes"),
+        "compare": ("changes", "who"),
+        "changes": ("who", "compare"),
+        "who": ("changes", "get"),
+        "about": ("get", "compare"),
+        "price": ("get", "about"),
+        "lookthrough": ("compare", "who"),
+    }
+    found = []
+    for name in next_commands.get(command, ()):
+        found.extend([row[0], row[1]] for row in QUESTIONS if row[2] == name)
+    return found
+
+
 def check_setup(tool, available_tools=()):
     """Checks what works now, and what would add something.
 

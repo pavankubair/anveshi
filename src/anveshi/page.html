@@ -12,6 +12,8 @@ because names come from files of other people.
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anveshi: Find your fund</title>
+<!-- The logo: a line that climbs, and the thing that it finds. The colours are #0e0f12, #ffffff and #ffc928. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230e0f12'/%3E%3Cpath d='M25.5 73.3 50 26.3 63.85 52.86' fill='none' stroke='%23fff' stroke-width='14.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='74.5' cy='71.95' r='8.6' fill='%23ffc928'/%3E%3C/svg%3E">
 <style nonce="{{NONCE}}">
 :root {
   color-scheme: dark;
@@ -19,6 +21,7 @@ because names come from files of other people.
   --blue: #5fafff; --green: #3fcf6b; --orange: #ff8700; --red: #ff6b6b; --empty: #2b333b;
 }
 * { box-sizing: border-box; }
+h1 svg { height: 1.25em; margin-right: 0.5em; vertical-align: -0.25em; }
 html, body { height: 100%; margin: 0; }
 body {
   display: flex; flex-direction: column; padding: 14px 18px 10px; background: var(--back); color: var(--text);
@@ -115,7 +118,7 @@ dialog li { margin: 4px 0; }
 </style>
 </head>
 <body>
-<header id="top"><h1>anveshi</h1><nav id="pages" aria-label="Pages"></nav><span id="state" role="status"></span></header>
+<header id="top"><h1><svg viewBox="16 14 70 70" aria-hidden="true"><path d="M25.5 73.3 50 26.3 63.85 52.86" fill="none" stroke="#fff" stroke-width="14.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="74.5" cy="71.95" r="8.6" fill="#ffc928"/></svg>anveshi</h1><nav id="pages" aria-label="Pages"></nav><span id="state" role="status"></span></header>
 <main id="windows"><div id="left"></div><div id="right"></div></main>
 <footer id="keys"></footer>
 <dialog id="dialog"></dialog>

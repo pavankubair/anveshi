@@ -1,11 +1,11 @@
 # Contributing
 
-Thank you for your help. A bug report is as useful as code: [open an issue](https://github.com/pavankubair/anveshi/issues/new),
-and attach the report of `anveshi selftest` if you can.
+Thank you for helping. A good bug report is worth as much as code:
+[open an issue](https://github.com/pavankubair/anveshi/issues/new) and, if you can, attach the report from `anveshi selftest`.
 
 ## Set up the code
 
-You need Python 3.10 or newer, and git. On macOS and Linux:
+You need git, and Python 3.10 or newer. On macOS and Linux:
 
 ```bash
 git clone https://github.com/pavankubair/anveshi.git
@@ -25,31 +25,31 @@ py -m venv .venv
 .venv\Scripts\anveshi doctor
 ```
 
-With `-e`, the command runs from this folder, so `git pull` updates it.
+Because of `-e`, the command runs straight from this folder, so `git pull` is enough to update it.
 
-## Where is what?
+## Where to find things
 
-| File in `src/anveshi` | Its job | Start with |
+| File in `src/anveshi` | What it does | Start with |
 |---|---|---|
 | `core.py` | Answers each question and saves data | `Anveshi`, `Store` |
-| `sources.py` | Gets data from AMCs, AMFI, NSE and BSE | `AmcSource`, `SchemeRegistry` |
-| `sweden.py` | Gets and reads the files of Finansinspektionen | `Sweden`, `read_portfolio` |
-| `usa.py` | Gets and reads the files of the SEC | `Usa`, `read_portfolio` |
+| `sources.py` | Gets data from Indian fund houses, AMFI, NSE and BSE | `AmcSource`, `SchemeRegistry` |
+| `sweden.py` | Gets and reads the files from Finansinspektionen | `Sweden`, `read_portfolio` |
+| `usa.py` | Gets and reads the files from the SEC | `Usa`, `read_portfolio` |
 | `readers.py` | Reads portfolios, factsheets and statements | `PortfolioReader`, `FundDocument` |
 | `cli.py` | Commands, the full screen, the doctor and the self-test | `Command`, `FullScreen`, `Doctor` |
-| `ui.py` | The common look, without fund code | `UI`, `Screen` |
-| `web.py` | Gives the answers of `core.py` to the page in the browser | `WebApp`, `WebServer` |
-| `page.html` | The page in the browser. It looks like `FullScreen` in `cli.py`: change both | `draw`, `LEFT`, `RIGHT` |
+| `ui.py` | The shared look, without any fund code | `UI`, `Screen` |
+| `web.py` | Passes the answers from `core.py` to the browser page | `WebApp`, `WebServer` |
+| `page.html` | The browser page. It mirrors `FullScreen` in `cli.py`, so change both | `draw`, `LEFT`, `RIGHT` |
 | `mcp_server.py` | Tools for AI assistants | `get_fund` |
 
-The text at the top of each file tells you how to add to it: a fund house, a file layout or a command. To correct the
-page of a fund house, change `amcs.json`.
+The text at the top of each file explains how to extend it, for example with a fund house, a file layout or a command. To
+correct the page address of a fund house, edit `amcs.json`.
 
-| Document | For |
+| Document | Who it is for |
 |---|---|
-| `README.md` | The first page, also on PyPI. Keep it short |
-| `docs/install.md` | People without computer experience. GitHub runs its installation boxes on real computers |
-| `docs/guide.md`, `docs/data.md` | How to use it, and where the numbers come from |
+| `README.md` | Everyone. It is also the front page on PyPI, so keep it short |
+| `docs/install.md` | People who have never used a terminal. GitHub runs its installation boxes on real computers |
+| `docs/guide.md`, `docs/data.md` | Users who want to do more, or to know where the numbers come from |
 
 ## Before you send a change
 
@@ -57,28 +57,34 @@ page of a fund house, change `amcs.json`.
 ruff format src tests && ruff check src tests && pytest
 ```
 
-The tests do not use the internet. To try the real websites, run `anveshi selftest`. GitHub runs the tests on Windows,
-macOS and Linux, and it runs the installation boxes of `docs/install.md` on a new computer of each kind.
+The tests do not use the internet. To try the live websites, run `anveshi selftest`. GitHub runs the tests on Windows, macOS
+and Linux, and runs the installation boxes from `docs/install.md` on a new computer of each kind.
 
-- **Keep it plain:** a newcomer must be able to read each line. One step on each line, simple function lines such as
-  `def get(self, name="", month="")`, and settings in `__init__`. No one-line `if`, no loops inside a one-line loop.
-  Use `try` only where a website, a file or a library can fail and there is no simple check.
-- **Style:** the [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html) and
-  [code review guide](https://google.github.io/eng-practices/review/), with two exceptions: lines can have 120
-  characters, and there are no type hints, except in `mcp_server.py`, where the assistants need them. A name that starts
-  with `_` is a helper: only its own file uses it. Keep a change small, and include its tests.
-- **One look:** print results only with `UI` in `ui.py`: `table`, `facts`, `checks`, `bar`, `text`, and `info`, `warning` and `error`.
-  It knows nothing about funds, so other tools can use it: `from anveshi.ui import UI`, then `UI("MYTOOL")`.
-- **Messages:** short, active sentences with one instruction each, in the style of ASD-STE100.
-- **Never guess:** if a fact is missing, say so. If a name fits several funds, let the user select.
-- **Websites:** obey `robots.txt` and the terms. No browser imitation, and no keys from the code of a site.
-- **Privacy:** never save, log or send a statement. Do not commit files that belong to an AMC or a person.
+- **Keep the code plain.** A newcomer should be able to read every line. Put one step on each line, write simple function
+  lines such as `def get(self, name="", month="")`, and keep settings in `__init__`. Avoid one-line `if` statements and loops
+  inside one-line loops. Use `try` only where a website, a file or a library can fail and there is no simple check.
+- **Follow the style guides:** Google's [Python style guide](https://google.github.io/styleguide/pyguide.html) and
+  [code review guide](https://google.github.io/eng-practices/review/), with two exceptions. Lines can have 120 characters, and
+  there are no type hints, except in `mcp_server.py`, where assistants need them. A name that starts with `_` is a helper for
+  its own file only. Keep changes small, and include tests.
+- **Keep one look.** Print results only with `UI` from `ui.py`: `table`, `facts`, `checks`, `bar`, `text`, `info`, `warning`
+  and `error`. It knows nothing about funds, so other tools can use it: `from anveshi.ui import UI`, then `UI("MYTOOL")`.
+- **Respect the logo:** a line that climbs, and the yellow point that it finds. The colours are `#0e0f12`, `#ffffff` and
+  `#ffc928`. The drawing is at the top of `page.html` (SVG), and the pictures are `src/anveshi/icon.png` and
+  `.claude-plugin/icon.png`. If you change one, change all three.
+- **Messages in the tool:** short, active sentences with one instruction each, in the style of ASD-STE100.
+- **Documents:** plain, natural English. Speak to the reader as "you", start with what they want to do, and explain any term
+  that a new investor may not know.
+- **Never guess.** If a fact is missing, say so. If a name matches several funds, let the user choose.
+- **Respect websites.** Obey `robots.txt` and the terms. Do not imitate a browser or use keys from a website's code.
+- **Protect privacy.** Never save, log or send a statement. Do not commit files that belong to a fund house or a person.
 
 ## Publish a version
 
-Change the version in `__init__.py`, `pyproject.toml` and `README.md`, merge that into `main`, then run
-`gh release create v0.21.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
+1. Change the version in `__init__.py`, `pyproject.toml`, `README.md`, this file and `.claude-plugin/plugin.json` (in two
+   places), and merge the change into `main`.
+2. Run `gh release create v0.22.0 --generate-notes`, with the same version. `anveshi update` finds only these releases.
 
-GitHub then sends the version to [PyPI](https://pypi.org/project/anveshi/) and to the
-[MCP Registry](https://registry.modelcontextprotocol.io): see `.github/workflows/publish.yml`. A version number can be used
-only one time there.
+GitHub then publishes the version on [PyPI](https://pypi.org/project/anveshi/) and in the
+[MCP Registry](https://registry.modelcontextprotocol.io): see `.github/workflows/publish.yml`. Each version number can be used
+only once there.
