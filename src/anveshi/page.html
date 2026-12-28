@@ -397,29 +397,32 @@ function showProblem(name, answer, next = () => addFund(name)) {
   }
 }
 
-// The tool did not get the file. The user downloads it, and the tool sees it in the folder for downloads.
+// The tool did not get the file. The user downloads it in a window that saves files in the folder of the tool.
 function showStep(name, step, next) {
-  const status = make("p", { class: "status", "aria-live": "polite" });
-  const waitForFile = async () => {
+  const status = make("p", { "aria-live": "polite" }, "Then click the download there. Anveshi sees the file and continues by itself.");
+  const page = make("button", { type: "button", class: "action" }, `Open the page of ${step.amc}`);
+  const isHere = () => dialog.open && status.isConnected;
+  page.addEventListener("click", async () => {
+    page.disabled = true;
     let answer = await ask("wait", { start: true });
-    while (!answer.error && !answer.found && dialog.open && status.isConnected) {
-      status.textContent = answer.message || `Anveshi waits for the file in ${answer.folder}. Then it continues by itself.`;
+    if (!answer.error && !answer.has_window && step.page && step.page.startsWith("https://")) {
+      page.replaceWith(make("a", { href: step.page, target: "_blank", rel: "noopener noreferrer" },
+        "Open this page. It opens in a new tab."));
+    }
+    while (!answer.error && !answer.found && isHere()) {
+      const place = answer.has_window ? "Download the file in the window that opened." : `Anveshi waits for the file in ${answer.folder}.`;
+      status.textContent = answer.message || `${place} Anveshi sees it and continues by itself.`;
       await new Promise((ready) => setTimeout(ready, 1000));
-      if (dialog.open && status.isConnected) {
+      if (isHere()) {
         answer = await ask("wait", {});
       }
     }
     if (answer.error) {
       status.textContent = answer.error;
-    } else if (answer.found && dialog.open && status.isConnected) {
+    } else if (answer.found && isHere()) {
       await next();
     }
-  };
-  let page = `Open the website of ${step.amc}.`;
-  if (step.page && step.page.startsWith("https://")) {
-    page = make("a", { href: step.page, target: "_blank", rel: "noopener noreferrer", click: waitForFile },
-      "Open this page. It opens in a new tab.");
-  }
+  });
   const choose = make("input", { type: "file", id: "file", hidden: "", accept: ".xls,.xlsx,.xlsm,.csv,.zip" });
   choose.addEventListener("change", () => importFile(choose.files[0], name, step.month, next));
   const drop = make("div", { class: "drop" }, "Drop the file here, or ",
@@ -435,9 +438,7 @@ function showStep(name, step, next) {
   openDialog(frame(`${name}: you must get this file yourself`,
     make("p", {}, `The tool did not get the file from ${step.amc}.`),
     make("p", { class: "warning" }, `Reason: ${step.reason}.`),
-    make("ol", {}, make("li", {}, page),
-      make("li", {}, `Download the monthly portfolio file for ${step.month}. The fund is ${step.scheme}.`),
-      make("li", {}, "Come back here. Anveshi sees the file and continues.")),
+    make("p", {}, `You need: monthly portfolio file for ${step.month}. The fund is ${step.scheme}.`), page,
     status, make("p", {}, "Does this not work? Then bring the file here:"), drop, closeButton("Back")));
 }
 

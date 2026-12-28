@@ -6,6 +6,7 @@ import ast
 import asyncio
 import contextlib
 import datetime
+import http.server
 import inspect
 import io
 import itertools
@@ -20,6 +21,7 @@ import shlex
 import subprocess
 import sys
 import threading
+import time
 import types
 import zipfile
 
@@ -2992,6 +2994,7 @@ def hdfc(tmp_path, monkeypatch):
     f.opened = []
     monkeypatch.setattr(core, "downloads_folder", lambda: f.downloads)
     monkeypatch.setattr(cli.webbrowser, "open", f.opened.append)
+    monkeypatch.setattr(web.DownloadWindow, "_find_program", lambda self: "")  # No test opens a browser of the user.
     return f
 
 
@@ -3013,6 +3016,7 @@ def test_wait_for_a_file(hdfc):
     new.write_bytes(data[:100])
     part.unlink()
     assert not wait.look()  # It is new, so the browser can still be busy.
+    assert "sees portfolio.xlsx" in wait.message
     new.write_bytes(data)
     assert not wait.look()
     assert wait.look()
@@ -3028,13 +3032,127 @@ def test_wait_ignores_other_files(hdfc):
     private.write_bytes(book([["Name", "Amount"], ["Me", 1]]))
     (hdfc.downloads / "photo.jpg").write_bytes(b"x")
     wait.look()
-    assert not wait.look() and "salary.xlsx is not a portfolio file" in wait.message and private.exists()
+    assert not wait.look() and "cannot use this file: salary.xlsx" in wait.message and private.exists()
     other = hdfc.downloads / "mid.xlsx"
     other.write_bytes(book(sheet("HDFC Mid Cap Fund", "November 30, 2026")))
     wait.look()
     assert not wait.look()
-    assert "HDFC Mid Cap Fund of 2026-11-30" in wait.message and "needs HDFC Flexi Cap Fund for 2026-11" in wait.message
+    assert (
+        "HDFC Mid Cap Fund of 2026-11-30" in wait.message
+        and "needs HDFC Flexi Cap Fund for 2026-11" in wait.message
+        and "mid.xlsx" in wait.message
+    )
     assert hdfc.store.find("HDFC Mid Cap Fund", "2026-11") is not None and not other.exists()
+
+
+def test_in_the_window_of_anveshi_each_file_counts(hdfc, tmp_path):
+    window_folder = tmp_path / "snap/files"
+    wait = core.FileWait(hdfc, step_of(hdfc), window_folder)
+    for name in ("a.xlsx.crdownload", ".com.google.Chrome.x1", "b.part"):
+        (window_folder / name).write_bytes(b"x")
+    assert not wait.look() and not wait.look() and wait.message == ""  # Not complete yet.
+    (window_folder / "strange").write_bytes(b"%PDF-1.7")
+    wait.look()
+    assert not wait.look() and "strange is a PDF" in wait.message  # The user always sees what is wrong.
+    (window_folder / "portfolio").write_bytes(book(sheet(*FLEXI)))  # Without .xlsx.
+    wait.look()
+    assert wait.look() and (wait.own_folder / "portfolio").exists()
+
+
+@pytest.mark.parametrize("name", ["google-chrome", "firefox"])
+def test_the_settings_of_the_window(tmp_path, monkeypatch, name):
+    program = tmp_path / name
+    program.write_text("x")
+    monkeypatch.setattr(web.DownloadWindow, "_find_program", lambda self: str(program))
+    started = []
+
+    class Process:
+        def __init__(self, command, **more):
+            started.append(command)
+            self.is_open = True
+
+        def poll(self):
+            return None if self.is_open else 1
+
+        def terminate(self):
+            self.is_open = False
+
+    monkeypatch.setattr(web.subprocess, "Popen", Process)
+    monkeypatch.setattr(web.time, "sleep", lambda seconds: None)
+    window = web.DownloadWindow(tmp_path / "data")
+    assert not window.open("") and started == []
+    assert window.open("https://www.example.com/") and started[0][-1] == "https://www.example.com/"
+    if name == "firefox":
+        lines = (window.settings / "user.js").read_text("utf-8")
+        assert json.dumps(str(window.folder)) in lines and 'folderList", 2' in lines
+    else:
+        file = window.settings / "Default/Preferences"
+        settings = json.loads(file.read_text("utf-8"))
+        assert settings["download"]["default_directory"] == str(window.folder)
+        file.write_text(json.dumps({**settings, "other": 1}), "utf-8")
+        window.open("https://www.example.com/")
+        assert json.loads(file.read_text("utf-8"))["other"] == 1  # What the browser saved stays.
+    window.close()
+    assert not window.process.is_open
+    window.close()
+
+
+@pytest.mark.parametrize("system", ["win32", "darwin", "linux"])
+def test_find_a_browser(tmp_path, monkeypatch, system):
+    monkeypatch.setenv("PROGRAMFILES", str(tmp_path / "nothing"))
+    monkeypatch.setenv("PROGRAMFILES(X86)", str(tmp_path / "x86"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    edge = tmp_path / "x86/Microsoft/Edge/Application/msedge.exe"
+    if system == "darwin":
+        edge = tmp_path / "Applications/Firefox.app/Contents/MacOS/firefox"
+    edge.parent.mkdir(parents=True)
+    edge.write_text("x")
+    monkeypatch.setattr(web.shutil, "which", lambda name: str(edge) if name == "firefox" else None)
+    real = pathlib.Path.exists
+    monkeypatch.setattr(pathlib.Path, "exists", lambda path: real(path) and not str(path).startswith("/Applications"))
+    assert web.DownloadWindow(tmp_path / "data", tmp_path, system).program == str(edge)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Only Linux has snap packages")
+def test_a_browser_of_ubuntu_cannot_write_in_a_hidden_folder(tmp_path, monkeypatch):
+    program = tmp_path / "chromium-browser"
+    program.write_text("#!/bin/sh\nexec /snap/bin/chromium\n")
+    monkeypatch.setattr(web.DownloadWindow, "_find_program", lambda self: str(program))
+    window = web.DownloadWindow(tmp_path / ".anveshi", tmp_path)
+    assert window.folder == tmp_path / "snap/chromium/common/anveshi/files"
+
+
+@pytest.mark.skipif(not os.environ.get("ANVESHI_TEST_BROWSER"), reason="It opens a real browser")
+def test_a_real_browser_saves_in_the_folder(tmp_path):
+    """The page downloads the file itself. A real page waits for the click of the user."""
+    file = book(sheet(*FLEXI))
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            if self.path.startswith("/p.xls"):
+                self.send_header("Content-Type", "application/vnd.ms-excel")
+                self.send_header("Content-Disposition", 'attachment; filename="NIMF-MONTHLY-PORTFOLIO-30-Nov-26.xls"')
+                self.end_headers()
+                self.wfile.write(file)
+                return
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<a id=a href=/p.xls>file</a><script>setTimeout(() => a.click(), 500)</script>")
+
+    site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    window = web.DownloadWindow(tmp_path / "data")
+    print(window.program, window.folder)
+    assert window.open(f"http://127.0.0.1:{site.server_port}/")
+    end = time.monotonic() + 60
+    names = []
+    while names != ["NIMF-MONTHLY-PORTFOLIO-30-Nov-26.xls"] and time.monotonic() < end:
+        time.sleep(0.5)
+        names = [item.name for item in window.folder.iterdir()]
+    window.close()
+    site.shutdown()
+    assert names == ["NIMF-MONTHLY-PORTFOLIO-30-Nov-26.xls"] and (window.folder / names[0]).read_bytes() == file
 
 
 def test_wait_for_a_file_in_other_places(hdfc):
@@ -3114,6 +3232,7 @@ def test_the_page_waits_for_the_file(hdfc):
     assert app.answer("wait", {"start": True})[0] == 400  # Nobody asked for a fund.
     assert app.answer("fund", {"name": "hdfc flexi cap"})[1]["step"]["scheme"] == "HDFC Flexi Cap Fund"
     answer = app.answer("wait", {"start": True})[1]
+    assert not answer["has_window"]  # So the page shows a link.
     assert not answer["found"] and answer["folder"] == str(hdfc.downloads)
     (hdfc.downloads / "p.xlsx").write_bytes(book(sheet(*FLEXI)))
     assert [app.answer("wait", {})[1]["found"] for _ in range(2)] == [False, True]

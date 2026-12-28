@@ -1089,14 +1089,19 @@ class FullScreen:
             key = self.screen.wait(self.ui.facts_lines(title, [*rows, *keys]))
             if key in ("escape", "end"):
                 return False
-        wait = core.FileWait(self.tool, step)
-        if step.page:
-            webbrowser.open(step.page)
+        window = web.DownloadWindow(self.tool.store.root)
+        wait = core.FileWait(self.tool, step, window.folder)
+        place = "Download the file in the window that opened"
+        if not window.open(step.page):
+            place = f"Anveshi waits for the file in {wait.folder}"
+            if step.page:
+                webbrowser.open(step.page)
         while not wait.look():
-            state = [["Now", wait.message or f"Anveshi waits for the file in {wait.folder}"], ["Keys", "Escape: back"]]
+            state = [["Now", wait.message or place], ["Keys", "Escape: back"]]
             self.screen.draw(self.ui.facts_lines(title, [*rows, *state]))
             if self.screen.key() in ("escape", "end"):
                 return False
+        window.close()
         return True
 
     def _tell(self, title, message):
@@ -2194,16 +2199,22 @@ def _get_file(tool, look, step):
     """Opens the official page, and waits until the user has the file. Returns False if the user does not want this."""
     if not look.ask("Or do you want Anveshi to open this page, wait for the file and read it?"):
         return False
-    wait = core.FileWait(tool, step)
-    if step.page:
-        webbrowser.open(step.page)
+    window = web.DownloadWindow(tool.store.root)
+    wait = core.FileWait(tool, step, window.folder)
+    if window.open(step.page):
+        look.info("Anveshi opened the official page in its own window. A file from there comes directly to Anveshi.")
+    else:
+        if step.page:
+            webbrowser.open(step.page)
+        look.info(f"Anveshi waits for the file in {wait.folder}.")
     look.info(f"Download the monthly portfolio file for {step.month}. The fund is {step.scheme}.")
-    look.info(f"Anveshi waits for the file in {wait.folder}. To stop, press Ctrl and C.")
+    look.info("To stop, press Ctrl and C.")
     message = ""
     end = time.monotonic() + MINUTES_TO_WAIT * 60
     while time.monotonic() < end:
         if wait.look():
-            look.info(f"Anveshi has the file. It is in {wait.own_folder} now.")
+            look.info("Anveshi has the file.")
+            window.close()
             return True
         if wait.message != message:
             message = wait.message

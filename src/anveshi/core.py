@@ -42,6 +42,7 @@ SUFFIXES = (".xlsx", ".xlsm", ".xls", ".csv", ".zip")
 MONTHS_TO_TRY = 3  # Files usually appear about ten days after the month ends.
 LIST_FILE = "schemes.json"
 SETTINGS_FILE = "settings.json"
+PARTS = (".crdownload", ".part", ".tmp", ".download")  # Files that a browser did not complete yet.
 MIN_PYTHON = (3, 10)
 INDIA = "India"
 MAX_FOREIGN_OPTIONS = 5  # Names to select from, for each country other than India.
@@ -966,30 +967,34 @@ class Store:
 
 
 class FileWait:
-    """Waits for a portfolio file that the user downloads in the browser, and reads it.
+    """Waits for a portfolio file that the user downloads in a browser, and reads it.
 
-    It looks only at Excel, CSV and zip files that appear after the start. If a file is a portfolio, it goes to the
-    folder `files` of Anveshi, so that the folder for downloads stays clean. Other files stay where they are.
+    There are two places. `web.DownloadWindow` saves files in a folder of Anveshi, so there each new file counts. If the
+    user has another browser, the file comes to the usual folder for downloads. There, only new Excel, CSV and zip files
+    count. A portfolio goes from there to the folder of Anveshi, and other files stay where they are.
 
     Attributes:
-        folder: Where the user can save the file.
+        folder: The usual folder for downloads, or `own_folder` if Anveshi cannot look there.
+        own_folder: The folder `files` in the data folder of Anveshi.
         message: What happened to the last file, for the user. "" if there was none.
     """
 
-    def __init__(self, tool, step, downloads=None):
+    def __init__(self, tool, step, window_folder=None):
         """Remembers the files that are there now.
 
         Args:
             tool: The Anveshi object.
             step: The `sources.UserStepError` that says which file is necessary.
-            downloads: The folder of the browser. If not given, that of this computer.
+            window_folder: Where the window of Anveshi saves files. If not given, `own_folder`.
         """
         self.tool = tool
         self.step = step
         self.message = ""
         self.own_folder = tool.store.root / "files"
+        self.window_folder = window_folder or self.own_folder
         self.own_folder.mkdir(parents=True, exist_ok=True)
-        self.folder = downloads or downloads_folder()
+        self.window_folder.mkdir(parents=True, exist_ok=True)
+        self.folder = downloads_folder()
         try:
             list(self.folder.iterdir())
         except OSError:  # It is not there, or macOS does not permit it.
@@ -1003,23 +1008,31 @@ class FileWait:
         files = self._files()
         found = False
         for file, state in files.items():
-            is_complete = self.before.get(file) == state  # If not, the browser can still be busy.
-            if is_complete and self.seen.get(file) != state and not found:
-                self.seen[file] = state
-                found = self._read(file)
+            if self.seen.get(file) == state or found:
+                continue
+            if self.before.get(file) != state:  # It is new, so the browser can still be busy. Read it at the next look.
+                self.message = f"Anveshi sees {file.name}, and reads it now."
+                continue
+            self.seen[file] = state
+            found = self._read(file)
         self.before = files
         return found
 
     def _files(self):
         """Returns the size and the time of each file that can be a portfolio."""
-        items = [*self.folder.iterdir(), *self.own_folder.iterdir()]
-        for folder in self.folder.iterdir():  # Safari opens a zip file itself, and makes a folder.
-            if folder.is_dir() and folder not in self.old_folders:
-                items.extend(folder.iterdir())
+        items = []
+        for item in self.folder.iterdir():
+            if item.suffix.lower() in SUFFIXES:
+                items.append(item)
+            if item.is_dir() and item not in self.old_folders:  # Safari opens a zip file itself, and makes a folder.
+                items.extend(file for file in item.iterdir() if file.suffix.lower() in SUFFIXES)
+        for folder in {self.own_folder, self.window_folder}:
+            items.extend(folder.iterdir())
         files = {}
         for item in items:
+            is_part = item.suffix.lower() in PARTS or item.name.startswith(".")
             is_busy = item.with_name(f"{item.name}.part").exists()  # Firefox.
-            if item.suffix.lower() not in SUFFIXES or item.is_symlink() or not item.is_file() or is_busy:
+            if is_part or is_busy or item.is_symlink() or not item.is_file():
                 continue
             try:
                 state = item.stat()
@@ -1033,14 +1046,19 @@ class FileWait:
         try:
             name, data = readers.read_file(file)
             saved = self.tool.import_bytes(name, data)
-        except readers.ParseError:
-            self.message = f"{file.name} is not a portfolio file, so Anveshi did not use it."
+        except readers.ParseError as e:
+            self.message = f"Anveshi cannot use this file: {e}"
             return False
         self._move(file)
         if self.tool.store.find(self.step.scheme, self.step.month) is not None:
             return True
         names = ", ".join(f"{item['scheme']} of {item['as_of']}" for item in saved[:3])
-        self.message = f"This file has {names}. Anveshi saved it, but needs {self.step.scheme} for {self.step.month}."
+        if len(saved) > 3:
+            names = f"{names} and {len(saved) - 3} more funds"
+        self.message = (
+            f"Anveshi saved {names} from {name}. But it needs {self.step.scheme} for {self.step.month}, and that is not"
+            " in this file."
+        )
         return False
 
     def _move(self, file):

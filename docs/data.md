@@ -55,18 +55,19 @@ If you download a file yourself, you do it one time for each month. SBI and Nipp
 Some fund houses permit only people to download the file, not programs. HDFC, HSBC, Invesco and Nippon India can do
 this. Anveshi then shows you a web address. You can get the file yourself.
 
-**In the browser page:** click the link, and download the **monthly portfolio** file of the newest month. Then go back to the
-page. Anveshi sees the file and continues.
-
-**In the terminal:** Anveshi asks if it can open the page and wait. Type **y**, and download the file. Anveshi sees it and
-continues.
+1. Ask for the fund. On the browser page, press the button **Open the page of ...**. In the terminal, type **y**.
+2. Anveshi opens the official page in its own window. Download the **monthly portfolio** file there.
+3. Anveshi gets the file, closes the window, and shows your answer.
 
 Most fund houses publish the file about ten days after the end of the month. You do this one time for each file.
 
-**What Anveshi does with your folder:** while it waits, it looks for new Excel, CSV and zip files in the folder where your
-browser saves files. If a new file is a portfolio, Anveshi moves it to its own folder, `.anveshi/files` in your home folder.
-Then your downloads stay clean. It does not use, move or delete other files, and it does not look at files that were there
-before.
+**Where the file goes:** directly to Anveshi, in the folder `.anveshi/files` in your home folder. It does not go to your
+downloads. The window is your Chrome, Edge, Brave, Chromium or Firefox, with separate settings. Anveshi only sets the
+folder: you see the official website, and you click.
+
+**If you have only another browser, such as Safari,** the page opens there, and the file goes to your usual folder for
+downloads. While Anveshi waits, it looks there for new Excel, CSV and zip files. It moves a portfolio to its own folder. It
+does not use, move or delete other files, and it does not look at files that were there before.
 
 **If this does not work,** or if you have the file already, give the file yourself:
 
