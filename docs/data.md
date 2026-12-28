@@ -26,7 +26,7 @@ How each source was tested:
 | Information | Source | Tested on |
 |---|---|---|
 | Holdings and facts, Sweden | FI, one file for each quarter | The real website, and all 688 funds of the third quarter of 2026: the totals agree with those of FI |
-| Holdings, USA | SEC, Form N-PORT | Made-up files in the layout of the SEC. Not tested on the real website yet |
+| Holdings, USA | SEC, Form N-PORT | The real website, with VOO and VTI; also made-up files in the layout of the SEC |
 | Holdings, sectors, monthly changes, India | AMC files | 830 real portfolios from 19 AMCs; about 98% passed every check |
 | NAV, category, plans | AMFI daily file | The current file layout |
 | Expense ratio | AMFI | The current data layout |
