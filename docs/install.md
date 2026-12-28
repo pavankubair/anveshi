@@ -138,7 +138,7 @@ rm ~/.local/share/applications/anveshi.desktop
 ```
 
 The saved fund data is in the folder `.anveshi` in your home folder. If you do not need it any more, delete it too. If you
-installed Anveshi on Linux before 28 December 2026, also delete the folder `anveshi-app`.
+installed Anveshi on Linux before version 0.19.0, also delete the folder `anveshi-app`.
 
 ## Problems
 

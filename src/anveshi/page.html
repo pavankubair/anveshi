@@ -55,6 +55,7 @@ th, td { padding: 0 0 0 16px; vertical-align: top; }
 th:first-child, td:first-child { padding-left: 0; }
 .number, .word { white-space: nowrap; width: 1%; }
 .number { text-align: right; }
+th.number { max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
 .name { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* Point at a name to see all of it. */
 .cell { display: block; width: 100%; min-width: 3.6em; padding: 0 5px; text-align: right; }
 button.cell:hover { outline: 1px solid var(--orange); }
@@ -388,6 +389,8 @@ function showProblem(name, answer) {
     openDialog(frame(`${name}: select one, or go back and give more words`, ...choices(answer.options, addFund), closeButton("Back")));
   } else if (answer.step) {
     showStep(name, answer.step);
+  } else if (answer.needs_email) {
+    showEmail(name);
   } else {
     tell(name, answer.error);
   }
@@ -420,13 +423,39 @@ function showStep(name, step) {
     drop, closeButton("Back")));
 }
 
+// The SEC asks for a contact address. After that, the page asks for the fund again.
+function showEmail(name) {
+  const input = make("input", { id: "name", type: "email", autocomplete: "email", "aria-label": "Your email address",
+    placeholder: "you@example.com" });
+  const problem = make("p", { class: "warning", "aria-live": "polite" });
+  const save = async () => {
+    const answer = await ask("email", { address: input.value });
+    if (answer.error) {
+      problem.textContent = answer.error;
+    } else {
+      addFund(name);
+    }
+  };
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      save();
+    }
+  });
+  openDialog(frame("American funds need your email address",
+    make("p", {}, "The SEC of the USA gives data only to programs that send a contact address."),
+    make("p", {}, "Anveshi saves it only on this computer, and sends it only to the SEC. You do this one time."),
+    input, problem, make("button", { class: "action", type: "button", click: save }, "Save and continue"), closeButton("Back")));
+  input.focus();
+}
+
 function choices(names, action) {
   return names.map((name) => make("button", { class: "choice", type: "button", click: () => action(name) }, name));
 }
 
 function showAdd() {
   const input = make("input", { id: "name", type: "text", autocomplete: "off", spellcheck: "false",
-    "aria-label": "Name, ISIN or ETF symbol", placeholder: "for example: icici multicap" });
+    "aria-label": "Name, ISIN or ETF symbol. With a country: Sweden:avanza zero", placeholder: "for example: icici multicap" });
   const found = make("div", { "aria-live": "polite" });
   let timer = 0;
   let selected = -1;
@@ -453,7 +482,7 @@ function showAdd() {
     }
   });
   const add = () => { if (input.value.trim()) { addFund(input.value.trim()); } };
-  openDialog(frame("Add a fund", make("p", {}, "Name, ISIN or ETF symbol"), input, found,
+  openDialog(frame("Add a fund", make("p", {}, "Name, ISIN or ETF symbol. With a country: Sweden:avanza zero"), input, found,
     make("button", { class: "action", type: "button", click: add }, "Add"), closeButton("Back")));
   input.focus();
 }
@@ -477,7 +506,7 @@ function showHelp() {
     ["Escape", "Go back."],
     ["a, d", "Add or remove a fund."],
     ["q", "Stop Anveshi."],
-    ["Same stocks %", "If you put 100 rupees in each fund, this many of each buy the same stocks."],
+    ["Same stocks %", "If you put the same amount in each fund, this part of it buys the same stocks."],
     ["In both %", "The smaller of the two weights. All of them together are the overlap."],
     ["New %", "The part of a fund that no other fund here has."],
     ["Same industries", "Different shares can still be the same bet. This shows it."],
@@ -569,7 +598,7 @@ function sameWindow() {
     percentages("Same industries %", "same_industries_pct"),
     facts(`${short(selected.first)} and ${short(selected.second)}`, [
       ["Same stocks", withBar(selected.overlap_pct)],
-      ["Same industries", same === null ? "not known, because a fund has no shares" : withBar(same)],
+      ["Same industries", same === null ? "not known: no shares, or no industries given" : withBar(same)],
     ]),
     frame("Why do they overlap? Industry %", make("div", { class: "scroll" },
       table(["Industry", ...funds.map((fund) => fund.short_name)], ["name", ...funds.map(() => "number")], rows))),
@@ -693,6 +722,10 @@ function drawState() {
   }
   if (dates.length > 1) {
     text += " and older";
+  }
+  const sources = state.funds.filter((fund) => fund.source).map((fund) => fund.source.split(",")[0]);
+  if (sources.length) {
+    text += ` | Source: ${[...new Set(sources)].join(", ")}`;
   }
   document.getElementById("state").textContent = text;
 }

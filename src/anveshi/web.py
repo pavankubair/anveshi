@@ -35,13 +35,15 @@ import traceback
 import urllib.parse
 
 import anveshi
+from anveshi import core
+from anveshi import readers
 from anveshi import sources
 
 HOST = "127.0.0.1"
 USUAL_PORT = 8765
 MAX_UPLOAD_BYTES = 64_000_000
 MAX_SUGGESTIONS = 12
-ABOUT = "See what is inside an Indian mutual fund or ETF"
+ABOUT = "See what is inside a mutual fund or ETF"
 IDLE_SECONDS = 30 * 60  # The page says each half minute that it is open.
 
 
@@ -57,6 +59,7 @@ class WebApp:
         self.tool = tool
         self.lock = threading.Lock()  # The browser can ask two things at one time.
         self.questions = {"suggest": self.suggest, "fund": self.fund, "compare": self.compare, "changes": self.changes}
+        self.questions["email"] = self.email
 
     def answer(self, question="", data=None):
         """Answers one question.
@@ -91,6 +94,8 @@ class WebApp:
             except sources.UserStepError as e:
                 step = {"amc": e.amc, "reason": e.reason, "page": e.page, "month": e.month}
                 return 409, {"error": str(e), "step": step}
+            except sources.EmailNeededError as e:
+                return 409, {"error": str(e), "needs_email": True}
             except (ValueError, OSError, sources.RefusedError) as e:
                 return 400, {"error": str(e)}
             except Exception as e:  # A fault in the tool. The page must show it, and stay open.
@@ -104,15 +109,23 @@ class WebApp:
 
     def suggest(self, data):
         """Returns names of funds that have all the words that the user typed."""
-        words = _text(data, "text").lower().split()
+        text, wanted = self.tool.country_in(_text(data, "text"))  # For example "Sweden:avanza".
+        words = readers.plain_name(text).lower().split()
+        if not words:
+            return {"names": []}
         names = []
-        if words:
-            for scheme in self.tool.registry().schemes:
-                name = scheme.name.lower()
-                if all(word in name for word in words):
-                    names.append(scheme.name)
-        names.sort(key=len)  # The shortest name is usually the one that people mean.
-        return {"names": names[:MAX_SUGGESTIONS]}
+        if wanted in (None, core.INDIA):
+            names = _names_with(words, self.tool.registry())
+        foreign = []
+        for country in self.tool.countries:  # Only the saved lists: a suggestion must come at once.
+            if wanted not in (None, country):
+                continue
+            for name in _names_with(words, self.tool.foreign_registry(country, False)):
+                foreign.append(f"{name} ({country.name})")
+        foreign.sort(key=len)
+        space = max(MAX_SUGGESTIONS // 3, MAX_SUGGESTIONS - len(names))  # Some lines are always for other countries.
+        foreign = foreign[:space]
+        return {"names": names[: MAX_SUGGESTIONS - len(foreign)] + foreign}
 
     def fund(self, data):
         """Returns the holdings of one fund."""
@@ -125,9 +138,27 @@ class WebApp:
             names = []
         return self.tool.compare([str(name) for name in names], _text(data, "month"))
 
+    def email(self, data):
+        """Saves the email address that the SEC asks for."""
+        address = _text(data, "address")
+        if not address:
+            raise ValueError("Write your email address")
+        self.tool.set_email(address)
+        return {}
+
     def changes(self, data):
         """Returns what the manager of a fund bought and sold."""
         return self.tool.changes(_text(data, "name"))
+
+
+def _names_with(words, registry):
+    """Returns the names that have all the words. The shortest name is usually the one that people mean."""
+    names = []
+    for scheme in registry.schemes:
+        name = readers.plain_name(scheme.name).lower()
+        if all(word in name for word in words):
+            names.append(scheme.name)
+    return sorted(names, key=len)
 
 
 def _json(body):

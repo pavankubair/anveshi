@@ -33,12 +33,18 @@ from anveshi import core
 from anveshi import readers
 from anveshi import sources
 from anveshi import ui
+from anveshi import usa
 from anveshi import web
 
 # -----------------------------------------------------------------------------
 # Made-up files and websites. They copy real layouts, never real files.
 # -----------------------------------------------------------------------------
 
+
+# No test can reach the internet: all web requests go to an address that never answers. Programs that a test starts get
+# the same settings.
+for setting in ("HTTPS_PROXY", "https_proxy"):
+    os.environ[setting] = "http://127.0.0.1:9"
 
 BANK, AUTO, SOFT, TINY = ("INE000A01019", "INE000B01017", "INE000C01015", "INE000D01013")
 ETF = "INF000X01011"
@@ -97,7 +103,7 @@ class Web:
     """A pretend internet: address prefix -> bytes, text or JSON. Anything else refuses."""
 
     def __init__(self, pages):
-        self.pages, self.asked = pages, []
+        self.pages, self.asked, self.email = pages, [], ""
 
     def request(self, method, url, **kw):
         self.asked.append(url)
@@ -200,6 +206,11 @@ def nse_web():
     })
 
 
+def test_the_tests_do_not_use_the_internet():
+    with pytest.raises(sources.RefusedError, match="could not be reached"):
+        sources.WebClient().request("GET", "https://www.example.com/")
+
+
 @pytest.fixture
 def f(tmp_path):
     """Anveshi without internet, with three saved funds."""
@@ -224,6 +235,439 @@ def f(tmp_path):
         ),
     )
     return f
+
+
+# -----------------------------------------------------------------------------
+# Sweden and the USA
+# -----------------------------------------------------------------------------
+
+APPLE, VOLVO, NOTE = "US0378331005", "SE0000115446", "SE0000000001"
+FI_PAGE = "https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/"
+FI_FILE = "https://www.fi.se/FondInnehavLista/download?filnamn=Fondinnehav_"
+
+
+def fi_fund(number, name, isin, rows, size=1000, date="2026-09-30"):
+    """A file in the layout of FI. Each row: group, name, ISIN, amount, value, industry code."""
+    items = ""
+    for group, title, code, amount, value, sector in rows:
+        field = "Nominellt_belopp" if title == "A bond" else "Antal"
+        items += (
+            f"<FinansielltInstrument><Tillgångsslag_enligt_LVF_5_kap>{group}</Tillgångsslag_enligt_LVF_5_kap>"
+            f"<Instrumentnamn>{title}</Instrumentnamn><ISIN-kod_instrument>{code}</ISIN-kod_instrument>"
+            f"<{field}>{amount}</{field}><Marknadsvärde_instrument>{value}</Marknadsvärde_instrument>"
+            f"<Bransch><Branschkod_instrument>{sector}</Branschkod_instrument></Bransch></FinansielltInstrument>"
+        )
+    body = (
+        '<VärdepappersfondInnehav xmlns="http://schemas.fi.se/x">'
+        f"<Rapportinformation><Kvartalsslut>{date}</Kvartalsslut></Rapportinformation>"
+        "<Bolagsinformation><Fondbolag_namn>Test AB</Fondbolag_namn></Bolagsinformation>"
+        f"<Fondinformation><Fond_institutnummer>{number}</Fond_institutnummer><Fond_ISIN-kod>{isin}</Fond_ISIN-kod>"
+        f"<Fond_namn>{name}</Fond_namn><Förvaltningsavgift><UtanAndelsklasser><Förvaltningsavgift_fast>0.4"
+        "</Förvaltningsavgift_fast></UtanAndelsklasser></Förvaltningsavgift>"
+        f"<Fondförmögenhet>{size}</Fondförmögenhet><Likvida_medel>50</Likvida_medel>"
+        f"<FinansiellaInstrument>{items}</FinansiellaInstrument></Fondinformation><Fondinformation /></VärdepappersfondInnehav>"
+    )
+    return f"Test AB\\{name}_{number}_VPFO_2026Q3_x.xml", body
+
+
+def fi_zip(*funds):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as z:
+        for name, body in funds:
+            z.writestr(name, body)
+    return data.getvalue()
+
+
+SHARE = "ÖverlåtbartVärdepapper"
+SWEDISH = (
+    (SHARE, "Volvo", VOLVO, 10, 300, "20"),
+    (SHARE, "Volvo", VOLVO, 5, 100, "20"),  # On loan.
+    (SHARE, "Apple", APPLE, 1, 200, "45"),
+    (SHARE, "A bond", NOTE, 100, 100, "0"),
+    ("DerivatinstrumentSamtTeknikerOchInstrument", "Future", "", 1, 0, ""),
+)
+Q3 = fi_zip(
+    fi_fund("60001", "Test Sverige", "SE0000000019", SWEDISH),
+    fi_fund("60002", "Test Closed", "SE0000000027", (), size=0),
+)
+Q2 = fi_zip(fi_fund("60001", "Test Sverige", "", ((SHARE, "Volvo", VOLVO, 5, 900, "20"),), date="2026-06-30"))
+
+NPORT = """<edgarSubmission xmlns="http://www.sec.gov/edgar/nport"><formData><genInfo><seriesName>BIG FUND</seriesName>
+<seriesId>S000000002</seriesId><repPdEnd>2026-12-31</repPdEnd><repPdDate>2026-09-30</repPdDate></genInfo><invstOrSecs>
+<invstOrSec><name>Apple Inc</name><title>Apple Inc</title><cusip>037833100</cusip><identifiers><isin value="US0378331005"/>
+</identifiers><balance>2</balance><valUSD>60</valUSD><pctVal>60.0</pctVal><assetCat>EC</assetCat>
+<issuerCat>CORP</issuerCat><invCountry>US</invCountry></invstOrSec>
+<invstOrSec><name>Microsoft Corp</name><title>N/A</title><cusip>594918104</cusip><identifiers/><balance>1</balance>
+<valUSD>30</valUSD><pctVal>30.0</pctVal><assetCat>EC</assetCat><issuerCat>CORP</issuerCat><invCountry>US</invCountry></invstOrSec>
+<invstOrSec><name>Cash Fund</name><title>Cash Fund</title><cusip>000000000</cusip><identifiers/><pctVal>8.0</pctVal>
+<assetCat>STIV</assetCat><issuerCat>RF</issuerCat><invCountry>US</invCountry></invstOrSec>
+<invstOrSec><name>Secret</name><title>Secret</title><identifiers/><pctVal>2.0</pctVal><assetCat>EC</assetCat>
+<invCountry>KY</invCountry></invstOrSec></invstOrSecs></formData></edgarSubmission>"""
+
+SEC_NAMES = """Reporting File Number,CIK Number,Entity Name,Entity Org Type,Series ID,Series Name,Class ID,Class Name,Class Ticker
+811-1,0000000036,BIG TRUST,30,S000000001,Growth Fund,C000000001,Investor,GROWX
+811-1,0000000036,BIG TRUST,30,S000000002,Big 500 Index Fund,C000000002,ETF Shares,
+811-2,0000000037,OTHER TRUST,30,S000000003,Growth Fund,C000000003,Investor,
+"""
+SEC_INDEX = """Description:           Master Index of EDGAR Dissemination Feed
+
+CIK|Company Name|Form Type|Date Filed|Filename
+--------------------------------------------------------------------------------
+36|BIG TRUST|N-CEN|2026-12-01|edgar/data/36/0000000036-26-000009.txt
+36|BIG TRUST|NPORT-P/A|2026-12-20|edgar/data/36/0000000036-26-000008.txt
+36|BIG TRUST|NPORT-P|2026-11-26|edgar/data/36/0000000036-26-000002.txt
+36|BIG TRUST|NPORT-P|2026-11-27|edgar/data/36/0000000036-26-000003.txt
+"""
+SEC_INDEX_BEFORE = "36|BIG TRUST|NPORT-P|2026-08-27|edgar/data/36/0000000036-26-000001.txt\n"
+SEC_FILES = "https://www.sec.gov/Archives/edgar/data/36"
+SEC = {
+    "https://www.sec.gov/files/investment": SEC_NAMES.encode(),
+    "https://www.sec.gov/files/company_tickers_mf.json": {"data": [[36, "S000000002", "C000000002", "BIG"]]},
+    "https://www.sec.gov/Archives/edgar/full-index/2026/QTR4/master.idx": SEC_INDEX.encode(),
+    "https://www.sec.gov/Archives/edgar/full-index/2026/QTR3/master.idx": SEC_INDEX_BEFORE.encode(),
+    "https://www.sec.gov/Archives/edgar/full-index/2026/QTR2/master.idx": b"",
+    f"{SEC_FILES}/000000003626000003/0000000036-26-000003-index-headers": "&lt;PERIOD&gt;20260930 &lt;SERIES-ID&gt;S000000001",
+    f"{SEC_FILES}/000000003626000002/0000000036-26-000002-index-headers": "<PERIOD>20260930\n<SERIES-ID>S000000002\n",
+    f"{SEC_FILES}/000000003626000001/0000000036-26-000001-index-headers": "<PERIOD>20260630\n<SERIES-ID>S000000002\n",
+    f"{SEC_FILES}/000000003626000002/primary_doc.xml": NPORT.encode(),
+    f"{SEC_FILES}/000000003626000001/primary_doc.xml": NPORT.replace("2026-09-30", "2026-06-30").encode(),
+}
+FI = {
+    f"{FI_FILE}2026Q3": Q3,
+    f"{FI_FILE}2026Q2": Q2,
+    FI_PAGE: '<a href="/FondInnehavLista/download?filnamn=Fondinnehav_2026Q3_2026-12-03 13.39.zip">a</a>'
+    '<a href="/FondInnehavLista/download?filnamn=Fondinnehav_2026Q2_2026-11-12 13.02.zip">b</a>',
+}
+
+
+@pytest.fixture
+def world(f):
+    """The three saved funds of India, and pretend websites of FI and the SEC."""
+
+    class Site(Web):
+        def request(self, method, url, **kw):
+            if "www.sec.gov" in url and not self.email:
+                raise sources.EmailNeededError()
+            answer = super().request(method, url, **kw)
+            answer.url = url
+            return answer
+
+        def json(self, method, url, **kw):
+            if not self.email:
+                raise sources.EmailNeededError()
+            return super().json(method, url, **kw)
+
+    f.client = Site({**SEC, **FI})
+    f.set_email("someone@example.com")
+    for country in f.countries:
+        country.client = f.client
+    return f
+
+
+def test_a_swedish_fund(world):
+    p = world.get("test sverige")
+    assert p["as_of"] == "2026-09-30" and p["country"] == "Sweden" and p["amc"] == "Test AB"
+    assert weights(p) == {VOLVO: 40, APPLE: 20, NOTE: 10} and p["residual_pct"] == 30
+    assert {h["name"]: h["type"] for h in p["holdings"]} == {"Volvo": "equity", "Apple": "equity", "A bond": "debt"}
+    assert p["holdings"][0]["industry"] == "Industrials" and p["source"] == "Finansinspektionen (FI), 2026-09-30"
+    assert world.get("SE0000000019")["scheme"] == world.get("Sweden: sverige")["scheme"] == "Test Sverige"
+    facts = dict(world.about("test sverige")["facts"])
+    assert facts["Fee"] == "0.4% each year" and facts["ISIN"] == "SE0000000019"
+    with pytest.raises(sources.NotFoundError):
+        world.find("sweden: closed")
+
+
+def test_changes_of_a_swedish_fund_use_the_quarter_before(world):
+    result = world.changes("test sverige")
+    assert (result["from"], result["to"]) == ("2026-06-30", "2026-09-30")
+    assert [h["isin"] for h in result["new"]] == [APPLE, NOTE]
+    with pytest.raises(ValueError, match="one for each quarter"):
+        world.get("test sverige", "2026-08")
+
+
+def test_the_user_can_bring_the_swedish_file(f):
+    saved = f.import_bytes("69d6-Fondinnehav_2026Q3_2026-12-03_13.39.zip", Q3)  # The website refuses here.
+    assert [fund["scheme"] for fund in saved] == ["Test Sverige"]
+    assert f.get("test sverige")["as_of"] == "2026-09-30"
+    with pytest.raises(readers.ParseError):
+        f.import_bytes("Fondinnehav_2026Q3.zip", b"text")
+
+
+def test_an_american_fund(world):
+    p = world.get("big")
+    assert p["scheme"] == "Big 500 Index Fund" and p["as_of"] == "2026-09-30" and p["country"] == "USA"
+    assert weights(p) == {APPLE: 60, "US5949181045": 30}  # The second ISIN comes from the CUSIP.
+    assert [h["name"] for h in p["holdings"]] == ["Apple Inc", "Microsoft Corp"]
+    assert p["holdings"][0]["industry"] == "Information technology"  # From the Swedish files.
+    assert [row["kind"] for row in p["other"]] == ["cash", "unidentified"] and "no ISIN" in p["warnings"][0]
+    asked = len(world.client.asked)
+    assert world.get("big")["scheme"] == p["scheme"]  # The saved portfolio.
+    assert len(world.client.asked) == asked
+    assert dict(world.about("big")["facts"])["Symbols"] == "BIG"
+
+
+def test_american_funds_with_the_same_name_show_the_trust(world):
+    with pytest.raises(sources.NotFoundError) as e:
+        world.find("usa: growth fund")
+    assert e.value.options == ["Growth Fund (BIG TRUST) (USA)", "Growth Fund (OTHER TRUST) (USA)"]
+    with pytest.raises(sources.NotFoundError) as e:
+        world.find("trust fund")
+    assert e.value.options == ["Growth Fund (BIG TRUST) (USA)", "Growth Fund (OTHER TRUST) (USA)"]
+    assert world.find(e.value.options[1]).code == "0000000037/S000000003"
+
+
+def test_real_values_of_an_american_document():
+    """The first holdings of the Vanguard 500 Index Fund, 30 September 2026, as the SEC publishes them."""
+    rows = ""
+    for name, cusip, isin, weight in (
+        ("AFLAC INC", "001055102", "US0010551028", "0.075605110248"),
+        ("AES CORP", "00130H105", "US00130H1059", "0.016118184223"),
+    ):
+        rows += (
+            f"<invstOrSec><title>{name}</title><cusip>{cusip}</cusip><identifiers><other value='{isin}'/></identifiers>"
+            f"<balance>1.00000000</balance><valUSD>2.0</valUSD><pctVal>{weight}</pctVal><assetCat>EC</assetCat>"
+            "<issuerCat>CORP</issuerCat><invCountry>US</invCountry></invstOrSec>"
+        )
+    head = (
+        "<genInfo><seriesName>X</seriesName><repPdEnd>2026-12-31</repPdEnd><repPdDate>2026-09-30</repPdDate></genInfo>"
+    )
+    p = usa.read_portfolio(f"<a xmlns='http://www.sec.gov/edgar/nport'>{head}{rows}</a>".encode())
+    assert p["as_of"] == "2026-09-30"  # And not the end of the fiscal year.
+    assert weights(p) == {"US0010551028": 0.075605, "US00130H1059": 0.016118}  # ISINs made from the CUSIPs.
+
+
+def test_symbols_work_without_the_file_with_names(world):
+    del world.client.pages["https://www.sec.gov/files/investment"]
+    p = world.get("usa: big")
+    assert p["scheme"] == "BIG" and weights(p)[APPLE] == 60
+
+
+def test_an_older_american_portfolio(world):
+    assert world.get("usa:big", "2026-06")["as_of"] == "2026-06-30"
+    result = world.changes("usa:big")
+    assert (result["from"], result["to"]) == ("2026-06-30", "2026-09-30")
+    with pytest.raises(ValueError, match="one for each quarter"):
+        world.get("usa:big", "2026-08")
+
+
+@pytest.mark.parametrize(
+    "today, month, quarters",
+    [
+        ("2026-12-28", "", ["2026Q4", "2026Q3", "2026Q2"]),
+        ("2027-01-02", "", ["2027Q1", "2026Q4", "2026Q3"]),
+        ("2026-12-28", "2026-09", ["2026Q4", "2026Q3", "2026Q2"]),
+        ("2026-12-28", "2026-10", ["2026Q4", "2026Q3"]),
+        ("2026-12-28", "2025-12", ["2026Q1", "2025Q4", "2025Q3"]),
+        ("2026-12-28", "2027-12", []),
+    ],
+)
+def test_the_quarters_in_which_the_sec_can_have_a_portfolio(today, month, quarters):
+    assert usa.Usa(None, None, datetime.date.fromisoformat(today))._quarters(month) == quarters
+
+
+def test_the_index_of_the_sec(world):
+    country = world.countries[1]
+    assert country._documents("2026Q4") == {"36": ["0000000036-26-000003", "0000000036-26-000002"]}
+    asked = len(world.client.asked)
+    country._documents("2026Q4")
+    country.today = datetime.date(2027, 5, 1)
+    country._documents("2026Q4")  # Saved in the same quarter, so later documents can be missing.
+    assert len(world.client.asked) == asked + 1
+    country.today = datetime.date(2028, 5, 1)
+    country._documents("2026Q4")  # Complete.
+    assert len(world.client.asked) == asked + 1
+
+    def no_index(method, url):
+        raise sources.RefusedError("www.sec.gov does not have this file (HTTP 404)")
+
+    world.client.request = no_index
+    assert country._documents("2028Q2") == {}  # The first days of a quarter.
+
+
+def test_only_the_sec_gets_the_email_address(monkeypatch):
+    sent = []
+
+    def send(self, method, url, **kwargs):
+        sent.append((url, kwargs.get("headers")))
+        return types.SimpleNamespace(status_code=404, ok=False, url=url)
+
+    monkeypatch.setattr(requests.Session, "request", send)
+    client = sources.WebClient(delay=0)
+    with pytest.raises(sources.EmailNeededError):
+        client.request("GET", "https://www.sec.gov/files/x")
+    assert sent == []  # Not one question without an address.
+    client.email = "someone@example.com"
+    for url in ("https://www.sec.gov/files/x", "https://www.fi.se/x", "https://www.sec.gov.example.com/x"):
+        with pytest.raises(sources.RefusedError):
+            client.request("GET", url)
+    for url, headers in sent:
+        if url.startswith("https://www.sec.gov/"):
+            assert headers == {"User-Agent": "anveshi someone@example.com"}
+        else:
+            assert headers is None
+    assert "@" not in client.session.headers["User-Agent"]
+
+
+def test_american_funds_need_an_email_address(world):
+    world.set_email("")
+    for name in ("usa:big", "Big (USA)"):
+        with pytest.raises(sources.EmailNeededError, match="anveshi email"):
+            world.get(name)
+    with pytest.raises(sources.NotFoundError, match="write the country before the name, for example USA:voo"):
+        world.get("big")
+    assert world.get("test sverige")["country"] == "Sweden"
+    for wrong in ("me", "me@x", "a b@example.com", "me@example.com\nX: y", "me@example.com\r\n"[:-1] + "Z"):
+        with pytest.raises(ValueError, match="not an email address"):
+            world.set_email(wrong)
+    world.set_email(" me@example.com ")
+    assert world.store.email() == "me@example.com" and world.get("usa:big")["scheme"] == "Big 500 Index Fund"
+
+
+def test_the_terminal_asks_for_the_address_one_time(world, monkeypatch, capsys):
+    world.set_email("")
+    asked = []
+    monkeypatch.setattr(core, "Anveshi", lambda store: world)
+    monkeypatch.setattr(ui.UI, "ask_text", lambda self, question: asked.append(question) or "me@example.com")
+    command = ["--data", str(world.store.root), "get", "usa:big"]
+    monkeypatch.setattr(ui.UI, "can_ask", lambda self: False)
+    assert cli.main(command) == 1 and "anveshi email" in capsys.readouterr().err  # A script never waits.
+    monkeypatch.setattr(ui.UI, "can_ask", lambda self: True)
+    assert cli.main(command) == 0 and "Big 500 Index Fund" in capsys.readouterr().out
+    assert cli.main(command) == 0 and len(asked) == 1
+    assert cli.main([*command[:2], "email"]) == 0 and "me@example.com" in capsys.readouterr().out
+    assert cli.main([*command[:2], "email", "--remove"]) == 0 and world.store.email() == ""
+
+
+def test_the_page_asks_for_the_address(world):
+    world.set_email("")
+    app = web.WebApp(world)
+    status, answer = app.answer("fund", {"name": "usa:big"})
+    assert status == 409 and answer["needs_email"]
+    assert app.answer("email", {"address": ""})[0] == app.answer("email", {"address": "me"})[0] == 400
+    assert app.answer("email", {"address": "me@example.com"})[0] == 200
+    assert app.answer("fund", {"name": "usa:big"})[1]["scheme"] == "Big 500 Index Fund"
+
+
+def test_the_user_sees_why_a_list_is_missing(f):
+    f.set_email("someone@example.com")
+    with pytest.raises(sources.NotFoundError, match=r"The list of funds, USA, is not available \(the website refused"):
+        f.find("usa: voo")
+    with pytest.raises(sources.NotFoundError, match="voo.*The list of funds, USA.*The list of funds, Sweden"):
+        f.find("voo")
+
+
+def test_american_names_must_agree_exactly(world):
+    names = ["S&P 500 ETF", "S&P 500 Growth ETF", "Quality Dividend", "Quality", "Growth Fund (A)", "Growth Fund (B)"]
+    funds = [sources.Scheme(name, "Trust", country="USA", code=f"1/{name}") for name in names]
+    registry = sources.SchemeRegistry(funds, False)
+    assert [registry.find(name).name for name in names] == names
+    for number, name in enumerate(names):
+        world.store.save({
+            "scheme": name,
+            "as_of": "2026-09-30",
+            "country": "USA",
+            "holdings": [],
+            "residual_pct": number,
+            "warnings": [],
+        })
+    assert [world.store.find(name)["residual_pct"] for name in names] == list(range(6))
+    assert world.store.find("S&P 500") is None and world.store.find("Growth Fund") is None
+
+
+def test_india_comes_first(world):
+    assert world.find("example flexi").country == ""
+    assert world.client.asked == []  # No question to other countries.
+
+
+def test_one_list_for_all_countries(world):
+    world.fund_list.schemes.append(sources.Scheme("Example Big Index Fund", "Example Mutual Fund"))
+    assert world.find("big index").country == ""  # India has exactly one, so this is not a question.
+    world.fund_list.schemes.append(sources.Scheme("Other Big Index Fund", "Example Mutual Fund"))
+    with pytest.raises(sources.NotFoundError, match="More than one") as e:
+        world.find("index")
+    names = ["Other Big Index Fund (India)", "Example Big Index Fund (India)", "Big 500 Index Fund (USA)"]
+    assert e.value.options == names
+    assert [world.find(name).country for name in names] == ["", "", "USA"]
+
+
+@pytest.mark.parametrize(
+    "name, country",
+    [
+        ("USA:big", "USA"),
+        ("usa: big", "USA"),
+        ("Sweden:test sverige", "Sweden"),
+        ("Sweden: Test Sverige", "Sweden"),
+        ("India:example flexi", ""),
+        ("INDIA: Example Flexi Cap Fund", ""),
+    ],
+)
+def test_the_country_before_the_name(world, name, country):
+    assert world.find(name).country == country
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        ("india:example large", "sweden:test sverige"),
+        ("India:example large", "usa:big"),
+        ("SWEDEN:test sverige", "USA:big"),
+    ],
+)
+def test_compare_with_the_country_before_each_name(world, first, second):
+    pair = world.compare([first, second])["pairs"][0]
+    turned = world.compare([second, first])["pairs"][0]
+    assert pair["overlap_pct"] == turned["overlap_pct"]
+
+
+def test_a_country_and_a_symbol_of_india(world, monkeypatch):
+    monkeypatch.setattr(world.exchange, "quote", lambda code: {"isin": "INF000B01019"} if code == "LIQUID" else None)
+    assert world.find("India:liquid").name == "Example Large Cap Fund"
+    with pytest.raises(sources.NotFoundError):
+        world.find("India:test sverige")  # Only in Sweden.
+
+
+def test_the_page_suggests_funds_of_all_countries(world):
+    app = web.WebApp(world)
+    assert app.suggest({"text": "test"}) == {"names": []}  # The Swedish list is not here yet.
+    world.get("test sverige")
+    assert app.suggest({"text": "test"}) == {"names": ["Test Sverige (Sweden)"]}
+    assert app.suggest({"text": "Sweden:sver"}) == {"names": ["Test Sverige (Sweden)"]}
+    assert app.suggest({"text": "India:test"}) == app.suggest({"text": "Sweden:example"}) == {"names": []}
+    assert len(app.suggest({"text": "India:example"})["names"]) == 4
+    status, result = app.answer("compare", {"names": ["Example Large Cap Fund", "Test Sverige (Sweden)"]})
+    assert status == 200 and len(result["funds"]) == 2
+
+
+def test_funds_of_two_countries(world):
+    both = world.compare(["usa: big", "test sverige"])
+    assert both["pairs"][0]["overlap_pct"] == 20 and both["pairs"][0]["same_industries_pct"] == 20
+    assert both["sources"] == ["Finansinspektionen (FI), 2026-09-30", "SEC, Form N-PORT, 2026-09-30"]
+    assert "different countries" in both["warnings"][0]
+    mixed = world.compare(["example large", "test sverige"])
+    assert "add --month 2026-09." in mixed["warnings"][0]  # Sweden does not have November.
+    assert {row["industry"] for row in mixed["industries"]} >= {"Financials", "Industrials"}
+
+
+@pytest.mark.parametrize(
+    "name, group",
+    [
+        ("Banks", "Financials"),
+        ("IT - Software", "Information technology"),
+        ("Electrical Equipment", "Industrials"),
+        ("Pharmaceuticals & Biotechnology", "Health care"),
+        ("Auto Components", "Consumer goods and services"),
+        ("Diversified FMCG", "Daily goods"),
+        ("Power", "Utilities"),
+        ("Realty", "Real estate"),
+        ("Broadline Retail", "Consumer goods and services"),
+        ("Telecom - Services", "Communication"),
+        ("Petroleum Products", "Energy"),
+        ("Cement & Cement Products", "Materials"),
+        ("Something else", None),
+    ],
+)
+def test_large_industries(name, group):
+    assert core.large_industry(name) == group
 
 
 # -----------------------------------------------------------------------------
@@ -957,7 +1401,7 @@ def test_comparison_uses_names_and_explains_itself(f, capsys, monkeypatch):
     cli.CompareCommand(f, ui.UI()).show(f.compare(["example flexi", "example large"]))
     out = capsys.readouterr().out
     assert "FLEXI" in out and "LARGE" in out and "IN BOTH %" in out and " A %" not in out
-    assert "How to read this" in out and "if you put 100 rupees in each, 30" in out
+    assert "How to read this" in out and "if you put the same amount in each, 30%" in out
     cli.CompareCommand(f, ui.UI()).show(f.compare(THREE))
     out = capsys.readouterr().out
     assert "AND THIS FUND" in out and "What only this fund has" in out and " A %" not in out
@@ -1402,7 +1846,7 @@ def test_mcp_over_stdio(f):
 
     async def go():
         params = StdioServerParameters(
-            command=sys.executable, args=["-m", "anveshi.cli", "--data", str(f.store.root), "mcp"]
+            command=sys.executable, args=["-m", "anveshi.cli", "--data", str(f.store.root), "mcp"], env=dict(os.environ)
         )
         async with stdio_client(params) as streams, ClientSession(streams[0], streams[1]) as s:
             await s.initialize()

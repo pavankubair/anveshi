@@ -56,7 +56,7 @@ jobs:
             "\$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
             "name": "io.github.pavankubair/anveshi",
             "title": "Anveshi: Find your fund",
-            "description": "Indian mutual funds and ETFs by name: holdings, sectors, NAV, monthly changes and fund overlap",
+            "description": "Look inside mutual funds and ETFs of India, Sweden and the USA: holdings, changes and overlap",
             "version": "$VERSION",
             "repository": {"url": "https://github.com/pavankubair/anveshi", "source": "github"},
             "packages": [

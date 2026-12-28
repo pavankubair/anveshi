@@ -32,7 +32,7 @@ else:
     from mcp.server.fastmcp import FastMCP as Server
 
 INSTRUCTIONS = (
-    "Official information on Indian mutual funds and ETFs. A fund name is"
+    "Official information on mutual funds and ETFs of India, Sweden and the USA. A fund name is"
     " sufficient: call the tool at once. Never ask for a file, a broker login"
     " or a portfolio first. If status is choose, let the user select from"
     " options. If status is user_step, give the message as it is, and do not"
@@ -73,6 +73,8 @@ def answer(tool, question, *values):
         return {"status": status, "message": str(e), "options": e.options}
     except sources.UserStepError as e:
         return {"status": "user_step", "message": str(e), "official_page": e.page}
+    except sources.EmailNeededError as e:
+        return {"status": "user_step", "message": str(e)}
     except (ValueError, OSError, sources.RefusedError) as e:
         return {"status": "error", "message": str(e)}
     except Exception as e:  # A fault in the tool must not stop the server.
@@ -97,10 +99,13 @@ def shorten(result, top):
 
 @server.tool()
 def get_fund(fund: str, month: str = "", top: int = 50) -> dict:
-    """Holdings and sector weights of any fund, by name or ISIN.
+    """Holdings and sector weights of any fund or ETF of India, Sweden or the USA, by name, ISIN or symbol.
 
     Downloads the official file when needed. month is YYYY-MM; leave it out for
-    the newest.
+    the newest. India has a file for each month, Sweden and the USA for each
+    quarter. To select a country, write it before the name: USA:voo,
+    Sweden:avanza zero, India:liquidcase. If several funds agree, the options
+    have the country after the name: give such a name back as it is.
     """
     tool = new_tool()
     result = answer(tool, tool.get, fund, month)
@@ -109,7 +114,7 @@ def get_fund(fund: str, month: str = "", top: int = 50) -> dict:
 
 @server.tool()
 def about_fund(fund: str) -> dict:
-    """NAV, category, expense ratio, size, benchmark, returns and risk.
+    """NAV, category, expense ratio, size, benchmark, returns and risk. For Sweden: fee, size, benchmark and risk.
 
     Takes a fund name or ISIN. If the user does not say Direct or Regular, the
     answer has both: show both, and do not guess.
@@ -146,7 +151,8 @@ def compare_funds(funds: list[str], month: str = "", top: int = 50) -> dict:
     Overlap adds the smaller weight of each shared holding. new_pct is the part
     of a fund that no other fund here has. same_industries_pct shows if two
     funds make the same bet with different shares. Do not call a value good or
-    bad: what is usual depends on the category of the funds.
+    bad: what is usual depends on the category of the funds. The funds can be
+    from different countries. Tell the user about the dates and the warnings.
     """
     tool = new_tool()
     result = answer(tool, tool.compare, funds, month)

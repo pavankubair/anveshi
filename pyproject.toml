@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "anveshi"
-version = "0.18.0"
-description = "See what is inside any Indian mutual fund or ETF, and how much your funds overlap. From a fund name to official facts: command line, browser page and MCP server."
+version = "0.19.0"
+description = "See what is inside any mutual fund or ETF of India, Sweden and the USA, and how much your funds overlap. From a fund name to official facts: command line, browser page and MCP server."
 readme = "README.md"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 license = "MIT"
 requires-python = ">=3.10"
 keywords = [
-  "mutual-funds", "mutual-fund", "india", "etf", "amfi", "sebi", "nse", "portfolio-overlap", "holdings",
+  "mutual-funds", "mutual-fund", "india", "sweden", "usa", "etf", "amfi", "sebi", "nse", "portfolio-overlap", "holdings",
   "personal-finance", "mcp", "mcp-server", "claude",
 ]
 classifiers = [

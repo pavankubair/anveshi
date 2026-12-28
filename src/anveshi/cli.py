@@ -83,6 +83,9 @@ class GetCommand(Command):
     examples = (
         "anveshi get icici prudential multicap",
         "anveshi get INF109K014O9",
+        "anveshi get India:liquidcase",
+        "anveshi get Sweden:avanza zero",
+        "anveshi get USA:voo",
         "anveshi get icici prudential multicap --month 2026-10",
     )
 
@@ -101,6 +104,7 @@ class GetCommand(Command):
             result["scheme"],
             [
                 ["Fund house", result["amc"]],
+                ["Country", result.get("country", "India")],
                 ["Date", result["as_of"]],
                 ["Holdings", len(result["holdings"])],
                 ["Cash, derivatives and other", f"{result['residual_pct']:.2f}%"],
@@ -113,6 +117,8 @@ class GetCommand(Command):
         )
         _show_not_shown(self.ui, len(result["holdings"]), self.max_rows)
         _show_sectors(self.ui, result["sectors"])
+        if result.get("source"):
+            self.ui.text(f"Source: {result['source']}")
         if result.get("source_url"):
             self.ui.text(f"Source: {result['source_url']}")
         for warning in result["warnings"]:
@@ -122,7 +128,11 @@ class GetCommand(Command):
 class AboutCommand(Command):
     """NAV, expense ratio, size, benchmark, returns and risk."""
 
-    examples = ("anveshi about icici prudential multicap", "anveshi about icici prudential multicap direct")
+    examples = (
+        "anveshi about icici prudential multicap",
+        "anveshi about icici prudential multicap direct",
+        "anveshi about Sweden:avanza zero",
+    )
 
     def add_options(self, parser):
         """See base class."""
@@ -134,6 +144,11 @@ class AboutCommand(Command):
 
     def show(self, result):
         """See base class."""
+        if result.get("country"):
+            self.ui.facts(
+                result["scheme"], [["Country", result["country"]], ["Date", result["as_of"]], *result["facts"]]
+            )
+            return
         size = "not available"
         if result["aum_crore"]:
             size = f"₹{result['aum_crore']:,.0f} crore"
@@ -216,7 +231,7 @@ class PriceCommand(Command):
 class ChangesCommand(Command):
     """What the fund manager bought and sold."""
 
-    examples = ("anveshi changes icici prudential multicap",)
+    examples = ("anveshi changes icici prudential multicap", "anveshi changes USA:voo")
 
     def add_options(self, parser):
         """See base class."""
@@ -260,6 +275,7 @@ class CompareCommand(Command):
     examples = (
         'anveshi compare "icici multicap" "parag parikh flexi cap"',
         'anveshi compare "icici nifty 50 etf" "sbi large cap"',
+        'anveshi compare "Sweden:avanza usa" USA:voo',
     )
 
     def add_options(self, parser):
@@ -282,6 +298,8 @@ class CompareCommand(Command):
             self._show_two(result)
         else:
             self._show_several(result, names)
+        if result["sources"]:
+            self.ui.text(f"Source: {'; '.join(result['sources'])}")
         for warning in result["warnings"]:
             self.ui.warning(warning)
 
@@ -349,7 +367,7 @@ class CompareCommand(Command):
         if overlap not in ("0", "100"):
             rows.append([
                 f"{overlap}%",
-                f"{both}: if you put 100 rupees in each, {overlap} rupees of each buy the same {word}.",
+                f"{both}: if you put the same amount in each, {overlap}% of it buys the same {word}.",
             ])
         rows.append(["100%", f"The funds own the same {word} in the same amounts."])
         if pair["same_industries_pct"] is not None:
@@ -551,7 +569,8 @@ class ImportCommand(Command):
                 status = "check"
             rows.append([fund["scheme"], fund["as_of"], fund["holdings"], status])
         if rows:
-            self.ui.table("Saved", ["Fund", "Date", "Holdings", "Status"], rows)
+            self.ui.table("Saved", ["Fund", "Date", "Holdings", "Status"], rows[: self.max_rows])
+            _show_not_shown(self.ui, len(rows), self.max_rows)
         for error in result["errors"]:
             self.ui.error(f"Not imported: {error}")
 
@@ -700,6 +719,34 @@ class UpgradeCommand(UpdateCommand):
     examples = ("anveshi upgrade --check", "anveshi upgrade")
 
 
+class EmailCommand(Command):
+    """Save your email address for American funds. The SEC asks for it."""
+
+    examples = ("anveshi email you@example.com", "anveshi email", "anveshi email --remove")
+
+    def add_options(self, parser):
+        """See base class."""
+        parser.add_argument("address", nargs="?", default="", help="your email address")
+        parser.add_argument("--remove", action="store_true", help="delete the saved address")
+
+    def run(self, options):
+        """See base class."""
+        if options.remove:
+            self.tool.set_email("")
+        elif options.address:
+            self.tool.set_email(options.address)
+        return {"email": self.tool.store.email()}
+
+    def show(self, result):
+        """See base class."""
+        rows = [
+            ["Saved address", result["email"] or "none"],
+            ["Why", "The SEC of the USA asks each program for a contact address"],
+            ["Privacy", "Anveshi saves it only on this computer, and sends it only to the SEC"],
+        ]
+        self.ui.facts("Email address for American funds", rows)
+
+
 class HelpCommand(Command):
     """Show the commands, or explain one command."""
 
@@ -712,7 +759,7 @@ class HelpCommand(Command):
             "One fund": ("get", "about", "changes", "price"),
             "Several funds": ("compare", "lookthrough", "screen", "web"),
             "Files that you have": ("read", "import"),
-            "This tool": ("init", "doctor", "selftest", "update", "upgrade", "help"),
+            "This tool": ("init", "email", "doctor", "selftest", "update", "upgrade", "help"),
             "For AI assistants": ("mcp",),
         }
 
@@ -735,7 +782,9 @@ class HelpCommand(Command):
         self.ui.facts(
             "Anveshi: Find your fund",
             [
-                ["Start here", "anveshi get icici prudential multicap"],
+                ["India", "anveshi get India:liquidcase"],
+                ["Sweden", "anveshi get Sweden:avanza zero"],
+                ["USA", "anveshi get USA:voo"],
                 ["Compare", 'anveshi compare "icici multicap" "parag parikh flexi cap"'],
                 ["Full screen", "anveshi"],
                 ["In the browser", "anveshi web"],
@@ -1052,7 +1101,7 @@ class FullScreen:
                 ["Escape", "Go back."],
                 ["a, d", "Add or remove a fund."],
                 ["q", "Close the screen."],
-                ["Same stocks %", "If you put 100 rupees in each fund, this many of each buy the same stocks."],
+                ["Same stocks %", "If you put the same amount in each fund, this part of it buys the same stocks."],
                 ["In both %", "The smaller of the two weights. All of them together are the overlap."],
                 ["New %", "The part of a fund that no other fund here has."],
                 ["Same industries", "Different shares can still be the same bet. This shows it."],
@@ -1326,10 +1375,15 @@ class Doctor:
             return
         self.ui.info(f"The tool tries {len(sources.WEBSITES)} websites. This takes some seconds.")
         client = sources.WebClient()
+        client.email = self.store.email()
         failed = []
         for name, address in sources.WEBSITES.items():
             try:
                 is_allowed = client.is_allowed(address)
+            except sources.EmailNeededError:
+                advice = "Only for American funds. Run this command: anveshi email you@example.com"
+                self._add(name, "NOTE", "not checked, because the SEC needs your email address", advice)
+                continue
             except sources.RefusedError as e:
                 failed.append([name, str(e)])
                 continue
@@ -1429,6 +1483,9 @@ class SelfTest:
         self._test("Share price, INE090A01021", self._price, "INE090A01021")
         self._test("BSE price file", self._bse_prices)
         self._test("NSE splits and bonus issues", self._corporate_actions)
+        self._test("Sweden, Avanza Zero", self._holdings, "Avanza Zero")
+        self._test("USA by its symbol, VOO", self._holdings, "usa: voo")
+        self._test("USA and Sweden, overlap", self._two_countries)
         counts = ", ".join(f"{k} {v}" for k, v in self.counts.items())
         self._write(f"{counts} (MANUAL: the website does not permit automatic downloads)")
         self.report.write_text("\n".join(self.lines) + "\n", "utf-8")
@@ -1466,6 +1523,9 @@ class SelfTest:
             # A refusal by the website is a correct answer, not a fault.
             if sources.is_manual(e.amc) or "permit" in e.reason:
                 state = "MANUAL"
+        except sources.EmailNeededError:
+            detail = "American funds need your email address: anveshi email you@example.com"
+            state = "MANUAL"
         except sources.NotFoundError as e:
             detail = f"{e} Options: {'; '.join(e.options[:5]) or 'none'}"
         except Exception as e:  # The report must show every fault.
@@ -1526,6 +1586,12 @@ class SelfTest:
             f" same industries {pair['same_industries_pct']}%"
         )
 
+    def _two_countries(self):
+        pair = self.tool.compare(["usa: voo", "Avanza USA"])["pairs"][0]
+        if pair["overlap_pct"] < 30:
+            raise ValueError(f"only {pair['overlap_pct']}% overlap of two funds with American shares")
+        return f"{pair['overlap_pct']}%, same industries {pair['same_industries_pct']}%"
+
     def _symbol(self):
         return self.tool.find("NIFTYBEES").name
 
@@ -1584,6 +1650,7 @@ COMMANDS = {
     "selftest": SelfTestCommand,
     "update": UpdateCommand,
     "upgrade": UpgradeCommand,
+    "email": EmailCommand,
     "help": HelpCommand,
     "mcp": McpCommand,
 }
@@ -1623,6 +1690,9 @@ def _password(options):
 
 
 def _show_sectors(look, sectors):
+    if not sectors:
+        look.text("Industries: the source does not give them for this fund.")
+        return
     rows = [[s["industry"], s["weight_pct"], look.bar(s["weight_pct"])] for s in sectors[:10]]
     look.table("Industries", ["Industry", "Weight %", "0% to 100%"], rows)
 
@@ -1690,7 +1760,7 @@ def _pair_facts(look, pair):
     rows = [["Same stocks", f"{look.bar(pair['overlap_pct'], 30)} {pair['overlap_pct']:.0f}%"]]
     same = pair["same_industries_pct"]
     if same is None:
-        rows.append(["Same industries", "not known, because a fund has no shares"])
+        rows.append(["Same industries", "not known: no shares, or no industries given"])
     else:
         rows.append(["Same industries", f"{look.bar(same, 30)} {same:.0f}%"])
     return rows
@@ -1916,7 +1986,16 @@ def _run(options, look):
         return 1
     tool = core.Anveshi(core.Store(options.data))
     command = COMMANDS[options.command](tool, look, options.top)
-    result = command.run(options)
+    try:
+        result = command.run(options)
+    except sources.EmailNeededError as e:
+        if not look.can_ask():
+            raise
+        look.warning(str(e))
+        tool.set_email(look.ask_text("Your email address, or only Enter to stop:"))
+        if not tool.client.email:
+            return 1
+        result = command.run(options)
     if options.json:
         answer = {**result, "tool_notes": tool.notes, "use": anveshi.PERSONAL_USE}
         look.text(_json(answer, look))
@@ -1955,7 +2034,7 @@ def main(arguments=None):
             look.warning(f"{e}{choices}")
         else:
             look.error(str(e))
-    except sources.UserStepError as e:
+    except (sources.UserStepError, sources.EmailNeededError) as e:
         look.warning(str(e))
     except (ValueError, OSError, sources.RefusedError) as e:
         look.error(str(e))

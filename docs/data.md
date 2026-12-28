@@ -1,22 +1,33 @@
 # Data and method
 
-[Sources](#sources) | [Fund houses](#fund-houses) | [Overlap](#overlap) |
+[Sources](#sources) | [Fund houses in India](#fund-houses-in-india) | [Overlap](#overlap) | [Industries](#industries) |
 [Checks](#checks) | [Limits](#limits) | [Your data and your privacy](#your-data-and-your-privacy)
 
 ## Sources
 
-| What | Source | How often |
-|---|---|---|
-| Holdings, industries, changes | The monthly portfolio file of each fund house (AMC) | Each month, about ten days later |
-| NAV, expense ratio, size, benchmark, returns, risk | AMFI | Each day, or each month |
-| Closing prices, splits, bonus issues | NSE and BSE | Each trading day |
-| Fund manager, load, objective | A factsheet or SID that you have | |
+| | India | Sweden | USA |
+|---|---|---|---|
+| Holdings | The monthly portfolio file of each fund house | Finansinspektionen (FI), one file for all funds | SEC, Form N-PORT |
+| New holdings | Each month, about ten days later | Each quarter, about two months later | Each quarter, about two months later |
+| `about` | NAV, expense ratio, size, returns, risk (AMFI) | Fee, size, benchmark, risk (FI) | Only the trust and the symbols |
+| `price` | Last close, splits and bonus issues (NSE and BSE) | No | No |
+
+- **The first question about a country takes longer.** For Sweden, Anveshi gets one file with all the funds (7 MB), and saves
+  it. For the USA, it looks for the document of your fund in the list of its trust. For a very large trust, this can take
+  some minutes.
+- **If FI does not give its file,** download the newest file from
+  [its page](https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/). Then drop it on the page in the
+  browser, or run `anveshi import FILE`.
+- **Not in these sources:** most ETFs that people buy in Europe. They are registered in Ireland or Luxembourg, and their ISIN
+  starts with IE or LU. FI also does not publish special funds (specialfonder).
 
 How each source was tested:
 
 | Information | Source | Tested on |
 |---|---|---|
-| Holdings, sectors, monthly changes | AMC files | 830 real portfolios from 19 AMCs; about 98% passed every check |
+| Holdings and facts, Sweden | FI, one file for each quarter | The real website, and all 688 funds of the third quarter of 2026: the totals agree with those of FI |
+| Holdings, USA | SEC, Form N-PORT | The real website, with VOO and VTI; also made-up files in the layout of the SEC |
+| Holdings, sectors, monthly changes, India | AMC files | 830 real portfolios from 19 AMCs; about 98% passed every check |
 | NAV, category, plans | AMFI daily file | The current file layout |
 | Expense ratio | AMFI | The current data layout |
 | Fund size, benchmark, returns, risk | AMFI fund performance | Sample answers; AMFI does not document this one |
@@ -24,7 +35,7 @@ How each source was tested:
 | Fund manager, load, objective, ratios | A factsheet or SID that you have | Made-up PDFs in the usual layouts |
 | Holding statements (CSV, Excel, PDF, JSON) | Your file | Sample statements |
 
-## Fund houses
+## Fund houses in India
 
 Fund houses decide if programs can download their files. Checked in December 2026:
 
@@ -89,8 +100,16 @@ You can download these files yourself and import them.
 - **Funds of funds:** the tool opens the funds inside, so that a gold fund and its gold ETF have a high overlap.
 - **Gold and silver:** all the bars of one metal are one holding, because each fund house has its own code for them.
 - **Bonds:** two bonds of the same company are different holdings, because each one has its own ISIN.
+- **One company can have two codes.** Infosys has one ISIN in India and another one in the USA. Anveshi compares the codes, so
+  it does not count such a company as the same.
+- **Different dates:** funds of two countries often have different dates. Anveshi shows a warning.
 
 An ETF that keeps its money in cash, such as LIQUIDCASE, has no shares. Its overlap with a share fund is 0%.
+
+## Industries
+
+Each country has its own list of industries. If you compare funds of two countries, Anveshi puts them in 11 large groups. The
+SEC does not give industries, so for American funds they come from the Swedish files. A small American company can have none.
 
 ## Checks
 
@@ -102,18 +121,21 @@ An ETF that keeps its money in cash, such as LIQUIDCASE, has no shares. Its over
 
 ## Limits
 
-- Holdings are from the end of a month, not from today.
+- Holdings are from the end of a month or a quarter, not from today.
 - Futures are not netted against shares, so arbitrage funds look more invested than they are.
 - A holding without an ISIN is reported, but not compared.
 - Files of the type `.xlsb` are not supported.
 - Prices are closing prices, not live prices.
 - The name of the fund manager comes only from a factsheet or SID that you give.
-- If a fund house builds the links on its page with JavaScript, Anveshi cannot see them. It then tells you what to do.
+- If a fund house in India builds the links on its page with JavaScript, Anveshi cannot see them. It then tells you what to do.
 
 ## Your data and your privacy
 
+- **Your email address, only for American funds:** the SEC gives data only to programs that send a contact address. Anveshi
+  asks you one time, when you ask for an American fund. It saves the address in `settings.json` in the folder `.anveshi`,
+  and sends it only to www.sec.gov. To see it: `anveshi email`. To delete it: `anveshi email --remove`.
 - **On your computer:** Anveshi saves the public files in the folder `.anveshi` in your home folder. It does not send your
   funds or your documents to anyone. It asks only the official websites for their files.
-- **Personal use:** the code is open source, but the data is not. It belongs to the fund houses, AMFI and the exchanges,
-  and their terms apply to you. Most of them permit personal use only. Do not republish, sell or host the data for
+- **Personal use:** the code is open source, but the data is not. It belongs to the fund houses, AMFI, the exchanges, FI and
+  the SEC, and their terms apply to you. Most of them permit personal use only. Do not republish, sell or host the data for
   other people without their consent.

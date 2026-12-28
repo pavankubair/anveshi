@@ -1,13 +1,139 @@
 # User guide
 
-[The page in your browser](#the-page-in-your-browser) | [The terminal](#the-terminal) | [Compare funds](#compare-funds) |
-[The full screen](#the-full-screen) | [Your own documents](#your-own-documents) | [AI assistants](#ai-assistants) |
+[Examples](#examples) | [The page in your browser](#the-page-in-your-browser) |
+[The terminal](#the-terminal) | [Compare funds](#compare-funds) | [The full screen](#the-full-screen) | [Your own documents](#your-own-documents) | [AI assistants](#ai-assistants) |
 [All commands](#all-commands) | [Words](#words)
 
 ## How to name a fund
 
-Type a part of the name. Capital letters do not matter. You can also use an ISIN, or the symbol of an ETF such as
-`LIQUIDCASE`. If several funds agree with the name, you get a list. Select one, or type its full name.
+Type a part of the name. Capital letters do not matter. You can also use an ISIN, or the symbol of an ETF.
+
+**To select a country,** write it before the name, with a colon:
+
+```bash
+anveshi get India:liquidcase
+anveshi get Sweden:avanza zero
+anveshi get USA:voo
+```
+
+Capital letters do not matter: `usa:voo` is the same as `USA:voo`. This works with each command, on the page in your browser
+and in the full screen. For `compare`, put a name with spaces in quotation marks: `anveshi compare "Sweden:avanza usa" USA:voo`.
+You can compare funds of the same country or of different countries, two to five at a time.
+
+**Without a country,** Anveshi looks in all three. If one fund agrees, you get it. If several agree, you get a list with the
+country of each fund. Select one, or type its full name:
+
+```text
+ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
+- PLUS Global Index (Sweden)
+- Länsförsäkringar Global Index (Sweden)
+- Handelsbanken Global Index Core (Sweden)
+```
+
+## Examples
+
+Each example starts with a question that investors ask. The results are real, from August and September 2026. They are
+shorter here than on your screen.
+
+### India: do my two large cap funds own the same stocks?
+
+You own SBI Large Cap and DSP Large Cap, and you want to know if you need both.
+
+```bash
+anveshi compare "India:sbi large cap" "India:dsp large cap"
+```
+
+```text
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      ██████████████░░░░░░░░░░░░░░░░ 47%                          │
+│ Same industries  ███████████████████░░░░░░░░░░░ 63%                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ SBI and DSP: 20 shared stocks ──────────────────────────────────────────────╮
+│ STOCK                                                SBI %  DSP %  IN BOTH % │
+│ ICICI Bank Ltd.                                       8.66  10.15       8.66 │
+│ HDFC Bank Ltd.                                        7.78   9.44       7.78 │
+│ Larsen & Toubro Ltd.                                  5.43   4.77       4.77 │
+│ Infosys Ltd.                                          3.66   4.52       3.66 │
+│ Reliance Industries Ltd.                              3.59   4.08       3.59 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**How to read it:** almost half of the money in each fund buys the same stocks, first of all ICICI Bank and HDFC Bank. The
+other half is different. To see all of the stocks in one fund, use `anveshi get dsp large cap`.
+
+### Sweden: is Avanza Sweden different from Avanza Zero?
+
+Avanza Zero owns 30 of the largest Swedish companies. Avanza Sweden owns 208, large and small. You want to know what the
+second one adds.
+
+```bash
+anveshi compare "Sweden:avanza zero" "Sweden:avanza sweden"
+```
+
+```text
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      ████████████████████░░░░░░░░░░ 67%                          │
+│ Same industries  ███████████████████████████░░░ 91%                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Zero and Sweden: 29 shared stocks ──────────────────────────────────────────╮
+│ STOCK                                            ZERO %  SWEDEN %  IN BOTH % │
+│ INVESTOR AB-B SHS                                  9.07      7.84       7.84 │
+│ ATLAS COPCO AB-A SHS                               8.50      5.39       5.39 │
+│ VOLVO AB-B SHS                                     6.30      5.31       5.31 │
+│ SANDVIK AB                                         5.78      3.98       3.98 │
+│ SWEDBANK AB - A SHARES                             5.66      3.92       3.92 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**How to read it:** 29 of the 30 holdings of Avanza Zero are in Avanza Sweden too, and two thirds of the money is in the same
+stocks. The last third of Avanza Sweden is in companies that Avanza Zero does not have, or has less of.
+
+The fee is different too: `anveshi about avanza zero` shows 0% each year, and `anveshi about avanza sweden` shows 0.15%.
+
+### USA: how much of VTI is already in VOO?
+
+The first time, Anveshi asks for your email address. The SEC, the source of American funds, wants a contact address from each
+program. Anveshi sends it only to the SEC: see [your privacy](data.md#your-data-and-your-privacy).
+
+VOO follows the 500 largest companies, and VTI the whole American market. You can use their symbols.
+
+```bash
+anveshi compare USA:voo USA:vti
+```
+
+**How to read it:** look at "Same stocks" first. Then look at "Industries that both own": if that number is much higher, the
+two funds own different companies in the same kind of business. To see what changed since the last quarter, use
+`anveshi changes USA:voo`. The first question about a fund of a large American company can take some minutes, because the SEC
+has one document for each fund.
+
+### Two countries: is my Indian ETF the same as my Swedish fund?
+
+You have an S&P 500 ETF in India and Avanza USA in Sweden.
+
+```bash
+anveshi compare "India:mirae asset s&p 500 top 50 etf" "Sweden:avanza usa"
+```
+
+```text
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      ███████████████████░░░░░░░░░░░ 63%                          │
+│ Same industries  ██████████████████████████░░░░ 87%                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Mirae S&P 500 TOP… and Avanza USA: 45 shared stocks ────────────────────────╮
+│ STOCK                          MIRAE S&P 500 TOP… %  AVANZA USA %  IN BOTH % │
+│ Apple Inc.                                    11.22          7.90       7.90 │
+│ Nvidia Corporation                            12.89          7.87       7.87 │
+│ Microsoft Corporation                          9.09          6.39       6.39 │
+│ Amazon.Com Inc                                 6.13          4.44       4.44 │
+│ Alphabet Inc. Class A                          4.80          3.35       3.35 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**How to read it:** 63% is the same, although the funds are from two countries. The largest part is in a few companies: Apple,
+Nvidia and Microsoft. The Indian file was from August and the Swedish one from September, so Anveshi also shows a warning. To
+compare the same date, add `--month 2026-09`.
+
+These are facts about the funds, not advice to keep or sell one.
 
 ## The page in your browser
 
@@ -65,27 +191,48 @@ anveshi get icici prudential multicap
 - **Industries:** the kinds of business. A longer bar means more of your money is there.
 - **Date:** the last day of a month. Fund houses publish this list once a month.
 
-| You want to know | Type this |
-|---|---|
-| What is in my fund? | `anveshi get icici prudential multicap` |
-| What was in it before? | `anveshi get icici prudential multicap --month 2026-10` |
-| What does it cost, and how did it do? | `anveshi about icici prudential multicap` |
-| What did the fund manager buy and sell? | `anveshi changes icici prudential multicap` |
-| Are my two funds almost the same? | `anveshi compare "icici prudential multicap" "parag parikh flexi cap"` |
-| What is the price of an ETF or a share? | `anveshi price niftybees` |
+The same questions work for each country:
 
-**Direct or Regular?** Both plans of a fund own the same stocks. Only the NAV, the expense ratio and the returns are
+| You want to know | India | Sweden | USA |
+|---|---|---|---|
+| What is in the fund? | `anveshi get icici prudential multicap` | `anveshi get Sweden:avanza zero` | `anveshi get USA:voo` |
+| What was in it before? | `anveshi get icici prudential multicap --month 2026-10` | `anveshi get Sweden:avanza zero --month 2026-06` | `anveshi get USA:voo --month 2026-06` |
+| What does it cost? | `anveshi about icici prudential multicap` | `anveshi about Sweden:avanza zero` | Not in the data of the SEC |
+| What did the manager buy and sell? | `anveshi changes icici prudential multicap` | `anveshi changes Sweden:avanza zero` | `anveshi changes USA:voo` |
+| Are two funds almost the same? | `anveshi compare "sbi large cap" "dsp large cap"` | `anveshi compare "Sweden:avanza zero" "Sweden:avanza sweden"` | `anveshi compare USA:voo USA:vti` |
+| What is the price? | `anveshi price niftybees` | No | No |
+
+India has a portfolio for each month. Sweden and the USA have one for each quarter, so use the months 03, 06, 09 and 12 there.
+For two countries, write for example `anveshi compare "Sweden:avanza usa" USA:voo`.
+
+For a Swedish fund, `anveshi about avanza zero` shows:
+
+```text
+╭─ Avanza Zero ────────────────────────────────────────────────────────────────╮
+│ Country          Sweden                                                      │
+│ Date             2026-09-30                                                  │
+│ Fund house       Avanza Fonder AB                                            │
+│ ISIN             SE0001718388                                                │
+│ Fund size        SEK 67,818 million                                          │
+│ Fee              0% each year                                                │
+│ Benchmark        Six30 Return Index                                          │
+│ Active risk      0.05%                                                       │
+│ Risk, 24 months  12.72%                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**Direct or Regular?** Both plans of an Indian fund own the same stocks. Only the NAV, the expense ratio and the returns are
 different. If you write `direct` or `regular`, or give an ISIN, you see that plan. If not, you see both. You see the Growth
 option, unless you add `idcw`.
 
 ## Compare funds
 
-Give 2 to 5 funds or ETFs, each name in quotation marks:
+Give 2 to 5 funds or ETFs, each name in quotation marks. They can be from different countries:
 
 ```bash
 anveshi compare "icici prudential multicap" "icici prudential nifty 50 etf"
 anveshi compare "sbi flexicap" "jm flexi cap" "icici prudential multicap"
-anveshi compare LIQUIDCASE "sbi large cap"  # an ETF by its symbol
+anveshi compare "Sweden:avanza usa" USA:voo
 ```
 
 ```text
@@ -100,8 +247,8 @@ anveshi compare LIQUIDCASE "sbi large cap"  # an ETF by its symbol
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ How to read this ───────────────────────────────────────────────────────────╮
 │ 0%          The funds do not share stocks.                                   │
-│ 11%         Multi Cap and Nifty 50 ETF: if you put 100 rupees in each, 11    │
-│             rupees of each buy the same stocks.                              │
+│ 11%         Multi Cap and Nifty 50 ETF: if you put the same amount in each,  │
+│             11% of it buys the same stocks.                                  │
 │ 100%        The funds own the same stocks in the same amounts.               │
 │ Industries  The same scale, for the kind of business. Funds can own          │
 │             different banks, but both own banks.                             │
@@ -240,6 +387,7 @@ anveshi changes icici prudential multicap                             # bought, 
 anveshi compare "icici prudential multicap" "parag parikh flexi cap"  # overlap of 2 to 5 funds or ETFs
 anveshi                                                               # full screen with windows and keys
 anveshi web                                                           # the same windows as a page in your browser
+anveshi email you@example.com                                         # save the address that the SEC asks for (American funds)
 anveshi price niftybees                                               # last closing price of an ETF or a share
 anveshi read factsheet.pdf                                            # key facts from a factsheet or SID that you have
 anveshi lookthrough statement.xlsx                                    # your combined exposure

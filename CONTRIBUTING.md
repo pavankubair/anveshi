@@ -33,6 +33,8 @@ With `-e`, the command runs from this folder, so `git pull` updates it.
 |---|---|---|
 | `core.py` | Answers each question and saves data | `Anveshi`, `Store` |
 | `sources.py` | Gets data from AMCs, AMFI, NSE and BSE | `AmcSource`, `SchemeRegistry` |
+| `sweden.py` | Gets and reads the files of Finansinspektionen | `Sweden`, `read_portfolio` |
+| `usa.py` | Gets and reads the files of the SEC | `Usa`, `read_portfolio` |
 | `readers.py` | Reads portfolios, factsheets and statements | `PortfolioReader`, `FundDocument` |
 | `cli.py` | Commands, the full screen, the doctor and the self-test | `Command`, `FullScreen`, `Doctor` |
 | `ui.py` | The common look, without fund code | `UI`, `Screen` |
@@ -75,7 +77,7 @@ macOS and Linux, and it runs the installation boxes of `docs/install.md` on a ne
 ## Publish a version
 
 Change the version in `__init__.py`, `pyproject.toml` and `README.md`, merge that into `main`, then run
-`gh release create v0.18.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
+`gh release create v0.19.0 --generate-notes` with the same version. `anveshi update` finds only such releases.
 
 GitHub then sends the version to [PyPI](https://pypi.org/project/anveshi/) and to the
 [MCP Registry](https://registry.modelcontextprotocol.io): see `.github/workflows/publish.yml`. A version number can be used
