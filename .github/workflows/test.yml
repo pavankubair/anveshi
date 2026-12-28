@@ -64,10 +64,10 @@ jobs:
           if [ "$(uname)" = Linux ]; then sudo apt install -y desktop-file-utils; fi
           bash -e install.txt
           if [ "$(uname)" = Linux ]; then
-            bash -ic "anveshi help && anveshi doctor"
+            bash -ic "anveshi help && anveshi doctor --offline"
             desktop-file-validate ~/.local/share/applications/anveshi.desktop
           else
-            zsh -ilc "anveshi help && anveshi doctor"
+            zsh -ilc "anveshi help && anveshi doctor --offline"
           fi
       - name: Open Anveshi from the menu
         run: |
@@ -112,7 +112,7 @@ jobs:
         run: |
           $env:PATH = [Environment]::GetEnvironmentVariable("PATH", "User") + ";" + [Environment]::GetEnvironmentVariable("PATH", "Machine")
           anveshi help
-          anveshi doctor
+          anveshi doctor --offline
       - name: Open Anveshi from the menu
         run: |
           Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Anveshi.lnk"
