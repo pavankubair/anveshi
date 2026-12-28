@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "anveshi"
-version = "0.15.2"
+version = "0.17.0"
 description = "Anveshi: Find your fund. Give a fund name, get its official facts. CLI, MCP server and agent skill for Indian mutual funds and ETFs."
 readme = "README.md"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
@@ -15,7 +15,7 @@ dependencies = ["openpyxl>=3.1", "xlrd>=2.0", "defusedxml>=0.7", "requests>=2.31
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.2"]
-dev = ["pytest>=8", "mcp>=1.2", "ruff>=0.14"]
+dev = ["pytest>=8", "mcp>=1.2", "ruff>=0.14", "pywinpty>=2; sys_platform == 'win32'"]
 
 [project.urls]
 Repository = "https://github.com/pavankubair/anveshi"

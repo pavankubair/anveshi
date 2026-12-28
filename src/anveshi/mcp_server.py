@@ -10,7 +10,6 @@ Never print here: the assistant reads the standard output.
 """
 
 import argparse
-import shlex
 
 import anveshi
 from anveshi import core
@@ -21,7 +20,7 @@ from anveshi import sources
 missing = core.missing_requirements(["mcp"])
 if missing:
     problems = [f"ANVESHI-ERROR: {row['check']}: {row['detail']}" for row in missing]
-    problems.append(f"To install what is missing, run this command: {shlex.join(core.install_command(missing))}")
+    problems.append(f"To install what is missing, run this command: {core.command_text(core.install_command(missing))}")
     raise SystemExit("\n".join(problems))
 
 import mcp.server  # noqa: E402

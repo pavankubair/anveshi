@@ -5,7 +5,8 @@
   UI        prints messages, tables, fact lists, check lists and bars
   Screen    uses the full terminal: draws lines and reads keys
 
-This file needs only standard Python. `Screen` works on Linux and macOS.
+This file needs only standard Python, and works on Linux, macOS and Windows. The two kinds of terminal are in
+`PosixTerminal` (Linux and macOS) and `WindowsTerminal`.
 
 Messages have a tag and a colour:
 
@@ -31,10 +32,14 @@ import shutil
 import signal
 import sys
 import textwrap
+import time
 
-if os.name == "posix":  # Windows does not have these two.
+if os.name == "posix":
     import termios
     import tty
+else:
+    import ctypes
+    import msvcrt
 
 
 class UI:
@@ -60,6 +65,8 @@ class UI:
         self.selected = "30;48;5;208"  # Black on orange.
         # Backgrounds for a table of percentages, from low to high.
         self.shades = ["", "97;48;5;238", "97;48;5;24", "97;48;5;25", "97;48;5;27"]
+        if os.name == "nt":
+            _turn_on_colours()
 
     # Messages.
 
@@ -368,6 +375,81 @@ class UI:
         return has_number
 
 
+def _turn_on_colours():
+    """Tells Windows to show colours. Without this, some terminals show the numbers of the colours."""
+    windows = ctypes.WinDLL("kernel32")
+    windows.GetStdHandle.restype = ctypes.c_void_p
+    for stream in (-11, -12):  # The output stream and the error stream.
+        handle = ctypes.c_void_p(windows.GetStdHandle(stream))
+        mode = ctypes.c_uint32()
+        if windows.GetConsoleMode(handle, ctypes.byref(mode)):  # 0 for a file or a pipe.
+            windows.SetConsoleMode(handle, mode.value | 4)  # 4: ENABLE_VIRTUAL_TERMINAL_PROCESSING
+
+
+class PosixTerminal:
+    """Gets the keys from the terminal of Linux or macOS."""
+
+    def __init__(self):
+        """Prepares the terminal. `open` changes it."""
+        self.settings = None  # The settings of the terminal before `open`.
+        self.stop_signal = None
+        self.decoder = codecs.getincrementaldecoder("utf-8")("ignore")
+
+    def open(self):
+        """Makes the terminal give each key at once, and not show it."""
+        self.settings = termios.tcgetattr(sys.stdin)
+        self.stop_signal = signal.signal(signal.SIGTSTP, signal.SIG_IGN)  # Ctrl-Z would leave a strange terminal.
+        tty.setcbreak(sys.stdin)
+
+    def close(self):
+        """Gives the terminal its old settings."""
+        termios.tcsetattr(sys.stdin, termios.TCSADRAIN, self.settings)
+        signal.signal(signal.SIGTSTP, self.stop_signal)
+
+    def read(self, seconds=0.5):
+        """Waits for keys.
+
+        Returns:
+            What the terminal sent, "" if there was no key, or None if the terminal is not there any more.
+        """
+        ready, _, _ = select.select([sys.stdin], [], [], seconds)
+        if not ready:
+            return ""
+        data = os.read(sys.stdin.fileno(), 1024)
+        if not data:
+            return None
+        return self.decoder.decode(data)
+
+
+class WindowsTerminal:
+    """Gets the keys from the terminal of Windows. It has the same methods as `PosixTerminal`."""
+
+    def __init__(self):
+        """Sets what Linux sends for the special keys. Windows sends one of two marks and then a letter."""
+        self.marks = ("\0", "\xe0")
+        self.letters = {"H": "\033[A", "P": "\033[B", "M": "\033[C", "K": "\033[D", "I": "\033[5~", "Q": "\033[6~"}
+
+    def open(self):
+        """Windows needs no other settings."""
+
+    def close(self):
+        """Windows needs no other settings."""
+
+    def read(self, seconds=0.5):
+        """See `PosixTerminal`."""
+        end = time.monotonic() + seconds
+        while not msvcrt.kbhit():
+            if time.monotonic() > end:
+                return ""
+            time.sleep(0.01)
+        letter = msvcrt.getwch()
+        if letter == "\x03":  # Ctrl-C.
+            raise KeyboardInterrupt
+        if letter in self.marks:  # The second part is always there, but `kbhit` does not know that.
+            return self.letters.get(msvcrt.getwch(), "")
+        return letter
+
+
 class Screen:
     """The full terminal, for a tool with windows and keys.
 
@@ -388,10 +470,11 @@ class Screen:
             look: A UI.
         """
         self.ui = look
-        self.settings = None  # The settings of the terminal before `open`.
-        self.stop_signal = None
+        if os.name == "posix":
+            self.terminal = PosixTerminal()
+        else:
+            self.terminal = WindowsTerminal()
         self.typed = ""  # Characters that the user typed and nobody read yet.
-        self.decoder = codecs.getincrementaldecoder("utf-8")("ignore")
         # What a terminal sends for each key.
         self.names = {
             "\033[A": "up",
@@ -408,22 +491,19 @@ class Screen:
         }
 
     def is_possible(self):
-        """Returns False for a pipe, a file, or a computer without this kind of terminal."""
-        return os.name == "posix" and sys.stdin.isatty() and sys.stdout.isatty()
+        """Returns False for a pipe or a file."""
+        return sys.stdin.isatty() and sys.stdout.isatty()
 
     def open(self):
         """Starts to use the full terminal. What was in it comes back after `close`."""
-        self.settings = termios.tcgetattr(sys.stdin)
-        self.stop_signal = signal.signal(signal.SIGTSTP, signal.SIG_IGN)  # Ctrl-Z would leave a strange terminal.
-        tty.setcbreak(sys.stdin)  # Give each key at once, and do not show it.
+        self.terminal.open()
         # Another page of the terminal, no cursor, and no new line for a long line.
         self._write("\033[?1049h\033[?25l\033[?7l")
 
     def close(self):
         """Gives the terminal back to the user."""
         self._write("\033[?7h\033[?25h\033[?1049l")
-        termios.tcsetattr(sys.stdin, termios.TCSADRAIN, self.settings)
-        signal.signal(signal.SIGTSTP, self.stop_signal)
+        self.terminal.close()
 
     def size(self):
         """Returns the number of columns and lines."""
@@ -449,14 +529,11 @@ class Screen:
             or "end" if the terminal is not there any more.
         """
         if not self.typed:
-            ready, _, _ = select.select([sys.stdin], [], [], 0.5)
-            if not ready:
-                return ""
-            data = os.read(sys.stdin.fileno(), 1024)
-            if not data:
+            typed = self.terminal.read()
+            if typed is None:
                 return "end"
-            self.typed = self.decoder.decode(data)
-        if not self.typed:  # Only a part of a character came.
+            self.typed = typed
+        if not self.typed:  # No key, or only a part of a character.
             return ""
         special = re.match(r"\033[\[O][0-9;]*[A-Za-z~]", self.typed)
         code = self.typed[0]

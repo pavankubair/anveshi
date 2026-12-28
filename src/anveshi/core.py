@@ -24,6 +24,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -945,6 +946,44 @@ def sectors(holdings=()):
     return result
 
 
+# Long names of fund houses, for places without space.
+SHORT_HOUSES = {
+    "Aditya Birla Sun Life": "Aditya Birla",
+    "Baroda BNP Paribas": "Baroda BNP",
+    "Canara Robeco": "Canara",
+    "Franklin India": "Franklin",
+    "ICICI Prudential": "ICICI",
+    "Mirae Asset": "Mirae",
+    "Motilal Oswal": "Motilal",
+    "Nippon India": "Nippon",
+}
+
+
+def short_name(name=""):
+    """Returns a name without its last word, if that word says nothing: Fund, Ltd or Limited."""
+    return re.sub(r"(?<!of)\s+(fund|ltd\.?|limited\.?)$", "", name, flags=re.I)
+
+
+def short_names(schemes=()):
+    """Returns a short name for each of these funds, for tables that show them together.
+
+    Words that all names have at the start or at the end do not help to see the
+    difference: "SBI Large Cap" and "DSP Large Cap" become "SBI" and "DSP".
+    """
+    names = [short_name(scheme).split() for scheme in schemes]
+    for place in (0, -1):  # The first word, then the last word.
+        while min(len(words) for words in names) > 1 and len({words[place].lower() for words in names}) == 1:
+            for words in names:
+                words.pop(place)
+    result = []
+    for words in names:
+        name = " ".join(words)
+        for house, short_house in SHORT_HOUSES.items():
+            name = name.replace(house, short_house)
+        result.append(name)
+    return result
+
+
 class Comparison:
     """What two to five funds have in common.
 
@@ -981,10 +1020,12 @@ class Comparison:
 
     def _funds(self):
         rows = []
-        for letter, fund in zip(self.letters, self.funds, strict=True):
+        names = short_names([fund["scheme"] for fund in self.funds])
+        for letter, name, fund in zip(self.letters, names, self.funds, strict=True):
             rows.append({
                 "letter": letter,
                 "scheme": fund["scheme"],
+                "short_name": name,
                 "as_of": fund["as_of"],
                 "holdings_count": len(fund["holdings"]),
                 "new_pct": self._new_pct(fund),
@@ -1299,6 +1340,26 @@ def missing_requirements(names=()):
     return missing
 
 
+def command_text(words=(), system=""):
+    """Returns a command as text that the user can copy into the terminal. On Windows, that is PowerShell.
+
+    Args:
+        words: The words of the command.
+        system: For tests. If not given, the system of this computer, for example "win32".
+    """
+    if not (system or sys.platform).startswith("win"):
+        return shlex.join(words)
+    parts = []
+    for word in words:
+        if not re.fullmatch(r"[\w.:\\/=-]+", word):  # For example, ">" would write to a file.
+            word = f'"{word}"'
+        parts.append(word)
+    text = " ".join(parts)
+    if text.startswith('"'):  # PowerShell shows a text in quotation marks. With "&", it runs it.
+        text = f"& {text}"
+    return text
+
+
 def install_command(missing=()):
     """Returns the command that installs the missing packages, as a list of words.
 
@@ -1539,6 +1600,7 @@ def configured_servers(home=None, folder=None):
         home / ".claude.json",
         home / ".config/Claude/claude_desktop_config.json",
         home / "Library/Application Support/Claude/claude_desktop_config.json",
+        home / "AppData/Roaming/Claude/claude_desktop_config.json",
         home / ".cursor/mcp.json",
         folder / ".mcp.json",
     ]

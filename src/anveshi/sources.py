@@ -68,12 +68,14 @@ class UserStepError(RuntimeError):
 
     Attributes:
         amc: Name of the fund house.
+        month: Month of the file, as YYYY-MM.
         reason: Why the tool could not get the file.
         page: Address of the official page, or None.
     """
 
     def __init__(self, amc="", month="", reason="", page=""):
         self.amc = amc
+        self.month = month
         self.reason = reason
         self.page = page
         first = f"Open the website of {amc}."

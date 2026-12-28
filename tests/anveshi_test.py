@@ -4,6 +4,7 @@
 
 import ast
 import asyncio
+import contextlib
 import datetime
 import inspect
 import io
@@ -11,11 +12,15 @@ import itertools
 import json
 import os
 import pathlib
+import plistlib
+import queue
 import re
 import select
 import shlex
 import subprocess
 import sys
+import threading
+import types
 import zipfile
 
 import openpyxl
@@ -27,6 +32,7 @@ from anveshi import core
 from anveshi import readers
 from anveshi import sources
 from anveshi import ui
+from anveshi import web
 
 # -----------------------------------------------------------------------------
 # Made-up files and websites. They copy real layouts, never real files.
@@ -935,8 +941,7 @@ def test_funds_with_nothing_in_common(f, capsys):
     ],
 )
 def test_short_names_show_the_difference(schemes, expected):
-    result = {"funds": [{"letter": letter, "scheme": name} for letter, name in zip("AB", schemes, strict=True)]}
-    assert list(cli._short_names(result).values()) == expected
+    assert core.short_names(schemes) == expected
 
 
 def test_column_names_are_never_the_same(monkeypatch):
@@ -1657,7 +1662,95 @@ def test_full_screen_gives_the_terminal_back(f, tmp_path):
     assert process.returncode == 0
     while select.select([ours], [], [], 0)[0]:
         seen += os.read(ours, 9999)
-    assert b"\033[?1049l" in seen and termios.tcgetattr(theirs) == before
+    after = termios.tcgetattr(theirs)
+    if sys.platform == "darwin":
+        after[3] &= ~0x20000000  # PENDIN: macOS sets this itself, until someone reads the next key.
+    assert b"\033[?1049l" in seen and after == before
+
+
+class _WindowsProgram:
+    """A program in a real terminal of Windows."""
+
+    def __init__(self, *words):
+        import winpty
+
+        self.process = winpty.PtyProcess.spawn([sys.executable, *words], dimensions=(30, 120))
+        self.pieces = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        with contextlib.suppress(EOFError):
+            while True:
+                self.pieces.put(self.process.read(9999))
+
+    def press(self, key, words):
+        """Presses a key, then waits for words."""
+        self.process.write(key)
+        return self.wait_for(words)
+
+    def wait_for(self, words):
+        seen = ""
+        while words not in seen:
+            seen += self.pieces.get(timeout=30)
+        return seen
+
+
+@pytest.fixture
+def windows_program():
+    programs = []
+
+    def start(*words):
+        programs.append(_WindowsProgram(*words))
+        return programs[-1]
+
+    yield start
+    for program in programs:
+        program.process.terminate(force=True)  # Without this, a failed test never ends.
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only Windows has this kind of terminal")
+def test_full_screen_works_on_windows(f, windows_program):
+    f.store.save_list(datetime.date.today().isoformat(), f.registry().schemes)
+    words = ["-m", "anveshi.cli", "--data", str(f.store.root), "screen", "example flexi", "--month", "2026-11"]
+    program = windows_program(*words)
+    first = program.wait_for("q: quit")
+    assert "Example Flexi Cap" in first and "╭─" in first and "\033[38;5;75m" in first
+    program.press("3", "HOLDING")
+    program.press("q", "personal")
+    assert program.process.wait() == 0
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only Windows has this kind of terminal")
+def test_special_keys_work_on_windows(windows_program):
+    code = """
+from anveshi import ui
+screen = ui.Screen(ui.UI())
+print("<ready>", flush=True)
+while True:
+    key = screen.key()
+    if key:
+        print(f"<{key}>", flush=True)
+"""
+    program = windows_program("-c", code)
+    program.wait_for("<ready>")
+    for typed, key in [("a", "a"), ("\033[A", "up"), ("\033[B", "down"), ("\033[C", "right"), ("\033[D", "left")]:
+        program.press(typed, f"<{key}>")
+    for typed, key in [("\033[5~", "page up"), ("\033[6~", "page down"), ("\r", "enter"), ("\x7f", "backspace")]:
+        program.press(typed, f"<{key}>")
+
+
+@pytest.mark.parametrize("typed, keys", [("\xe0H", ["up"]), ("\0Q", ["page down"]), ("a\r", ["a", "enter"])])
+def test_keys_of_a_windows_terminal(monkeypatch, typed, keys):
+    letters = list(typed)
+    keyboard = types.SimpleNamespace(kbhit=lambda: bool(letters), getwch=lambda: letters.pop(0))
+    monkeypatch.setattr(ui, "msvcrt", keyboard, raising=False)
+    screen = ui.Screen(ui.UI())
+    screen.terminal = ui.WindowsTerminal()
+    assert [screen.key() for _ in keys] == keys
+    assert screen.terminal.read(0) == ""
+    letters.append("\x03")
+    with pytest.raises(KeyboardInterrupt):
+        screen.key()
 
 
 def test_a_terminal_without_a_size_gets_the_usual_one(monkeypatch):
@@ -2006,7 +2099,7 @@ def test_missing_or_old_package_stops_with_the_command(monkeypatch, capsys, vers
     monkeypatch.setattr(core, "installed_version", fake)
     assert cli.main(["get", "hdfc flexi cap"]) == 1
     err = capsys.readouterr().err
-    assert f"ANVESHI-ERROR: requests: {detail}" in err and "pip install 'requests>=2.31'" in err
+    assert f"ANVESHI-ERROR: requests: {detail}" in err and re.search("pip install ['\"]requests>=2.31['\"]", err)
 
 
 def test_optional_package_does_not_stop_the_tool(monkeypatch, f):
@@ -2148,3 +2241,170 @@ def test_update_before_the_first_public_version(monkeypatch, capsys):
     monkeypatch.setattr(sources.WebClient, "json", refuse)
     assert cli.main(["update", "--check"]) == 1
     assert "no release of Anveshi yet" in capsys.readouterr().err
+
+
+# -----------------------------------------------------------------------------
+# The page in the browser
+# -----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def server(f):
+    """The real server, with the three saved funds."""
+    server = web.WebServer(web.WebApp(f))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    yield server
+    server.shutdown()
+    thread.join(10)
+
+
+def post(server, question, data=None, **headers):
+    headers = {"X-Anveshi-Key": server.key, **headers}
+    body = data
+    if not isinstance(data, bytes):
+        body = json.dumps(data or {}).encode()
+    return requests.post(f"http://{server.host}/api/{question}", data=body, headers=headers, timeout=10)
+
+
+def test_the_page_opens_only_with_its_key(server):
+    answer = requests.get(server.address, timeout=10)
+    assert answer.status_code == 200 and "Anveshi: Find your fund" in answer.text and "{{" not in answer.text
+    policy = answer.headers["Content-Security-Policy"]
+    assert "default-src 'none'" in policy and "unsafe" not in policy
+    assert server.server_address[0] == "127.0.0.1"  # Other computers cannot reach it.
+    base = f"http://{server.host}"
+    for address in (base, f"{base}/?key=wrong", f"{base}/other?key={server.key}", f"{base}/../../etc/passwd"):
+        assert requests.get(address, timeout=10).status_code == 403
+
+
+def test_other_websites_cannot_ask_questions(server):
+    assert post(server, "suggest", {"text": "example"}).status_code == 200
+    for headers in ({"X-Anveshi-Key": "wrong"}, {"X-Anveshi-Key": ""}, {"Host": "evil.test"}):
+        answer = post(server, "suggest", {"text": "example"}, **headers)
+        assert answer.status_code == 403 and "Example" not in answer.text
+    assert requests.get(server.address, headers={"Host": "evil.test"}, timeout=10).status_code == 403
+
+
+def test_the_page_gets_the_same_answers_as_the_command(server, f):
+    assert "Example Flexi Cap Fund" in post(server, "suggest", {"text": "CAP flexi"}).json()["names"]
+    assert post(server, "suggest", {"text": " "}).json()["names"] == []
+    fund = post(server, "fund", {"name": "example flexi"}).json()
+    names = [fund["scheme"], "Example Large Fund"]
+    result = post(server, "compare", {"names": names}).json()
+    notes = result.pop("notes")
+    assert result == json.loads(json.dumps(f.compare(names))) and notes == []
+    assert [fund["short_name"] for fund in result["funds"]] == ["Flexi", "Large"]
+
+
+def test_the_page_gets_clear_problems(server):
+    unknown = post(server, "fund", {"name": "example"})
+    assert unknown.status_code == 404 and len(unknown.json()["options"]) > 1
+    assert post(server, "compare", {"names": "x"}).status_code == 400
+    assert post(server, "nothing").status_code == 404
+    assert post(server, "fund", b"not json").status_code == 404
+    assert post(server, "import", b"rubbish", **{"X-File-Name": "a.xlsx"}).status_code == 400
+    assert requests.post(
+        f"http://{server.host}/api/fund", headers={"X-Anveshi-Key": server.key, "Content-Length": "x"}, timeout=10
+    ).status_code in (400, 413)
+
+
+def test_the_page_tells_how_to_get_a_missing_file(tmp_path):
+    app = web.WebApp(tool(tmp_path, Web({"https://portal.amfiindia.com/spages/NAVAll.txt": NAV})))
+    status, answer = app.answer("fund", {"name": "hdfc flexi cap"})
+    assert status == 409 and answer["step"]["amc"] == "HDFC Mutual Fund" and answer["step"]["month"] == "2026-11"
+    assert answer["step"]["page"].startswith("https://www.hdfcfund.com/")
+    status, answer = app.add_file("../x.xlsx", book(sheet("HDFC Flexi Cap Fund", "November 30, 2026")))
+    assert status == 200 and answer["saved"] == [{"scheme": "HDFC Flexi Cap Fund", "as_of": "2026-11-30"}]
+    assert app.answer("fund", {"name": "hdfc flexi cap"})[0] == 200
+
+
+def test_a_fault_does_not_stop_the_page(f, monkeypatch):
+    def fail(*values):
+        raise KeyError("oops")
+
+    monkeypatch.setattr(f, "compare", fail)
+    status, answer = web.WebApp(f).answer("compare", {"names": []})
+    assert status == 500 and "KeyError" in answer["error"] and "anveshi_test.py" in answer["error"]
+
+
+def test_the_page_can_stop_the_server(f):
+    server = web.WebServer(web.WebApp(f))
+    thread = threading.Thread(target=server.run)
+    thread.start()
+    assert post(server, "stop").status_code == 200
+    thread.join(10)
+    assert not thread.is_alive()
+
+
+def test_the_server_stops_if_no_page_is_open(f, monkeypatch):
+    monkeypatch.setattr(web, "IDLE_SECONDS", 0)
+    web.WebServer(web.WebApp(f)).run()  # Returns by itself.
+
+
+def test_the_server_starts_without_the_network(f, monkeypatch):
+    def fail(*_):
+        raise AssertionError("The server must not ask for a name.")
+
+    monkeypatch.setattr("socket.getfqdn", fail)
+    monkeypatch.setattr("socket.gethostbyaddr", fail)
+    web.WebServer(web.WebApp(f)).server_close()
+
+
+def test_two_servers_use_two_ports(f):
+    first = web.WebServer(web.WebApp(f))
+    second = web.WebServer(web.WebApp(f))
+    assert first.host != second.host and first.key != second.key
+    with pytest.raises(OSError):
+        web.WebServer(web.WebApp(f), second.server_address[1])
+    first.server_close()
+    second.server_close()
+
+
+def test_the_menu_entry_starts_the_page(tmp_path):
+    file = web.add_to_menu('/home/a b/100%"/anveshi', tmp_path, "linux")
+    text = file.read_text("utf-8")
+    assert file == tmp_path / ".local/share/applications/anveshi.desktop"
+    assert 'Exec="/home/a b/100%%\\"/anveshi" web' in text and "Terminal=false" in text
+
+
+def test_the_menu_entry_of_macos_is_a_small_application(tmp_path):
+    folder = web.add_to_menu("/Users/a b/anveshi", tmp_path, "darwin")
+    description = plistlib.loads((folder / "Contents/Info.plist").read_bytes())
+    script = folder / "Contents/MacOS" / description["CFBundleExecutable"]
+    assert folder == tmp_path / "Applications/Anveshi.app"
+    assert description["LSArchitecturePriority"][0] == "arm64" and description["LSRequiresNativeExecution"]
+    assert script.read_text("utf-8") == "#!/bin/sh\nnohup '/Users/a b/anveshi' web >/dev/null 2>&1 &\n"
+    assert sys.platform == "win32" or os.access(script, os.X_OK)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Only Windows has these entries")
+def test_the_menu_entry_of_windows_is_a_shortcut(tmp_path):
+    file = web.add_to_menu(r"C:\Users\a b\it's $x\anveshi.exe", tmp_path)
+    ask = "$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); $link.TargetPath + ' ' + $link.Arguments"
+    command = ["powershell", "-NoProfile", "-Command", ask]
+    answer = subprocess.run(command, env={**os.environ, "LINK": str(file)}, capture_output=True, text=True, check=True)
+    assert answer.stdout.strip() == r"C:\Users\a b\it's $x\anveshi.exe web"
+
+
+def test_commands_have_the_quotation_marks_of_each_system():
+    words = ["/a b/python", "-m", "pip", "install", "anveshi[mcp] @ https://x/v1.zip"]
+    assert core.command_text(words, "linux") == "'/a b/python' -m pip install 'anveshi[mcp] @ https://x/v1.zip'"
+    assert core.command_text(words, "win32") == '& "/a b/python" -m pip install "anveshi[mcp] @ https://x/v1.zip"'
+    assert core.command_text(["python", "-V", "a>=2"], "win32") == 'python -V "a>=2"'
+
+
+def test_the_page_and_the_screen_have_the_same_words():
+    page = pathlib.Path(web.__file__).with_name("page.html").read_text("utf-8")
+    screen = pathlib.Path(cli.__file__).read_text("utf-8")
+    for words in (
+        "Same stocks %",
+        "What does each fund add?",
+        "New %",
+        "0% to 100%",
+        "Same industries %",
+        "Look at this",
+    ):
+        assert words in page and words in screen
+    for words in ("Why do they overlap? Industry %", "In both %", "shared industries", "Split or bonus?", "Quantity %"):
+        assert words in page and words in screen

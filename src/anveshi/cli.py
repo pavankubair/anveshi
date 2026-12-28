@@ -3,7 +3,7 @@
 """The `anveshi` command.
 
   Command      base class: the options, the work and the result of one command
-  FullScreen   the same answers in windows, with keys
+  FullScreen   the same answers in windows, with keys. `anveshi web` has the same look: see page.html
   Doctor       finds out why the tool does not work on a computer
   SelfTest     tries every part of the tool on the live websites
 
@@ -21,20 +21,22 @@ import difflib
 import getpass
 import io
 import json
+import os
 import pathlib
 import platform
 import re
-import shlex
 import shutil
 import sys
 import time
 import traceback
+import webbrowser
 
 import anveshi
 from anveshi import core
 from anveshi import readers
 from anveshi import sources
 from anveshi import ui
+from anveshi import web
 
 # -----------------------------------------------------------------------------
 # Commands
@@ -379,6 +381,38 @@ class ScreenCommand(Command):
         del result  # The user saw it already.
 
 
+class WebCommand(Command):
+    """The same screen as a page in your browser, for the mouse. Only this computer can open it."""
+
+    examples = ("anveshi web", "anveshi web --add-to-menu")
+
+    def add_options(self, parser):
+        """See base class."""
+        parser.add_argument("--add-to-menu", action="store_true", help="add Anveshi to the menu of applications")
+        parser.add_argument("--no-browser", action="store_true", help="show the address, but do not open the browser")
+        parser.add_argument("--port", type=_positive, default=0, help="use this port (default: any free one)")
+
+    def run(self, options):
+        """See base class."""
+        if options.add_to_menu:
+            program = shutil.which("anveshi") or sys.argv[0]
+            return {"menu": str(web.add_to_menu(pathlib.Path(program).absolute())), "address": ""}
+        server = web.WebServer(web.WebApp(self.tool), options.port)
+        self.ui.info(f"Anveshi is open at this address, for this computer only:\n{server.address}")
+        self.ui.info("To stop it, press Ctrl and C here, or press q on the page.")
+        if not options.no_browser:
+            webbrowser.open(server.address)
+        server.run()
+        return {"menu": "", "address": server.address}
+
+    def show(self, result):
+        """See base class."""
+        if result["menu"]:
+            self.ui.info("Anveshi is in the menu of applications now. Look for the name Anveshi, and click it.")
+        else:
+            self.ui.info("Anveshi has stopped.")
+
+
 class ReadCommand(Command):
     """Key facts from a factsheet or SID (PDF, CSV or Excel)."""
 
@@ -638,7 +672,7 @@ class UpdateCommand(Command):
     def _install(self, result):
         """Installs the newest version, if the user agrees."""
         version = result["newest"]
-        command = shlex.join(core.update_command(version))
+        command = core.command_text(core.update_command(version))
         if not self.ui.can_ask() or not self.ui.ask(f"Do you want to install version {version} now?"):
             self.ui.info(f"To install it yourself, run this command:\n{command}")
             return
@@ -669,7 +703,7 @@ class HelpCommand(Command):
         super().__init__(tool, look, max_rows)
         self.groups = {
             "One fund": ("get", "about", "changes", "price"),
-            "Several funds": ("compare", "lookthrough", "screen"),
+            "Several funds": ("compare", "lookthrough", "screen", "web"),
             "Files that you have": ("read", "import"),
             "This tool": ("init", "doctor", "selftest", "update", "upgrade", "help"),
         }
@@ -696,6 +730,7 @@ class HelpCommand(Command):
                 ["Start here", "anveshi get icici prudential multicap"],
                 ["Compare", 'anveshi compare "icici multicap" "parag parikh flexi cap"'],
                 ["Full screen", "anveshi"],
+                ["In the browser", "anveshi web"],
                 ["One command", "anveshi help compare"],
             ],
         )
@@ -1199,17 +1234,18 @@ class Doctor:
     def _install_advice(self, packages):
         """Returns the command that installs packages again, also if they are broken."""
         command = [sys.executable, "-m", "pip", "install", "--force-reinstall", *packages]
-        return f"Run this command: {shlex.join(command)}"
+        return f"Run this command: {core.command_text(command)}"
 
     def _check_command(self):
         """Finds out which copy starts if the user types `anveshi`."""
         found = shutil.which("anveshi")
-        steps = "Do step 3 of README.md again. Then close the terminal and open a new one."
+        steps = "Do the installation steps of README.md again. Then close the terminal and open a new one."
         if found is None:
             self._add("Command", "NOTE", "The terminal does not find anveshi.", steps)
             return
         real = pathlib.Path(found).resolve()
-        if real.parent == pathlib.Path(sys.executable).parent.resolve():
+        this = pathlib.Path(sys.argv[0]).resolve().with_suffix("")  # Windows adds .exe to only one of the two.
+        if real.parent == pathlib.Path(sys.executable).parent.resolve() or real.with_suffix("") == this:
             self._add("Command", "OK", found)
         else:
             self._add("Command", "NOTE", f"The terminal starts another copy: {real}", steps)
@@ -1261,9 +1297,14 @@ class Doctor:
             self._add("Frames", "OK", "╭─╮ ███ ░░░")
         else:
             advice = "Run this command before anveshi: export LANG=C.UTF-8"
+            if os.name == "nt":
+                advice = 'Run this command before anveshi: $env:PYTHONUTF8 = "1"'
             self._add("Frames", "NOTE", "The terminal does not use UTF-8, so frames have + and -.", advice)
         if self.ui.paint("x", self.ui.green) == "x":
-            self._add("Colours", "NOTE", "off, because NO_COLOR is set", "Run this command: unset NO_COLOR")
+            advice = "Run this command: unset NO_COLOR"
+            if os.name == "nt":
+                advice = "Run this command: Remove-Item Env:NO_COLOR"
+            self._add("Colours", "NOTE", "off, because NO_COLOR is set", advice)
         else:
             self._add("Colours", "OK", "on")
 
@@ -1314,7 +1355,9 @@ class Doctor:
         if any("anveshi" in name.lower() for name in core.configured_servers()):
             self._add("Claude Code", "OK", "found, and it knows Anveshi")
         else:
-            advice = "Run this command: claude mcp add --scope user anveshi -- ~/.local/bin/anveshi-mcp"
+            server = shutil.which("anveshi-mcp") or "anveshi-mcp"
+            command = core.command_text(["claude", "mcp", "add", "--scope", "user", "anveshi", "--", server])
+            advice = f"Run this command: {command}"
             self._add("Claude Code", "NOTE", "found, but it does not know Anveshi", advice)
 
 
@@ -1522,6 +1565,7 @@ COMMANDS = {
     "changes": ChangesCommand,
     "compare": CompareCommand,
     "screen": ScreenCommand,
+    "web": WebCommand,
     "read": ReadCommand,
     "lookthrough": LookThroughCommand,
     "import": ImportCommand,
@@ -1597,49 +1641,18 @@ def _percentage_rows(result, field):
     return rows
 
 
-def _short(name):
-    """Returns a name without its last word, if that word says nothing: Fund, Ltd or Limited."""
-    return re.sub(r"(?<!of)\s+(fund|ltd\.?|limited\.?)$", "", name, flags=re.I)
-
-
 def _with_short_names(result):
     """Returns a comparison with short names of funds, for the windows of the full screen."""
-    funds = [{**fund, "scheme": _short(fund["scheme"])} for fund in result["funds"]]
-    pairs = [{**pair, "first": _short(pair["first"]), "second": _short(pair["second"])} for pair in result["pairs"]]
+    funds = [{**fund, "scheme": core.short_name(fund["scheme"])} for fund in result["funds"]]
+    pairs = []
+    for pair in result["pairs"]:
+        pairs.append({**pair, "first": core.short_name(pair["first"]), "second": core.short_name(pair["second"])})
     return {**result, "funds": funds, "pairs": pairs}
 
 
-# Long names of fund houses, for places without space.
-SHORT_HOUSES = {
-    "Aditya Birla Sun Life": "Aditya Birla",
-    "Baroda BNP Paribas": "Baroda BNP",
-    "Canara Robeco": "Canara",
-    "Franklin India": "Franklin",
-    "ICICI Prudential": "ICICI",
-    "Mirae Asset": "Mirae",
-    "Motilal Oswal": "Motilal",
-    "Nippon India": "Nippon",
-}
-
-
 def _short_names(result):
-    """Returns a short name of each fund, by its letter.
-
-    Words that all names have at the start or at the end do not help to see the
-    difference: "SBI Large Cap" and "DSP Large Cap" become "SBI" and "DSP".
-    """
-    names = [_short(fund["scheme"]).split() for fund in result["funds"]]
-    for place in (0, -1):  # The first word, then the last word.
-        while min(len(words) for words in names) > 1 and len({words[place].lower() for words in names}) == 1:
-            for words in names:
-                words.pop(place)
-    short_names = {}
-    for fund, words in zip(result["funds"], names, strict=True):
-        name = " ".join(words)
-        for house, short_house in SHORT_HOUSES.items():
-            name = name.replace(house, short_house)
-        short_names[fund["letter"]] = name
-    return short_names
+    """Returns the short name of each fund, by its letter."""
+    return {fund["letter"]: fund["short_name"] for fund in result["funds"]}
 
 
 def _column_names(result, look, width, columns):
@@ -1733,8 +1746,8 @@ def _industry_rows(result, first, second):
                 industry["industry"],
                 f"{weights[first]:.1f}",
                 f"{weights[second]:.1f}",
-                _short(industry["largest"][first]),
-                _short(industry["largest"][second]),
+                core.short_name(industry["largest"][first]),
+                core.short_name(industry["largest"][second]),
             ])
     rows.sort(key=lambda row: -min(float(row[1]), float(row[2])))
     return rows
@@ -1856,7 +1869,7 @@ def _install(missing, look):
     command = core.install_command(missing)
     if not command:  # For example, Python is too old. pip cannot change that.
         return False
-    command_text = shlex.join(command)
+    command_text = core.command_text(command)
     if not look.can_ask() or not look.ask("Do you want to install what is missing now?"):
         look.info(f"To install it yourself, run this command:\n{command_text}")
         return False
@@ -1867,11 +1880,16 @@ def _install(missing, look):
     return False
 
 
+def _json(result, look):
+    """Returns the result as JSON. If the stream does not have all characters, JSON can write them as numbers."""
+    return json.dumps(result, indent=1, ensure_ascii=not look.can_draw())
+
+
 def _run_alone(command, options, look):
     """Runs a command that must work if packages are missing."""
     result = command.run(options)
     if options.json:
-        look.text(json.dumps(result, indent=1, ensure_ascii=False))
+        look.text(_json(result, look))
     else:
         command.show(result)
     if command.succeeded(result):
@@ -1890,7 +1908,7 @@ def _run(options, look):
     result = command.run(options)
     if options.json:
         answer = {**result, "tool_notes": tool.notes, "use": anveshi.PERSONAL_USE}
-        look.text(json.dumps(answer, indent=1, ensure_ascii=False))
+        look.text(_json(answer, look))
     else:
         command.show(result)
         for note in tool.notes:
