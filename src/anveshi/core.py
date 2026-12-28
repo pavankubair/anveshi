@@ -1463,7 +1463,7 @@ def newest_version(client):
         if "HTTP 404" in str(e):
             raise ValueError(
                 f"GitHub has no release of Anveshi yet, so there is nothing to compare. You have {anveshi.__version__}."
-                " To get the newest code, do step 3 of README.md again."
+                " To get the newest version, do the installation again: https://github.com/pavankubair/anveshi#installation"
             ) from e
         raise
     # The name becomes a part of an address for pip, so accept only the usual form: v0.13.0.

@@ -1247,7 +1247,9 @@ class Doctor:
     def _check_command(self):
         """Finds out which copy starts if the user types `anveshi`."""
         found = shutil.which("anveshi")
-        steps = "Do the installation steps of README.md again. Then close the terminal and open a new one."
+        steps = (
+            "Do the installation again, then open a new terminal: https://github.com/pavankubair/anveshi#installation"
+        )
         if found is None:
             self._add("Command", "NOTE", "The terminal does not find anveshi.", steps)
             return
