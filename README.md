@@ -127,7 +127,7 @@ its Appendix A describes every JSON field.
 
 ## Status
 
-Anveshi is a young project. Version 0.22.0 covers India, Sweden and the USA. A few Indian fund houses allow only people,
+Anveshi is a young project. Version 0.22.1 covers India, Sweden and the USA. A few Indian fund houses allow only people,
 not programs, to download their files. For those, Anveshi opens the official page and you click the download:
 see [which fund houses work automatically](https://github.com/pavankubair/anveshi/blob/main/docs/data.md#fund-houses-in-india).
 

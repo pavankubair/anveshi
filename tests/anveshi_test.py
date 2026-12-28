@@ -1925,6 +1925,55 @@ def test_statements_by_column_not_broker(tmp_path):
         readers.StatementReader(tmp_path / "c.csv").read()
 
 
+def test_a_row_without_an_isin_is_not_silent(tmp_path):
+    header = "Name,ISIN,Quantity,Value\n"
+    share = f"Example Bank,{BANK},10,1000\n"
+    file = tmp_path / "a.csv"
+
+    # With a quantity it is a holding, also if the ISIN has a mistake or the value is missing.
+    file.write_text(f"{header}{share}A Fund,,5,200\nB Fund,INF12,5,300\nC Fund,-,5,\nTotal,,20,1500\nEquity,,,\n")
+    reader = readers.StatementReader(file)
+    assert [(h["name"], h["isin"], h["value"]) for h in reader.read()] == [
+        ("Example Bank", BANK, 1000),
+        ("A Fund", None, 200),
+        ("B Fund", None, 300),
+    ]
+    assert "3 holding(s) have no correct ISIN" in reader.notes[0] and "A Fund; B Fund; C Fund" in reader.notes[0]
+    assert "C Fund" in reader.notes[1] and len(reader.notes) == 2
+
+    # Without a quantity it can be a subtotal. To count it could count money two times.
+    file.write_text(f"{header}{share}Equity,,,1000\n,Sub-total,,1000\n")
+    reader = readers.StatementReader(file)
+    assert len(reader.read()) == 1
+    assert len(reader.notes) == 1 and "left out 1 row(s)" in reader.notes[0] and "Equity" in reader.notes[0]
+
+    # Without a name column, the ISIN with a mistake is the name.
+    file.write_text(f"ISIN,Quantity,Value\n{BANK},1,10\nINF12,1,20\n")
+    assert [h["name"] for h in readers.StatementReader(file).read()] == [BANK, "INF12"]
+
+    # A complete statement has no notes.
+    file.write_text(f"{header}{share}Grand Total,,,1000\nThis is not advice,,,\n")
+    reader = readers.StatementReader(file)
+    assert len(reader.read()) == 1 and not reader.notes
+
+
+@pytest.mark.parametrize("first, second", [("", "INF000A01011"), ("INF000A01011", "")])
+def test_a_second_sheet_does_not_count_a_holding_again(tmp_path, first, second):
+    header = ["Name", "ISIN", "Quantity", "Value"]
+    sheets = [[header, ["A Fund", isin, 5, 100]] for isin in (first, second)]
+    (tmp_path / "a.xlsx").write_bytes(book(*sheets))
+    assert [h["value"] for h in readers.StatementReader(tmp_path / "a.xlsx").read()] == [100]
+
+
+def test_the_help_and_the_assistants_know_the_user_guide(capsys):
+    assert cli.main(["help"]) == 0
+    assert core.USER_GUIDE in capsys.readouterr().out
+    repository = pathlib.Path(__file__).parent.parent
+    for address in (core.USER_GUIDE, core.USER_GUIDE_TEXT):
+        assert (repository / address.split("/main/")[1]).is_file()
+        assert address in (repository / "README.md").read_text(encoding="utf-8")
+
+
 def test_account_statement_text():
     r = readers.holdings_in_text(
         "HDFC Mutual Fund\nABC1-HDFC Flexi Cap Fund - Direct Plan - Growth - ISIN: INF179K01UT0(Advisor: DIRECT)\n"

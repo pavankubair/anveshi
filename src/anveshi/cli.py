@@ -907,6 +907,8 @@ class HelpCommand(Command):
         for title, names in self.groups.items():
             self.ui.facts(title, [[name, _summary(name)] for name in names])
         self.ui.facts("Options. Put them before the command: anveshi --top 50 get ...", parser.option_rows)
+        self.ui.text("The User Guide, a free book with tutorials and all details:")
+        self.ui.text(core.USER_GUIDE)
 
     def _show_one(self, name, parser):
         rows = [["What it does", _summary(name)]]

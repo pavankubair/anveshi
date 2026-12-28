@@ -396,8 +396,8 @@ for something else, add your search words: `anveshi read sid.pdf side pocket`.
 
 **Statements of your holdings.** `anveshi lookthrough FILE` looks through your funds and shows everything you own as one
 list. It works with statements from any broker, registrar or depository, as long as there is a column with the name or ISIN
-and one with the value. If there is an ISIN column, fill it in for every row, because rows without an ISIN are left out. If
-the PDF has a password, add `--ask-password`.
+and one with the value. If a row has no ISIN, Anveshi uses its name. If it has no quantity either, it can be a subtotal, so
+Anveshi leaves it out and tells you. If the PDF has a password, add `--ask-password`.
 
 Your documents stay on your computer, and Anveshi never saves your statements.
 [LiteParse](https://github.com/run-llama/liteparse) reads the PDFs. Scanned pages need text recognition (OCR), which

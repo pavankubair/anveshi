@@ -2332,6 +2332,10 @@ QUESTIONS = (
 )
 NOT_POSSIBLE = "Live prices, news, forecasts and advice. It cannot buy, sell or move money."
 
+# The book with everything about Anveshi: for people, and as text (LaTeX) for programs and AI assistants.
+USER_GUIDE = "https://github.com/pavankubair/anveshi/blob/main/docs/anveshi-user-guide.pdf"
+USER_GUIDE_TEXT = "https://raw.githubusercontent.com/pavankubair/anveshi/main/docs/manual/anveshi-user-guide.tex"
+
 
 def other_questions(command=""):
     """Returns two questions that fit after a command: [[question, example], ...]. Empty if there are none."""

@@ -88,7 +88,7 @@ and Linux, and runs the installation boxes from `docs/install.md` on a new compu
    places) and `docs/manual/anveshi-user-guide.tex`. There, also add a line to the revision history.
 2. Make the PDF of the manual again. The first lines of the `.tex` file show the command.
 3. Merge the change into `main`.
-4. Run `gh release create v0.22.0 --generate-notes`, with the same version. `anveshi update` finds only these releases.
+4. Run `gh release create v0.22.1 --generate-notes`, with the same version. `anveshi update` finds only these releases.
 
 GitHub then publishes the version on [PyPI](https://pypi.org/project/anveshi/) and in the
 [MCP Registry](https://registry.modelcontextprotocol.io): see `.github/workflows/publish.yml`. Each version number can be used

@@ -1682,7 +1682,7 @@ class StatementReader:
         else:
             sheets = []
             for _, rows in read_sheets(self.name, self.data):
-                sheets.append(_holdings_in_table(rows))
+                sheets.append(self._read_table(rows))
         holdings = {}
         without_value = set()
         for sheet in sheets:
@@ -1693,13 +1693,16 @@ class StatementReader:
                 else:
                     _add_holding(sheet_holdings, holding)
             # A "Combined" sheet repeats the other sheets: use the first one.
+            new_holdings = {}
             for holding_key, holding in sheet_holdings.items():
-                if holding_key not in holdings:
-                    holdings[holding_key] = holding
+                if holding_key not in holdings and not _is_repeated_name(holding, holdings.values()):
+                    new_holdings[holding_key] = holding
+            holdings.update(new_holdings)
         if without_value:
-            names = "; ".join(sorted(without_value)[:5])
-            count = len(without_value)
-            self.notes.append(f"{count} holding(s) have no value in the file. The tool left them out: {names}.")
+            self.notes.append(
+                f"{len(without_value)} holding(s) have no value in the file. The tool left them out:"
+                f" {_some_of(without_value)}."
+            )
         if not holdings:
             raise ParseError(
                 f"The tool did not find holdings in {self.name}."
@@ -1707,6 +1710,21 @@ class StatementReader:
                 " (or units and a price)."
             )
         return normalise_positions(list(holdings.values()))
+
+    def _read_table(self, rows):
+        """Returns the holdings of a sheet, and tells the user about rows without an ISIN."""
+        holdings, without_isin, possible_subtotals = _holdings_in_table(rows)
+        if without_isin:
+            self.notes.append(
+                f"{len(without_isin)} holding(s) have no correct ISIN in the file. The tool used the name:"
+                f" {_some_of(without_isin)}."
+            )
+        if possible_subtotals:
+            self.notes.append(
+                f"The tool left out {len(possible_subtotals)} row(s) with no ISIN and no quantity, because they can"
+                f" be subtotals: {_some_of(possible_subtotals)}. If one is a holding, write its ISIN in the file."
+            )
+        return holdings
 
     def _read_pdf(self):
         """Uses the text in the PDF, and OCR only if that has no holdings."""
@@ -1736,6 +1754,24 @@ def _joined_pages(pages):
     for line in "\n".join(pages).splitlines():
         lines.append(re.sub(r"[ \t]+", " ", line).strip())
     return "\n".join(lines)
+
+
+def _some_of(names):
+    """Returns the first five names as text, and says how many more there are."""
+    names = sorted(set(names))
+    shown = "; ".join(names[:5])
+    if len(names) > 5:
+        shown = f"{shown}; and {len(names) - 5} more"
+    return shown
+
+
+def _is_repeated_name(holding, holdings):
+    """Returns True if another sheet has the same name, and one of the two has no ISIN to compare."""
+    for other in holdings:
+        same_name = other["name"].lower() == holding["name"].lower()
+        if same_name and not (other["isin"] and holding["isin"]):
+            return True
+    return False
 
 
 def _add_holding(holdings, holding):
@@ -1784,8 +1820,17 @@ def _is_statement_header(columns, row):
 
 
 def _holdings_in_table(rows):
-    """Returns the holdings below each header row of a sheet."""
+    """Returns the holdings below each header row of a sheet.
+
+    If there is an ISIN column, a row without an ISIN can also be a heading, a total or a subtotal. If the row has a
+    quantity, it is a holding.
+
+    Returns:
+        The holdings, the names of the holdings without an ISIN, and the names of the rows that can be subtotals.
+    """
     holdings = []
+    without_isin = []
+    possible_subtotals = []
     columns = {}
     for row in rows:
         new_columns = _statement_columns(row)
@@ -1798,16 +1843,30 @@ def _holdings_in_table(rows):
                 cells[field] = row[column]
         isin = text(cells.get("isin")).upper()
         name = text(cells.get("name"))
-        if "isin" in columns and not is_isin(isin):
-            continue
-        if "isin" not in columns:
-            if not name or re.match(r"(grand |sub ?)?total\b", name, re.I):
-                continue
         value = _value_of(cells.get("value"), cells.get("quantity"), cells.get("price"))
         if value is not None and value <= 0:  # A holding that was sold.
             continue
-        holdings.append({"isin": isin or None, "name": name or isin, "value": value})
-    return holdings
+        if not is_isin(isin):
+            name = name or isin  # An ISIN with a mistake is better than no name.
+            isin = None
+            if not name or _is_total(row):
+                continue
+            if "isin" in columns and number(cells.get("quantity")) is None:
+                if value is not None:  # Without a value, it is a heading or a line of text.
+                    possible_subtotals.append(name)
+                continue
+            if "isin" in columns:
+                without_isin.append(name)
+        holdings.append({"isin": isin, "name": name or isin, "value": value})
+    return holdings, without_isin, possible_subtotals
+
+
+def _is_total(row):
+    """Returns True if a cell of the row starts with the word total, for example "Grand total"."""
+    for cell in row:
+        if re.match(r"(grand |sub[ -]?)?total\b", text(cell), re.I):
+            return True
+    return False
 
 
 def _value_of(value, quantity, price):

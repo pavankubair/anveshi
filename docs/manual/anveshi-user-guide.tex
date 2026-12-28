@@ -16,7 +16,7 @@
 % The look
 % ----------------------------------------------------------------------------------------------------------------------
 
-\newcommand{\guideversion}{0.22.0}   % The version of Anveshi. A test compares it with the program.
+\newcommand{\guideversion}{0.22.1}   % The version of Anveshi. A test compares it with the program.
 \newcommand{\guidedate}{December 2026}
 
 \usepackage[paperwidth=190mm,paperheight=250mm,inner=23mm,outer=21mm,top=25mm,bottom=22mm,headheight=16pt,headsep=8mm,
@@ -358,6 +358,7 @@ names and marks belong to their owners.
 \begin{tab}{L{0.14}L{0.2}L{0.58}}
 \head{\textbf{Version} & \textbf{Date} & \textbf{What changed in this guide}}
 0.22.0 & December 2026 & First edition.\\
+0.22.1 & December 2026 & Statements with rows that have no ISIN (Section~\ref{sec:statements}).\\
 \end{tab}
 Newest version: \url{https://github.com/pavankubair/anveshi}. This book is set in Latin Modern, with \LaTeX.
 }
@@ -2216,8 +2217,9 @@ PDF & Consolidated account statements (CAS) of registrars and depositories. For 
 Scanned PDF & Anveshi uses text recognition (OCR). Compare the values with your statement\\
 JSON & A list of holdings. Each has \code{name} or \code{isin}, and \code{value}, or \code{quantity} and \code{price}\\
 \end{tab}
-\begin{caution}If a table has an ISIN column, fill it in for \emph{every} row. Anveshi takes a row without an ISIN for a heading or a
-total, and leaves it out without a warning. If you do not know the ISINs, remove the whole column, and use the names.\end{caution}
+\begin{caution}An ISIN is safer than a name. If a row has a quantity but no correct ISIN, Anveshi uses its name and tells you. If the
+row has no quantity either, it can be a subtotal: Anveshi leaves it out, and a warning names it. If it is a holding, write its ISIN in
+the file.\end{caution}
 
 % ----------------------------------------------------------------------------------------------------------------------
 \chapter{Messages and problems}\label{ch:messages}
@@ -2287,6 +2289,8 @@ The SEC of the USA gives data only to programs that send a contact email address
 This PDF has a password & Add \code{--ask-password}. For a CAS, the email with the statement usually explains the password\\
 This PDF is a scan. & Connect to the internet once, so that Anveshi can get a language file\\
 The tool did not find holdings in \textit{file}. & Look at the columns in Section~\ref{sec:statements}\\
+\textit{2} holding(s) have no correct ISIN in the file. & Check that the names are those of your funds and shares\\
+The tool left out \textit{1} row(s) with no ISIN and no quantity. & If one is a holding, write its ISIN in the file\\
 \end{longtab}
 \subsubsection*{Warnings about a result}
 \begin{longtab}{L{0.45}L{0.49}}
