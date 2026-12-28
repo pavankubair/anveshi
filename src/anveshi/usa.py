@@ -202,6 +202,9 @@ class Usa:
             self.store.write(self.header_file, known)
         return known[number]
 
+    def save_all(self):
+        """Does nothing, because the SEC has one file for each fund. Sweden has one file for all funds."""
+
     def about(self, scheme):
         """Returns what the list of the SEC says about a fund. The SEC does not have the fees in this data."""
         symbols = ", ".join(scheme.symbols) or "none"

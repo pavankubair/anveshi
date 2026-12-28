@@ -113,6 +113,28 @@ def get_fund(fund: str, month: str = "", top: int = 50) -> dict:
 
 
 @server.tool()
+def who_owns(company: str, top: int = 50) -> dict:
+    """Which saved funds own a company, by its name or the ISIN of its share. Also which funds were NOT searched.
+
+    Searches only the funds that are saved on this computer, and downloads no
+    portfolios. Always tell the user the number of funds that were searched, the
+    fund houses in coverage, and what is in not_searched, because those funds
+    can own the company too. To add a fund house, use get_fund for one of its
+    funds. change is what the manager did since the portfolio before; null means
+    that there is no older one. "Sweden:apple" searches only the funds of Sweden.
+    """
+    tool = new_tool()
+    result = answer(tool, tool.who, company)
+    if result["status"] == "ok":
+        result["funds_total"] = len(result["funds"])
+        result["missing_total"] = len(result["missing"])
+        for field in ("funds", "sold", "missing"):
+            result[field] = result[field][: max(1, top)]
+        del result["searched"]  # A long list of names. coverage has the numbers.
+    return result
+
+
+@server.tool()
 def about_fund(fund: str) -> dict:
     """NAV, category, expense ratio, size, benchmark, returns and risk. For Sweden: fee, size, benchmark and risk.
 

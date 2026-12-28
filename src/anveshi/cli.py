@@ -378,6 +378,115 @@ class CompareCommand(Command):
         self.ui.facts("How to read this", rows)
 
 
+class WhoCommand(Command):
+    """Which of your saved funds own a company, and what was not searched."""
+
+    examples = (
+        "anveshi who reliance industries",
+        "anveshi who INE002A01018",
+        "anveshi who sweden:apple",
+        "anveshi who tcs --searched",
+    )
+
+    def __init__(self, tool=None, look=None, max_rows=25):
+        super().__init__(tool, look, max_rows)
+        self.is_long = False
+
+    def add_options(self, parser):
+        """See base class."""
+        parser.add_argument("company", nargs="+", help="name of a company, or the ISIN of its share")
+        parser.add_argument("--searched", action="store_true", help="show the name of each fund that was searched")
+
+    def run(self, options):
+        """See base class."""
+        self.is_long = options.searched
+        return self.tool.who(" ".join(options.company))
+
+    def show(self, result):
+        """See base class."""
+        rows = [["Owned by", f"{len(result['funds'])} of the {result['searched_count']} funds that were searched"]]
+        if result["bonds_only"]:
+            rows.append(["Bonds only", f"{result['bonds_only']} more funds: they own its bonds, not its shares"])
+        if result["funds_of_funds"]:
+            rows.append(["Not opened", f"{result['funds_of_funds']} funds that mostly own other funds"])
+        rows.append(["Not searched", _not_searched(result)])
+        rows.append(["ISIN", ", ".join(result["isins"]) or "not in these funds now"])
+        self.ui.facts(result["company"], rows)
+        self._show_owners(result)
+        self._show_places(result)
+        if self.is_long:
+            self._show_names(result)
+        for warning in result["warnings"]:
+            self.ui.warning(warning)
+        if result["others"]:
+            names = ", ".join(result["others"][:4]).rstrip(".")
+            self.ui.info(f"Similar names: {names}. If you mean one of these, type its name or ISIN.")
+
+    def _show_owners(self, result):
+        has_older_files = any(fund["change"] for fund in result["funds"])
+        headings = ["Fund", "Of the fund %", "Holdings of"]
+        if has_older_files:
+            headings.append("Manager")
+        rows = []
+        for fund in result["funds"][: self.max_rows]:
+            row = [_with_country(fund), fund["weight_pct"], _day(fund["as_of"])]
+            if has_older_files:
+                row.append(_what_changed(fund))
+            rows.append(row)
+        if rows:
+            self.ui.table("Funds that own it", headings, rows)
+            _show_not_shown(self.ui, len(result["funds"]), self.max_rows)
+        if result["sold"]:
+            rows = [[_with_country(fund), fund["old_weight_pct"], _day(fund["as_of"])] for fund in result["sold"]]
+            self.ui.table("Funds that sold all of it", ["Fund", "Before %", "Holdings of"], rows[: self.max_rows])
+            _show_not_shown(self.ui, len(rows), self.max_rows)
+        if has_older_files:
+            self.ui.text(
+                "Manager: the change in the number of shares since the file before this one."
+                "\n“-” means that the tool does not have an older file of this fund.\n"
+            )
+        elif rows:
+            self.ui.text("To see if a manager bought or sold, also get an older month: anveshi changes FUND\n")
+
+    def _show_places(self, result):
+        """Prints where the tool searched, and where it did not."""
+        rows = []
+        for place in result["coverage"]:
+            searched = str(place["searched"])
+            if place["all"]:
+                searched = f"{place['searched']} of {max(place['all'], place['searched'])}"
+            rows.append([place["place"], searched, place["owners"], _day(place["oldest"])])
+        self.ui.table("Where Anveshi searched", ["Fund house or country", "Funds", "Own it", "Oldest file"], rows)
+        missing = result["not_searched"]
+        rows = []
+        if missing["fund_houses"]:
+            names = [name.replace(" Mutual Fund", "") for name in missing["fund_houses"]]
+            rows.append(["India", ", ".join(names)])
+        if not missing["has_list"]:
+            rows.append(["India", "Not known: AMFI's list of funds is not available"])
+        for country in missing["countries"]:
+            rows.append([country, "No saved funds"])
+        if rows:
+            self.ui.facts("Not searched, so funds from here can own it too", rows)
+            self.ui.text(
+                "Anveshi searches only the funds that are saved on this computer."
+                "\nTo add a fund house, get one of its funds: anveshi get FUND"
+                "\nMany fund houses have all their funds in one file.\n"
+            )
+
+    def _show_names(self, result):
+        """Prints each fund that was searched, and the other funds of the same fund houses."""
+        weights = {(fund["country"], fund["scheme"]): fund["weight_pct"] for fund in result["funds"]}
+        rows = []
+        for fund in result["searched"]:
+            weight = weights.get((fund["country"], fund["scheme"]), "no")
+            rows.append([_with_country(fund), weight, _day(fund["as_of"])])
+        self.ui.table("Each fund that was searched", ["Fund", "Owns it %", "Holdings of"], rows)
+        if result["missing"]:
+            rows = [[name] for name in result["missing"]]
+            self.ui.table("Not saved, although other funds of the same fund house are", ["Fund"], rows)
+
+
 class ScreenCommand(Command):
     """Full screen with windows and keys. The word anveshi alone also starts it."""
 
@@ -757,7 +866,7 @@ class HelpCommand(Command):
         super().__init__(tool, look, max_rows)
         self.groups = {
             "One fund": ("get", "about", "changes", "price"),
-            "Several funds": ("compare", "lookthrough", "screen", "web"),
+            "Several funds": ("compare", "who", "lookthrough", "screen", "web"),
             "Files that you have": ("read", "import"),
             "This tool": ("init", "email", "doctor", "selftest", "update", "upgrade", "help"),
             "For AI assistants": ("mcp",),
@@ -1640,6 +1749,7 @@ COMMANDS = {
     "price": PriceCommand,
     "changes": ChangesCommand,
     "compare": CompareCommand,
+    "who": WhoCommand,
     "screen": ScreenCommand,
     "web": WebCommand,
     "read": ReadCommand,
@@ -1832,6 +1942,44 @@ def _industry_rows(result, first, second):
             ])
     rows.sort(key=lambda row: -min(float(row[1]), float(row[2])))
     return rows
+
+
+def _with_country(fund):
+    """Returns the name of a fund, and its country if that is not India."""
+    if fund["country"] == core.INDIA:
+        return fund["scheme"]
+    return f"{fund['scheme']} ({fund['country']})"
+
+
+def _what_changed(fund):
+    """Returns what the manager did with the shares of one company, for example "+12.0%"."""
+    if fund["change"] in ("added", "cut"):
+        return f"{fund['quantity_change_pct']:+.1f}%"
+    words = {
+        "new": "New",
+        "same": "Same",
+        "possible_split_or_bonus": "Split or bonus?",
+        "quantity_unknown": "Not known",
+    }
+    return words.get(fund["change"], "-")
+
+
+def _not_searched(result):
+    """Returns one line about the funds that the tool did not search."""
+    missing = result["not_searched"]
+    parts = []
+    if missing["fund_houses"]:
+        parts.append(f"{missing['funds_of_these_houses']} funds of {len(missing['fund_houses'])} fund houses in India")
+    if result["missing"]:
+        parts.append(f"other funds of the fund houses below: {len(result['missing'])}")
+    if not missing["has_list"]:
+        parts.append("not known for India, because AMFI's list of funds is not available")
+    for place in result["coverage"]:
+        if place["country"] != core.INDIA and place["all"] and place["all"] > place["searched"]:
+            parts.append(f"{place['all'] - place['searched']} funds of {place['place']}")
+    for country in missing["countries"]:
+        parts.append(f"all funds of {country}")
+    return "; ".join(parts) or "nothing: all funds in the official lists were searched"
 
 
 def _day(date):

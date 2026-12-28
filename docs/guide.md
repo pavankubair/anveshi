@@ -133,6 +133,56 @@ anveshi compare "India:mirae asset s&p 500 top 50 etf" "Sweden:avanza usa"
 Nvidia and Microsoft. The Indian file was from August and the Swedish one from September, so Anveshi also shows a warning. To
 compare the same date, add `--month 2026-09`.
 
+### Which funds own a company?
+
+You want to know which funds own Reliance Industries.
+
+```bash
+anveshi who reliance industries
+```
+
+```text
+╭─ Reliance Industries Ltd. ───────────────────────────────────────────────────╮
+│ Owned by      146 of the 1172 funds that were searched                       │
+│ Bonds only    2 more funds: they own its bonds, not its shares               │
+│ Not opened    186 funds that mostly own other funds                          │
+│ ISIN          INE002A01018                                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Funds that own it ──────────────────────────────────────────────────────────╮
+│ FUND                                              OF THE FUND %  HOLDINGS OF │
+│ ICICI Prudential Nifty Oil & Gas ETF                      32.43  31 Aug 2026 │
+│ ICICI Prudential Nifty Infrastructure ETF                 20.05  31 Aug 2026 │
+│ ICICI Prudential Nifty50 Value 20 Index Fund              12.36  31 Aug 2026 │
+│ ICICI Prudential Nifty50 Value 20 ETF                     12.35  31 Aug 2026 │
+│ SBI Infrastructure Fund                                   11.55  31 Aug 2026 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Where Anveshi searched ─────────────────────────────────────────────────────╮
+│ FUND HOUSE OR COUNTRY                             FUNDS  OWN IT  OLDEST FILE │
+│ ICICI Prudential Mutual Fund                        140      44  31 Aug 2026 │
+│ SBI Mutual Fund                                     106      24  31 Aug 2026 │
+│ Mirae Asset Mutual Fund                              93      26  31 Aug 2026 │
+│ DSP Mutual Fund                                      84      18  31 Aug 2026 │
+│ Baroda BNP Paribas Mutual Fund                       45      19  31 Aug 2026 │
+│ JM Financial Mutual Fund                             16       6  31 Aug 2026 │
+│ Sweden                                              688       9  30 Sep 2026 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**How to read it:** Anveshi searches only the funds that are saved on your computer, so the answer has three parts:
+
+- **Funds that own it:** 32.43 means that ₹32.43 of each ₹100 in this ETF is in Reliance Industries.
+- **Where Anveshi searched:** each fund house, how many of its funds are saved, and how many of them own the company.
+- **Not searched:** on your screen, a last box names the fund houses and countries without a saved fund. Funds from there
+  can own the company too.
+
+To fill a gap, get one fund of that fund house, for example `anveshi get parag parikh flexi cap`, and ask again. Many fund
+houses have all their funds in one file, so one fund often adds all the others. The file of Sweden always has all funds.
+
+- `--searched` shows the name of each fund that was searched, and the funds of the same fund houses that are not saved.
+- **Not opened** counts funds that mostly own other funds. They can own the company through those funds.
+- If an older month of a fund is saved too, the table also shows if its manager bought or sold.
+- You can use the ISIN of the share, or a short form such as `tcs`. If several companies agree, you get a list.
+
 These are facts about the funds, not advice to keep or sell one.
 
 ## The page in your browser
@@ -200,6 +250,7 @@ The same questions work for each country:
 | What does it cost? | `anveshi about icici prudential multicap` | `anveshi about Sweden:avanza zero` | Not in the data of the SEC |
 | What did the manager buy and sell? | `anveshi changes icici prudential multicap` | `anveshi changes Sweden:avanza zero` | `anveshi changes USA:voo` |
 | Are two funds almost the same? | `anveshi compare "sbi large cap" "dsp large cap"` | `anveshi compare "Sweden:avanza zero" "Sweden:avanza sweden"` | `anveshi compare USA:voo USA:vti` |
+| Which funds own a company? | `anveshi who reliance industries` | `anveshi who sweden:apple` | `anveshi who usa:apple` |
 | What is the price? | `anveshi price niftybees` | No | No |
 
 India has a portfolio for each month. Sweden and the USA have one for each quarter, so use the months 03, 06, 09 and 12 there.
@@ -364,7 +415,7 @@ find it, write the full path, for example `/home/NAME/.local/bin/uvx`.
 
 Then ask, for example: "How much do SBI Large Cap and DSP Large Cap overlap?"
 
-Tools: `get_fund`, `about_fund`, `fund_changes`, `compare_funds`, `exchange_price`, `portfolio_lookthrough`,
+Tools: `get_fund`, `who_owns`, `about_fund`, `fund_changes`, `compare_funds`, `exchange_price`, `portfolio_lookthrough`,
 `read_fund_document`, `read_holding_statement`, `import_file`, `check_setup`.
 
 **Skill (optional).** To let Claude Code use the command instead, copy the folder `skills/anveshi` of this project into
@@ -385,6 +436,7 @@ anveshi get icici prudential multicap                                 # holdings
 anveshi about icici prudential multicap                               # NAV, expense ratio, size, benchmark, returns, risk
 anveshi changes icici prudential multicap                             # bought, added, cut, sold
 anveshi compare "icici prudential multicap" "parag parikh flexi cap"  # overlap of 2 to 5 funds or ETFs
+anveshi who reliance industries                                       # saved funds that own a company, and what was not searched
 anveshi                                                               # full screen with windows and keys
 anveshi web                                                           # the same windows as a page in your browser
 anveshi email you@example.com                                         # save the address that the SEC asks for (American funds)

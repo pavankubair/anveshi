@@ -19,6 +19,7 @@ enough for a script.
 - **Holdings and industries.** Every stock and bond in a fund, with its weight.
 - **Overlap.** How much 2 to 5 funds have in common, which stocks they share, and what each fund adds.
 - **Changes.** What the fund manager bought, added, cut and sold since the last portfolio.
+- **Owners of a company.** Which of your saved funds own Reliance or Apple, and which funds were not searched.
 - **Costs and returns.** NAV, expense ratio, size, benchmark, returns and risk, where the source gives them.
 - **Three countries.** India, Sweden and the USA. You can compare a fund of one country with a fund of another one.
 - **Three ways to use it.** A page in your browser, the terminal, and AI assistants through MCP.
@@ -70,6 +71,7 @@ anveshi get parag parikh flexi cap                         # what the fund owns
 anveshi about parag parikh flexi cap                       # cost, size, returns and risk
 anveshi changes parag parikh flexi cap                     # what the manager bought and sold
 anveshi compare "sbi large cap" "dsp large cap"            # how much two funds overlap
+anveshi who tcs                                            # which saved funds own a company
 ```
 
 To select a country, write it before the name. Capital letters do not matter: `usa:voo` is the same as `USA:voo`.
@@ -108,7 +110,7 @@ For Claude Desktop, Cursor and others, see [AI assistants](https://github.com/pa
 
 ## Status
 
-Anveshi is young. Version 0.19.0 covers India, and adds Sweden and the USA. Some fund houses in India permit
+Anveshi is young. Version 0.20.0 covers India, and adds Sweden and the USA. Some fund houses in India permit
 only people to download their files, not programs. For these, Anveshi gives you the official link, and you add the file:
 see [which ones work](https://github.com/pavankubair/anveshi/blob/main/docs/data.md#fund-houses-in-india).
 
