@@ -35,9 +35,9 @@ import anveshi
 from anveshi import cli
 from anveshi import core
 from anveshi import readers
+from anveshi import regulators
 from anveshi import sources
 from anveshi import ui
-from anveshi import usa
 from anveshi import web
 
 # -----------------------------------------------------------------------------
@@ -436,7 +436,9 @@ def test_real_values_of_an_american_document():
     head = (
         "<genInfo><seriesName>X</seriesName><repPdEnd>2026-12-31</repPdEnd><repPdDate>2026-09-30</repPdDate></genInfo>"
     )
-    p = usa.read_portfolio(f"<a xmlns='http://www.sec.gov/edgar/nport'>{head}{rows}</a>".encode())
+    p = regulators.SecRegulator(None, None).read_portfolio(
+        f"<a xmlns='http://www.sec.gov/edgar/nport'>{head}{rows}</a>".encode()
+    )
     assert p["as_of"] == "2026-09-30"  # And not the end of the fiscal year.
     assert weights(p) == {"US0010551028": 0.075605, "US00130H1059": 0.016118}  # ISINs made from the CUSIPs.
 
@@ -467,7 +469,7 @@ def test_an_older_american_portfolio(world):
     ],
 )
 def test_the_quarters_in_which_the_sec_can_have_a_portfolio(today, month, quarters):
-    assert usa.Usa(None, None, datetime.date.fromisoformat(today))._quarters(month) == quarters
+    assert regulators.SecRegulator(None, None, datetime.date.fromisoformat(today))._quarters(month) == quarters
 
 
 def test_the_index_of_the_sec(world):

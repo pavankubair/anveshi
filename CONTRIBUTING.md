@@ -33,8 +33,7 @@ Because of `-e`, the command runs straight from this folder, so `git pull` is en
 |---|---|---|
 | `core.py` | Answers each question and saves data | `Anveshi`, `Store` |
 | `sources.py` | Gets data from Indian fund houses, AMFI, NSE and BSE | `AmcSource`, `SchemeRegistry` |
-| `sweden.py` | Gets and reads the files from Finansinspektionen | `Sweden`, `read_portfolio` |
-| `usa.py` | Gets and reads the files from the SEC | `Usa`, `read_portfolio` |
+| `regulators.py` | Gets data from the authorities of other countries, one class for each | `Regulator`, `FiRegulator` |
 | `readers.py` | Reads portfolios, factsheets and statements | `PortfolioReader`, `FundDocument` |
 | `cli.py` | Commands, the full screen, the doctor and the self-test | `Command`, `FullScreen`, `Doctor` |
 | `ui.py` | The shared look, without any fund code | `UI`, `Screen` |
@@ -42,8 +41,8 @@ Because of `-e`, the command runs straight from this folder, so `git pull` is en
 | `page.html` | The browser page. It mirrors `FullScreen` in `cli.py`, so change both | `draw`, `LEFT`, `RIGHT` |
 | `mcp_server.py` | Tools for AI assistants | `get_fund` |
 
-The text at the top of each file explains how to extend it, for example with a fund house, a file layout or a command. To
-correct the page address of a fund house, edit `amcs.json`.
+The text at the top of each file explains how to extend it, for example with a fund house, a country, a file layout or a
+command. To correct the page address of a fund house, edit `amcs.json`.
 
 | Document | Who it is for |
 |---|---|

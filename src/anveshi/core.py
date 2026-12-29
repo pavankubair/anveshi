@@ -34,9 +34,8 @@ import sys
 
 import anveshi
 from anveshi import readers
+from anveshi import regulators
 from anveshi import sources
-from anveshi import sweden
-from anveshi import usa
 
 SUFFIXES = (".xlsx", ".xlsm", ".xls", ".csv", ".zip")
 MONTHS_TO_TRY = 3  # Files usually appear about ten days after the month ends.
@@ -77,7 +76,7 @@ class Anveshi:
         self.exchange = sources.Exchange(client, today)
         self.notes = []
         self.fund_list = None
-        self.countries = [sweden.Sweden(client, store), usa.Usa(client, store, today)]  # Countries other than India.
+        self.countries = [regulator(client, store, today) for regulator in regulators.REGULATORS]  # Without India.
         self.foreign_lists = {}  # Name of the country: its list of funds.
         self.refused_link = ""  # The last file that a website does not give to programs.
         self.without_date = []  # Funds in the last file that have no date, so they are not saved.
@@ -354,9 +353,11 @@ class Anveshi:
         """Adds industries that the source does not give. The Swedish files have them for many companies."""
         if any(holding["industry"] for holding in found["holdings"]):
             return
-        first = self.countries[0]
-        self.foreign_registry(first)  # This gets the file, if it is not here.
-        known = first.sectors()
+        known = {}
+        for country in self.countries:
+            if country.has_sectors:
+                self.foreign_registry(country)  # This gets the file, if it is not here.
+                known.update(country.sectors())
         for holding in found["holdings"]:
             if holding["type"] == "equity":
                 holding["industry"] = known.get(holding["isin"])
@@ -1616,8 +1617,9 @@ LARGE_INDUSTRIES = (
 
 def large_industry(name=""):
     """Returns which of the 11 groups an industry is in, or None if the tool does not know."""
-    if name in sweden.SECTORS.values():
-        return name
+    for group, _ in LARGE_INDUSTRIES:
+        if name == group:
+            return name
     for group, words in LARGE_INDUSTRIES:
         if re.search(words, name.lower()):
             return group
