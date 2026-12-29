@@ -708,7 +708,7 @@ def test_who_says_what_was_not_searched(owners):
     assert result["not_searched"] == {
         "fund_houses": ["Axis Mutual Fund"],
         "funds_of_these_houses": 2,
-        "countries": ["Sweden", "USA"],
+        "countries": ["Sweden", "USA", "Spain", "Brazil"],
         "has_list": True,
     }
     assert "old" in result["warnings"][0] and "DSP" in result["warnings"][0] and "SBI" not in result["warnings"][0]
@@ -865,6 +865,334 @@ def test_funds_of_two_countries(world):
 )
 def test_large_industries(name, group):
     assert core.large_industry(name) == group
+
+
+# -----------------------------------------------------------------------------
+# Spain and Brazil
+# -----------------------------------------------------------------------------
+
+ITAU_PN, ITAU_ON, INDITEX = "BRITUBACNPR1", "BRITUBACNOR4", "ES0148396007"
+CNMV_PAGE = "https://www.cnmv.es/Portal/Publicaciones/Descarga-Informacion-Individual?ejercicio="
+CVM_FILE = "https://dados.cvm.gov.br/dados/FI/DOC/CDA/DADOS/cda_fi_"
+
+
+def cnmv_zip(month, inditex=60, days=""):
+    """A file in the layout of CNMV: a fund with two classes, and a fund with two compartments."""
+
+    def file(kind, *funds):
+        body = "".join(
+            f"<Entidad><NumeroRegistro>{number}</NumeroRegistro>{parts}</Entidad>" for number, parts in funds
+        )
+        return f"{kind}_{month}.xml", f"<{kind}><FechaDatos>{month}</FechaDatos>{body}</{kind}>"
+
+    def part(number, content):
+        return f"<Compartimento><NumeroCompartimento>{number}</NumeroCompartimento>{content}</Compartimento>"
+
+    def named(isin, number=0):
+        return (
+            f"<Clase><NumeroClase>{number}</NumeroClase><DenominacionClase>CLASE {number}</DenominacionClase>"
+            f"<ISIN>{isin}</ISIN></Clase>"
+        )
+
+    def facts(isin, size):
+        quarters = "".join(f"<R_{n}>{{0}}</R_{n}>" for n in range(4))
+        return (
+            f"<Clase><ISIN>{isin}</ISIN><CodigoDivisa>EUR</CodigoDivisa><Patrimonio>{size}</Patrimonio>"
+            f"<ValorLiquidativo>12.5</ValorLiquidativo><Rentabilidad>{quarters.format('10.00')}</Rentabilidad>"
+            f"<RatioTotalGastos>{quarters.format('0.25')}</RatioTotalGastos></Clase>"
+        )
+
+    def holding(group, isin, name, value):
+        return (
+            f"<InversionesFinancieras><DescripcionIF>{group}</DescripcionIF><CodigoISIN>{isin}</CodigoISIN>"
+            f"<DescripcionValor>{name}</DescripcionValor><ValorMercado>{value}</ValorMercado></InversionesFinancieras>"
+        )
+
+    kind = "<VocacionInversora>Renta Variable Euro</VocacionInversora>"
+    house = "<Gestora><DenominacionGestora>GESTORA, S.A.</DenominacionGestora></Gestora>"
+    bolsa = (
+        holding("Renta Variable Cotizada", INDITEX, "ACCIONES|INDITEX  SA", inditex)
+        + holding("Deuda Publica Cotizada Mas 1 Anio", "ES0000012F76", "BONO|ESTADO ESPAÑOL|0,50|2030-04-30", 20)
+        + holding("Adquisicion Temporal Activos", "ES00000124C5", "REPO|BANCO|2,14|2026-07-01", 10)
+        + holding("Depositos", "", "DEPOSITOS|CAJA|2,15|2026-10-09", 5)
+        + holding("Renta Variable Cotizada", "", "Otra RV", 4)
+    )
+    parts = "<DenominacionCompartimento>MULTI/{}</DenominacionCompartimento>"
+    files = [
+        file(
+            "FONDREGISTRO",
+            (
+                11,
+                f"<Denominacion>BOLSA, FI</Denominacion>{part(0, named('ES0000000A01', 1) + named('ES0000000B00', 2))}{house}",
+            ),
+            (
+                12,
+                "<Denominacion>MULTI, FI</Denominacion>"
+                + part(1, parts.format("UNO") + named("ES0000000C09"))
+                + part(2, parts.format("DOS") + named("ES0000000D08")),
+            ),
+        ),
+        file(
+            "FONDTRIM",
+            (11, part(0, kind + facts("ES0000000A01", 70) + facts("ES0000000B00", 30))),
+            (12, part(1, kind + facts("ES0000000C09", 100)) + part(2, kind + facts("ES0000000D08", 0))),
+        ),
+        file(
+            "FONDCART",
+            (11, part(0, bolsa)),
+            (12, part(1, holding("IIC", "LU0115288721", "PARTICIPACIONES|ODDO", 50)) + part(2, "")),
+        ),
+        ("SOCCART_202606.xml", "<SocCart/>"),
+    ]
+    if days:
+        size = f"<PatrimonioDiario><Patrimonio_Dia1>1</Patrimonio_Dia1><Patrimonio_Dia2>{days}</Patrimonio_Dia2></PatrimonioDiario>"
+        files.append(file("FONDMENS", (11, part(0, f"<Clase>{size}</Clase>"))))
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as z:
+        for name, body in files:
+            z.writestr(name, body)
+    return data.getvalue()
+
+
+def cvm_zip(month, hidden=0, etf_file="cda_fie"):
+    """A file in the layout of CVM. MASTER owns shares, FEEDER owns MASTER, and LOOP and FEEDER own each other."""
+    day = f"{month[:4]}-{month[4:]}-{31 if month[4:] in ('08', '10', '12') else 30}"
+    master, feeder, loop, etf = "00.000.001/0001-01", "00.000.002/0001-02", "00.000.003/0001-03", "00.000.004/0001-04"
+    names = {master: "MASTER  AÇÕES FIF", feeder: "FEEDER AÇÕES FIC", loop: "LOOP FIC", etf: "ÍNDICE ETF"}
+
+    def file(name, columns, *rows):
+        lines = [";".join(["TP_FUNDO_CLASSE", "CNPJ_FUNDO_CLASSE", "DENOM_SOCIAL", "DT_COMPTC", *columns.split()])]
+        for code, *cells in rows:
+            kind = "CLASSES FIIM" if code == etf else "CLASSES - FIF"
+            lines.append(";".join([kind, code, names[code], day, *[str(cell) for cell in cells]]))
+        return f"{name}_{month}.csv", "\r\n".join(lines).encode("latin-1") + b"\r\n"
+
+    basic = "TP_APLIC TP_ATIVO QT_POS_FINAL VL_MERC_POS_FINAL "
+    rows_4 = [
+        (master, "Ações", "Ação preferencial", 10, 50, "ITUB4", "ITAUUNIBANCO PN  EJ  N1", ITAU_PN),
+        (
+            master,
+            "Ações e outros TVM cedidos em empréstimo",
+            "Ação preferencial",
+            2,
+            10,
+            "ITUB4",
+            "ITAUUNIBANCO PN  N1",
+            ITAU_PN,
+        ),
+        (master, "Ações", "Ação ordinária", 4, 20, "ITUB3", "ITAUUNIBANCO ON  N1", ITAU_ON),
+        (master, "Debêntures", "Debênture simples", 1, 10, "CSAN33", "DEB", "BRCSANDBS057"),
+        (master, "Opções - Posições lançadas", "Opção de compra", 1, 5, "ITUBA1", "ITUBA1", ""),
+    ]
+    funds = "CNPJ_FUNDO_CLASSE_COTA NM_FUNDO_CLASSE_SUBCLASSE_COTA"
+    files = [
+        file("cda_fi_PL", "VL_PATRIM_LIQ", (master, 100), (feeder, 200), (loop, 50)),
+        file(
+            "cda_fi_BLC_1",
+            f"{basic} TP_TITPUB CD_ISIN DT_VENC",
+            (master, "Operações Compromissadas", "x", 1, 16, "LFT", "BRSTNCLF1RK7", "2028-09-01"),
+        ),
+        file(
+            "cda_fi_BLC_2",
+            basic + funds,
+            (feeder, "Cotas de Fundos", "Fundo de Investimento e de Cotas", 1, 50, master, names[master]),
+            (feeder, "Cotas de Fundos", "Fundo de Investimento e de Cotas", 1, 25, loop, names[loop]),
+            (loop, "Cotas de Fundos", "Fundo de Investimento e de Cotas", 1, 50, feeder, names[feeder]),
+        ),
+        file("cda_fi_BLC_4", f"{basic} CD_ATIVO DS_ATIVO CD_ISIN", *rows_4),
+        file(
+            "cda_fi_BLC_8",
+            f"{basic} DS_ATIVO EMISSOR",
+            (master, "Valores a pagar", "Outros", "", 1, "", ""),
+            (feeder, "Disponibilidades", "Outros", "", 125, "", ""),
+        ),
+        file(
+            "cda_fi_CONFID",
+            "TP_APLIC VL_MERC_POS_FINAL DT_CONFID_APLIC",
+            *(
+                [(master, "Ações", hidden, "2027-02-28"), (master, "Disponibilidades", 9, "2027-02-28")]
+                if hidden
+                else []
+            ),
+        ),
+        file(
+            etf_file,
+            f"VL_PATRIM_LIQ {basic} CD_ATIVO DS_ATIVO CPF_CNPJ_EMISSOR EMISSOR",
+            (etf, 1000, "Ações", "Ação preferencial", 100, 900, "ITUB4", "", "", ""),
+            (etf, 1000, "Cotas de Fundos", "", 1, 100, "", "", "00000001000101", "MASTER"),
+        ),
+        ("cda_fie_CONFID_2026.txt", b""),
+    ]
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as z:
+        for name, body in files:
+            z.writestr(name, body)
+    return data.getvalue()
+
+
+@pytest.fixture
+def south(world):
+    """The pretend websites of FI and the SEC, and also of CNMV and CVM."""
+    row = '<tr><td>{0}</td><td><a target="_blank" href="/webservices/verdocumento/ver?e={0}%2f&amp;a=1"><img></a></td></tr>'
+    page = (
+        "<table><tr><th>Mes</th></tr>" + "".join(row.format(name) for name in ("Agosto", "June", "Marzo")) + "</table>"
+    )
+    files = "https://www.cnmv.es/webservices/verdocumento/ver?e="
+    world.client.pages.update({
+        f"{CNMV_PAGE}2026": page,
+        f"{files}June%2f&a=1": cnmv_zip("202606"),
+        f"{files}Marzo%2f&a=1": cnmv_zip("202603", 30),
+        f"{CVM_FILE}202611": cvm_zip("202611"),
+        f"{CVM_FILE}202610": cvm_zip("202610", etf_file="cda_fiim"),
+        f"{CVM_FILE}202608": cvm_zip("202608"),
+    })
+    return world
+
+
+def test_a_spanish_fund(south):
+    p = south.get("spain:bolsa")
+    assert p["scheme"] == "BOLSA, FI" and p["as_of"] == "2026-06-30" and p["amc"] == "GESTORA, S.A."
+    assert weights(p) == {INDITEX: 60, "ES0000012F76": 20}
+    assert [h["name"] for h in p["holdings"]] == ["INDITEX SA", "ESTADO ESPAÑOL 0.50% 2030-04-30"]
+    assert [(h["name"], h["kind"]) for h in p["other"]] == [
+        ("BANCO 2.14% 2026-07-01", "cash"),
+        ("CAJA 2.15% 2026-10-09", "cash"),
+        ("Otra RV", "unidentified"),
+    ]
+    assert "4.00% of the fund has no ISIN" in p["warnings"][0]
+    assert south.get("ES0000000B00")["scheme"] == "BOLSA, FI"  # The ISIN of a class.
+    facts = dict(south.about("es:bolsa")["facts"])
+    assert (
+        facts["CLASE 1, ES0000000A01"]
+        == "price EUR 12.5000; costs 1.00% in the last year; return +46.41% in the last year"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "short"),
+    [
+        ("BBVA BOLSA INDICE, FI", "BBVA BOLSA INDICE"),
+        ("ACCION IBEX 35 ETF, FI COTIZADO ARMONIZADO", "ACCION IBEX 35 ETF"),
+        ("ISHARES IBOVESPA CLASSE DE ÍNDICE - RESPONSABILIDADE LIMITADA", "ISHARES IBOVESPA"),
+        ("IT NOW IBOVESPA FUNDO DE ÍNDICE RESPONSABILIDADE LIMITADA", "IT NOW IBOVESPA"),
+        ("ABANCA GESTION / AGRESIVO", "ABANCA GESTION / AGRESIVO"),
+        ("Fidelity Fixed Income - Growth", "Fidelity Fixed Income - Growth"),
+        ("FI", "FI"),
+    ],
+)
+def test_words_of_the_law_are_not_necessary(name, short):
+    assert core.short_name(name) == short
+    funds = [sources.Scheme(name, country="Spain"), sources.Scheme(f"{short} EURO, FI", country="Spain")]
+    assert sources.SchemeRegistry(funds, False).find(short.lower()).name == name
+
+
+def test_spanish_compartments_and_months(south):
+    p = south.get("Spain:multi/uno")
+    assert (
+        p["scheme"] == "MULTI/UNO" and weights(p) == {"LU0115288721": 50} and "only 50% of the fund" in p["warnings"][0]
+    )
+    with pytest.raises(ValueError, match="does not have a public portfolio"):  # It has no money.
+        south.get("Spain:multi/dos")
+    with pytest.raises(ValueError, match="one for each quarter"):
+        south.get("Spain:bolsa", "2026-05")
+    with pytest.raises(ValueError, match="one for each quarter"):
+        south.get("Spain:bolsa", "2026-09")  # CNMV does not have it yet.
+    result = south.changes("Spain:bolsa")
+    assert (result["from"], result["to"]) == ("2026-03-31", "2026-06-30") and len(result["quantity_unknown"]) == 2
+    assert south.who("spain:inditex")["funds"][0]["weight_pct"] == 60
+    assert not south.who("spain:inditex")["warnings"]  # Six months old, but CNMV has nothing newer.
+
+
+def test_a_spanish_fund_with_the_wrong_size(f):
+    import_zip(f, "x.zip", cnmv_zip("202606", inditex=161))  # 200 euros of positions, and a size of 100 euros.
+    p = f.get("Spain:bolsa")
+    assert "are 200% of the size" in p["warnings"][0] and weights(p)[INDITEX] == 80.5
+
+
+def test_the_size_of_a_spanish_fund_is_in_euros(f):
+    saved, errors = import_zip(f, "x.zip", cnmv_zip("202606", days="120"))
+    assert not errors and len(saved) == 3
+    assert weights(f.get("Spain:bolsa"))[INDITEX] == 50  # 60 of 120 euros.
+
+
+def import_zip(f, name, data):
+    path = f.store.root.parent / name
+    path.write_bytes(data)
+    return f.import_paths([path])
+
+
+def test_a_brazilian_fund(south):
+    p = south.get("brazil:master acoes")
+    assert p["scheme"] == "MASTER AÇÕES FIF" and p["as_of"] == "2026-11-30"
+    assert weights(p) == {ITAU_PN: 60, ITAU_ON: 20, "BRCSANDBS057": 10}
+    assert p["holdings"][0]["name"] == "ITAUUNIBANCO PN (ITUB4)" and p["holdings"][0]["quantity"] == 12
+    other = {row["name"]: (row["kind"], row["weight_pct"]) for row in p["other"]}
+    assert other["ITUBA1"] == ("derivative", -5) and other["Valores a pagar"] == ("cash", -1) and not p["warnings"]
+    assert south.get("Brazil:00.000.001/0001-01")["scheme"] == south.get("br:00000001000101")["scheme"] == p["scheme"]
+    assert dict(south.about("brazil:master")["facts"])["Fund size"] == "BRL 0.0 million"
+
+
+def test_brazilian_funds_in_funds_are_opened(south):
+    p = south.get("brazil:feeder")
+    # 25% in MASTER directly. LOOP has 12.5%, and all its money is in FEEDER again: the tool stops there.
+    assert weights(p)[ITAU_PN] == 15 and p["holdings"][0]["quantity"] == 6
+    assert [row["weight_pct"] for row in p["other"] if row["name"].startswith("FEEDER")] == [12.5]
+    etf = south.get("brazil:indice etf")
+    assert weights(etf)[ITAU_PN] == 96 and weights(etf)[ITAU_ON] == 2  # The symbol gave the ISIN.
+    assert weights(south.get("brazil:indice etf", "2026-10")) == weights(etf)  # The old name of the file.
+    result = south.who("brazil:itauunibanco")
+    assert {fund["scheme"] for fund in result["funds"]} >= {"MASTER AÇÕES FIF", "ÍNDICE ETF"}
+    assert result["isins"] == [ITAU_ON, ITAU_PN] and not result["others"]
+
+
+def test_a_month_with_hidden_holdings_is_not_used(south):
+    south.client.pages[f"{CVM_FILE}202611"] = cvm_zip("202611", hidden=40)
+    assert south.get("brazil:master")["as_of"] == "2026-08-31"
+    assert "hides 40% of the portfolio of 2026-11, until 2027-02-28" in south.notes[-1]
+    assert south.get("brazil:feeder")["as_of"] == "2026-08-31"  # MASTER hides, so FEEDER is not complete.
+    with pytest.raises(ValueError, match="hides 40% .* for 2026-11, until 2027-02-28"):
+        south.get("brazil:master", "2026-11")
+    assert dict(south.about("brazil:master")["facts"])["Hidden by the manager"].startswith("40%")
+
+
+def test_a_brazilian_file_can_change_later(south):
+    south.get("brazil:master")
+    south.client.asked.clear()
+    brazil = south.countries[3]
+    brazil.funds.clear()
+    south.get("brazil:master")
+    assert not south.client.asked
+    brazil.today = brazil.today + datetime.timedelta(days=8)
+    south.client.pages[f"{CVM_FILE}202612"] = cvm_zip("202612")
+    assert south.get("brazil:master", "2026-11")["as_of"] == "2026-11-30"
+    assert len(south.client.asked) == 1  # A manager could hide a part, so the tool looks again.
+    del south.client.pages[f"{CVM_FILE}202611"]
+    brazil.today = brazil.today + datetime.timedelta(days=8)
+    assert south.get("brazil:master", "2026-11")["as_of"] == "2026-11-30"  # The website is down: use the saved file.
+
+
+def test_a_large_list_needs_the_country_one_time(south):
+    with pytest.raises(sources.NotFoundError, match="write the country first: Brazil:master acoes"):
+        south.find("master acoes")
+    assert not [url for url in south.client.asked if "cvm" in url]
+    south.get("brazil:master acoes")
+    assert south.find("master acoes").country == "Brazil"
+
+
+def test_damaged_files_of_spain_and_brazil(south):
+    assert "not a zip" in import_zip(south, "cda_fi_202611.zip", b"nothing")[1][0]
+    assert "does not have the positions" in import_zip(south, "cda_fi_202611.zip", zipped("a.csv", "x"))[1][0]
+    assert len(import_zip(south, "cda_fi_202611.zip", cvm_zip("202611"))[0]) == 4
+    south.client.pages[f"{CNMV_PAGE}2026"] = "<html>new page</html>"
+    south.client.pages[f"{CNMV_PAGE}2025"] = "<html>new page</html>"
+    with pytest.raises(sources.NotFoundError, match="CNMV changed its page"):
+        south.get("spain:bolsa")
+
+
+def test_a_site_can_ask_for_more_time():
+    c = sources.WebClient()
+    c._send = lambda *a, **k: types.SimpleNamespace(ok=True, status_code=200, text="User-agent: *\nCrawl-Delay: 10\n")
+    assert c.is_allowed("https://slow.test/a") and c.delays["slow.test"] == 10
 
 
 # -----------------------------------------------------------------------------
@@ -2113,7 +2441,7 @@ def test_mcp_over_stdio(f):
 
     tools, (got, choose, setup, both, who) = asyncio.run(asyncio.wait_for(go(), 60))
     assert who["status"] == "ok" and who["funds_total"] == 2 and len(who["funds"]) == 1 and "searched" not in who
-    assert who["not_searched"]["countries"] == ["Sweden", "USA"]
+    assert who["not_searched"]["countries"] == ["Sweden", "USA", "Spain", "Brazil"]
     assert set(tools) == {
         "get_fund",
         "who_owns",

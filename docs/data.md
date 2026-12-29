@@ -1,19 +1,22 @@
 # Data and method
 
-[Sources](#sources) | [Fund houses in India](#fund-houses-in-india) | [Overlap](#overlap) | [Industries](#industries) |
-[Checks](#checks) | [Limits](#limits) | [Privacy policy](#privacy-policy)
+[Sources](#sources) | [Spain and Brazil](#spain-and-brazil) | [Fund houses in India](#fund-houses-in-india) |
+[Overlap](#overlap) | [Industries](#industries) | [Checks](#checks) | [Limits](#limits) | [Privacy policy](#privacy-policy)
 
 ## Sources
 
-| | India | Sweden | USA |
+| Country | Holdings come from | New data | `about` shows |
 |---|---|---|---|
-| Holdings | Each fund house's monthly portfolio file | Finansinspektionen (FI), one file for all funds | SEC, Form N-PORT |
-| Updated | Every month, about ten days after it ends | Every quarter, about two months after it ends | Every quarter, about two months after it ends |
-| `about` | NAV, expense ratio, size, returns and risk (AMFI) | Fee, size, benchmark and risk (FI) | Only the trust and the symbols |
-| `price` | Last closing price, splits and bonus issues (NSE and BSE) | Not available | Not available |
+| India | Each fund house's monthly portfolio file | Every month, about ten days after it ends | NAV, expense ratio, size, returns and risk (AMFI) |
+| Sweden | Finansinspektionen (FI), one file for all funds | Every quarter, about two months after it ends | Fee, size, benchmark and risk |
+| USA | SEC, Form N-PORT | Every quarter, about two months after it ends | Only the trust and the symbols |
+| Spain | Comisión Nacional del Mercado de Valores (CNMV), one file for all funds | Every quarter, some months after it ends | Kind of fund, size, and the price, costs and return of each class |
+| Brazil | Comissão de Valores Mobiliários (CVM), one file for all funds | Every month, but managers can hide a part for some months | Fund number (CNPJ), kind and size |
+
+Closing prices, splits and bonus issues (`price`) come from NSE and BSE, so they are only for India.
 
 - **Your first question about a country takes longer.** For Sweden, Anveshi downloads one file with all the funds (7 MB) and
-  saves it. For the USA, it searches the fund's trust for the right document. If the trust is very large, this can take a
+  saves it. The file of Spain has some MB, and that of Brazil about 16 MB. For the USA, it searches the fund's trust for the right document. If the trust is very large, this can take a
   few minutes.
 - **If FI's file does not arrive,** download the newest one from
   [FI's own page](https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/). Then drop it on the browser page,
@@ -26,6 +29,8 @@ How each source has been tested:
 | Information | Source | Tested with |
 |---|---|---|
 | Holdings and facts, Sweden | FI, one file per quarter | The live website, and all 688 funds for the third quarter of 2026: the totals match FI's own |
+| Holdings and facts, Spain | CNMV, one file per quarter | The official file for June 2026, with 1,667 funds |
+| Holdings and facts, Brazil | CVM, one file per month | The official file for September 2026: 24,758 of about 25,500 funds are within 0.1% of their official size |
 | Holdings, USA | SEC, Form N-PORT | The live website, with VOO and VTI, and made-up files in the SEC's layout |
 | Holdings, sectors and monthly changes, India | Fund house files | 830 real portfolios from 19 fund houses; about 98% passed every check |
 | NAV, category and plans | AMFI daily file | The current file layout |
@@ -34,6 +39,33 @@ How each source has been tested:
 | Closing prices of ETFs and shares, splits, bonus issues | NSE and BSE daily files | Sample files |
 | Fund manager, load, objective and ratios | A factsheet or SID that you provide | Made-up PDFs in the usual layouts |
 | Holding statements (CSV, Excel, PDF, JSON) | Your file | Sample statements |
+
+## Spain and Brazil
+
+**Spain**
+
+- **Compartments.** Some Spanish funds have several parts, each with its own portfolio. Anveshi treats each part as a fund,
+  for example `GESCONSULT/CORTO PLAZO`.
+- **No number of shares.** CNMV publishes the value of each holding, not how many shares there are. So `changes` compares
+  weights, and cannot tell a purchase from a price rise.
+- **Not covered:** investment companies (SICAV), and foreign funds that are sold in Spain.
+- **When CNMV's own files do not agree.** For about 15 of the 1,667 funds, the holdings add up to much more than the size of the fund.
+  Anveshi warns you, and shows each holding as a part of all holdings.
+
+**Brazil**
+
+- **Hidden holdings.** A Brazilian manager may hide a part of the portfolio for some months. Anveshi gives you the newest month
+  in which nothing important is hidden, and says which month that is and why.
+- **Funds that own other funds.** Most Brazilian funds invest through another fund. Anveshi opens those funds, up to six levels
+  deep, and shows what is really inside.
+- **Money that a fund owes,** such as sold options, has a negative weight.
+- **Finding a fund.** Use its name or its number (CNPJ), such as `Brazil:10.406.511/0001-61`. The symbols of ETFs, such as BOVA11,
+  are not in CVM's file.
+- **The licence.** CVM publishes the data under the [Open Database Licence](https://opendatacommons.org/licenses/odbl/).
+
+**If a file does not arrive,** download it from [CNMV's page](https://www.cnmv.es/Portal/Publicaciones/Descarga-Informacion-Individual)
+(the file of March, June, September or December) or [CVM's page](https://dados.cvm.gov.br/dataset/fi-doc-cda) (`cda_fi_` and the
+month). Then drop it on the browser page, or run `anveshi import FILE`.
 
 ## Fund houses in India
 
@@ -125,8 +157,8 @@ An ETF that keeps its money in cash, such as LIQUIDCASE, owns no shares, so its 
 ## Industries
 
 Each country has its own list of industries. When you compare funds from two countries, Anveshi sorts them into 11 broad
-groups. The SEC does not publish industries, so for American funds they come from the Swedish files. Smaller American
-companies may have no industry.
+groups. The authorities of the USA, Spain and Brazil do not publish industries, so for those funds they come from the Swedish
+files. A company that no Swedish fund owns has no industry.
 
 ## Checks
 
@@ -165,6 +197,6 @@ questions or statistics about how you use it.
 - **Contact:** [open an issue](https://github.com/pavankubair/anveshi/issues/new). Issues are public, so do not include
   personal data.
 
-**Personal use:** the code is open source, but the data is not. It belongs to the fund houses, AMFI, the exchanges, FI and the
-SEC, and their terms apply to you. Most of them allow personal use only. Do not republish, sell or host the data for other
+**Personal use:** the code is open source, but the data is not. It belongs to the fund houses, AMFI, the exchanges and the
+authorities (FI, SEC, CNMV and CVM), and their terms apply to you. Most of them allow personal use only. Do not republish, sell or host the data for other
 people without their consent.

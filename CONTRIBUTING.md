@@ -33,7 +33,7 @@ Because of `-e`, the command runs straight from this folder, so `git pull` is en
 |---|---|---|
 | `core.py` | Answers each question and saves data | `Anveshi`, `Store` |
 | `sources.py` | Gets data from Indian fund houses, AMFI, NSE and BSE | `AmcSource`, `SchemeRegistry` |
-| `regulators.py` | Gets data from the authorities of other countries, one class for each | `Regulator`, `FiRegulator` |
+| `regulators.py` | Gets data from the authorities of other countries, one class for each | `Regulator`, `FiRegulator`, `CvmRegulator` |
 | `readers.py` | Reads portfolios, factsheets and statements | `PortfolioReader`, `FundDocument` |
 | `cli.py` | Commands, the full screen, the doctor and the self-test | `Command`, `FullScreen`, `Doctor` |
 | `ui.py` | The shared look, without any fund code | `UI`, `Screen` |
@@ -87,7 +87,7 @@ and Linux, and runs the installation boxes from `docs/install.md` on a new compu
    places) and `docs/manual/anveshi-user-guide.tex`. There, also add a line to the revision history.
 2. Make the PDF of the manual again. The first lines of the `.tex` file show the command.
 3. Merge the change into `main`.
-4. Run `gh release create v0.22.1 --generate-notes`, with the same version. `anveshi update` finds only these releases.
+4. Run `gh release create v0.23.0 --generate-notes`, with the same version. `anveshi update` finds only these releases.
 
 GitHub then publishes the version on [PyPI](https://pypi.org/project/anveshi/) and in the
 [MCP Registry](https://registry.modelcontextprotocol.io): see `.github/workflows/publish.yml`. Each version number can be used

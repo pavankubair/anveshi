@@ -189,6 +189,12 @@ PLAN_WORDS = re.compile(
     r"|[-–]\s*growth\b|[-–]\s*dividend\b(?! yield)"
 )
 OPTIONAL_WORDS = re.compile(r"\b(india|prudential|fund|mutual|scheme|the)\b", re.I)
+# What a fund is by law stands in each Spanish and Brazilian name. People leave it out.
+LEGAL_WORDS = re.compile(
+    r"\b(?:FI cotizado armonizado|FI|FIF|FIC|CIC|(?:responsabilidade|resp\.?) limitada"
+    r"|(?:fundo|classe) de [ií]ndice|(?:fundo|classe) de investimento(?: financeiro)?)\b",
+    re.I,
+)
 
 
 def key(name=""):
@@ -208,6 +214,20 @@ def plain_key(name=""):
     Not each keyboard has "å" and "ö", so these become "a" and "o".
     """
     return re.sub(r"[^a-z0-9]", "", plain_name(name).lower().replace("&", " and "))
+
+
+def without_legal_words(name=""):
+    """Returns a name without what the fund is by law: "BESTINVER BOLSA, FI" becomes "BESTINVER BOLSA"."""
+    if LEGAL_WORDS.search(name) is None:
+        return name
+    short = " ".join(LEGAL_WORDS.sub(" ", name).split())
+    short = re.sub(r"(?: [,-])+(?= |$)", "", short).strip(" ,-/")
+    return short or name
+
+
+def loose_plain_key(name=""):
+    """Returns the letters and digits of a name, without what the fund is by law."""
+    return plain_key(without_legal_words(name))
 
 
 def plain_name(name=""):

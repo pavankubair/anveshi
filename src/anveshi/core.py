@@ -214,7 +214,7 @@ class Anveshi:
         found = []
         for country in self.countries:
             try:
-                found.append((country, self._find_in(country, name)))
+                found.append((country, self._find_in(country, name, not country.is_large)))
             except sources.NotFoundError as e:
                 if e.has_several:
                     options.extend(e.options[:MAX_FOREIGN_OPTIONS])
@@ -227,11 +227,14 @@ class Anveshi:
         if options:
             raise sources.NotFoundError(f"More than one fund agrees with “{name[:80]}”. Select one.", options, True)
         missing = [note for note in self.notes if note.startswith("The list of funds,")]
+        for country in self.countries:
+            if country.is_large and not self.foreign_registry(country, False).schemes:
+                missing.append(f"To search in {country.name} too, write the country first: {country.name}:{name[:80]}")
         raise sources.NotFoundError(" ".join([str(in_india), *missing]), in_india.options)
 
-    def _find_in(self, country, name):
+    def _find_in(self, country, name, is_download_ok=True):
         """Finds a fund of one country. The names to select from have the country."""
-        registry = self.foreign_registry(country)
+        registry = self.foreign_registry(country, is_download_ok)
         if country.needs_email and not self.client.email and not registry.schemes:
             raise sources.EmailNeededError()
         if not registry.schemes:
@@ -244,7 +247,7 @@ class Anveshi:
 
     def _find_foreign_isin(self, isin):
         for country in self.countries:
-            found = self.foreign_registry(country).find_exact(isin)
+            found = self.foreign_registry(country, not country.is_large).find_exact(isin)
             if found is not None:
                 return found
         raise sources.NotFoundError(f"The tool did not find a fund with the ISIN {isin}. Give its name.")
@@ -338,10 +341,13 @@ class Anveshi:
             if found is None or found.get("country") != country.name:
                 raise
             self.notes.append(f"The tool used a saved portfolio, because a newer one was not available: {e}.")
+        self.notes.extend(country.notes)
+        country.notes.clear()
         if found is None:
             wanted = ""
             if month:
-                wanted = f" for {month}. There is one for each quarter"
+                period = {1: "month", 3: "quarter"}[country.months_between]
+                wanted = f" for {month}. There is one for each {period}"
             raise ValueError(f"{scheme.name} ({country.name}) does not have a public portfolio{wanted}.")
         self._add_industries(found)
         found["amc"] = scheme.amc
@@ -596,7 +602,8 @@ class Anveshi:
         for files in self.store.newest_files():
             if files[0].get("country", INDIA) in names:
                 funds.append(files)
-        return Owners(funds, lists, self.today).result(name)
+        days = {country.name: country.days_until_old for country in self.countries}
+        return Owners(funds, lists, self.today, days).result(name)
 
     def prepare(self, fund, month=""):
         """Makes a portfolio ready for a `Comparison`.
@@ -705,7 +712,7 @@ class Anveshi:
             readers.ParseError: The file does not have a portfolio.
         """
         for country in self.countries:
-            if country.can_read(name):
+            if country.can_read(name, data):
                 saved = country.import_file(name, data)
                 self.foreign_lists.pop(country.name, None)
                 self.store.save_list("", [], country.list_file)  # The tool makes the list again from the new file.
@@ -1379,8 +1386,8 @@ SHORT_HOUSES = {
 
 
 def short_name(name=""):
-    """Returns a name without its last word, if that word says nothing: Fund, Ltd or Limited."""
-    return re.sub(r"(?<!of)\s+(fund|ltd\.?|limited\.?)$", "", name, flags=re.I)
+    """Returns a name without the words that say nothing: Fund, Ltd or Limited at the end, and what it is by law."""
+    return re.sub(r"(?<!of)\s+(fund|ltd\.?|limited\.?)$", "", readers.without_legal_words(name), flags=re.I)
 
 
 def short_names(schemes=()):
@@ -1661,17 +1668,19 @@ class Owners:
     A company can have more than one ISIN, for example after a split. See `issuer`.
     """
 
-    def __init__(self, funds=(), lists=(), today=None):
+    def __init__(self, funds=(), lists=(), today=None, days_until_old=None):
         """Sets where to search.
 
         Args:
             funds: For each fund, its newest portfolio and, if it is saved, the one before: [[new, old], [new]].
             lists: The names of the countries, and all their funds as `sources.Scheme`.
             today: The date of the question.
+            days_until_old: For each country that is not India, how old a file can be without a newer one.
         """
         self.funds = funds
         self.lists = lists
         self.today = today
+        self.days_until_old = days_until_old or {}
         self.companies = {}  # The code from `issuer`: how often each name of the company is used.
         self.owners = {}  # The code: the funds that own its shares now.
         for files in funds:
@@ -1938,8 +1947,11 @@ class Owners:
         return missing
 
     def _warnings(self, coverage):
-        limit = (self.today - datetime.timedelta(days=DAYS_UNTIL_OLD)).isoformat()
-        old = [row["place"] for row in coverage if row["oldest"] < limit]
+        old = []
+        for row in coverage:
+            days = self.days_until_old.get(row["place"], DAYS_UNTIL_OLD)
+            if row["oldest"] < (self.today - datetime.timedelta(days=days)).isoformat():
+                old.append(row["place"])
         if not old:
             return []
         return [f"Some files are old, so the answer can be out of date: {', '.join(old)}. Get these funds again."]
@@ -1948,8 +1960,8 @@ class Owners:
 def issuer(isin=""):
     """Returns the part of an ISIN that is the same for all shares and bonds of a company.
 
-    India: INE002A01018 -> INE002A. USA and Canada: US02079K3059 -> US02079K. In other countries the ISIN does not show
-    the company, so this is the full ISIN.
+    India: INE002A01018 -> INE002A. USA and Canada: US02079K3059 -> US02079K. Brazil: BRPETRACNPR6 -> BRPETR. In other
+    countries the ISIN does not show the company, so this is the full ISIN.
     """
     if isin.startswith("IN9"):  # Shares with other rights, or not fully paid.
         isin = "INE" + isin[3:]
@@ -1957,6 +1969,8 @@ def issuer(isin=""):
         return isin[:7]
     if isin.startswith(("US", "CA")):
         return isin[:8]
+    if isin.startswith("BR"):
+        return isin[:6]
     return isin
 
 

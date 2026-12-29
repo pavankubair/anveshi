@@ -231,7 +231,7 @@ class SchemeRegistry:
         self.quiet_words = ("fund", "plan", "direct", "growth")
         if not is_india:
             self.key = readers.plain_key
-            self.loose_key = readers.plain_key
+            self.loose_key = readers.loose_plain_key
             self.quiet_words = ("fund",)
 
     def find(self, query=""):
@@ -444,6 +444,7 @@ USER_AGENT = f"anveshi/{anveshi.__version__} (personal portfolio research; https
 SEC_HOST = "www.sec.gov"
 ROBOT_NAME = "anveshi"  # The name that a robots.txt file can use for this tool.
 MAX_DOWNLOAD_BYTES = 300_000_000
+MAX_CRAWL_DELAY = 30  # Seconds.
 
 
 class WebClient:
@@ -533,6 +534,9 @@ class WebClient:
             self.robots[base] = []  # No robots.txt means that there are no rules.
             if answer.ok:
                 self.robots[base] = read_robots(answer.text)
+                pause = re.search(r"^crawl-delay:\s*(\d+)", answer.text, re.I | re.M)
+                if pause:  # Not in the standard, but some sites ask for more time between two requests.
+                    self.delays[parts.netloc] = min(MAX_CRAWL_DELAY, max(self.delay, int(pause[1])))
         path = parts.path or "/"
         if parts.query:
             path = f"{path}?{parts.query}"
@@ -558,7 +562,10 @@ class WebClient:
             kwargs["headers"] = {**kwargs.get("headers", {}), "User-Agent": f"anveshi {self.email}"}
         if host in self.down:
             raise RefusedError(self.down[host])
-        wait = self.last_request + min(self.delay, self.delays.get(host, self.delay)) - time.monotonic()
+        pause = self.delays.get(host, self.delay)
+        if not self.delay:  # In the tests.
+            pause = 0
+        wait = self.last_request + pause - time.monotonic()
         if wait > 0:
             time.sleep(wait)
         self.last_request = time.monotonic()
@@ -1086,6 +1093,8 @@ WEBSITES = {
     "AMFI, facts": AMFI_API,
     "FI, Sweden": "https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/",
     "SEC, USA": "https://www.sec.gov/files/company_tickers_mf.json",
+    "CNMV, Spain": "https://www.cnmv.es/Portal/Publicaciones/Descarga-Informacion-Individual",
+    "CVM, Brazil": "https://dados.cvm.gov.br/dataset/fi-doc-cda",
     "NSE": NSE,
     "BSE": BSE,
     "HDFC": "https://cms.hdfcfund.com/en/hdfc/api/v2/disclosures/monthfortportfolio",

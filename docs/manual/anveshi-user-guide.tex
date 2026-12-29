@@ -16,7 +16,7 @@
 % The look
 % ----------------------------------------------------------------------------------------------------------------------
 
-\newcommand{\guideversion}{0.22.1}   % The version of Anveshi. A test compares it with the program.
+\newcommand{\guideversion}{0.23.0}   % The version of Anveshi. A test compares it with the program.
 \newcommand{\guidedate}{December 2026}
 
 \usepackage[paperwidth=190mm,paperheight=250mm,inner=23mm,outer=21mm,top=25mm,bottom=22mm,headheight=16pt,headsep=8mm,
@@ -318,7 +318,7 @@
 \vspace{5mm}
 {\fontsize{20}{24}\selectfont The User Guide\par}
 \vspace{7mm}
-{\large\itshape India \enspace\textcolor{gold}{\textbullet}\enspace Sweden \enspace\textcolor{gold}{\textbullet}\enspace USA\par}
+{\large\itshape India \enspace\textcolor{gold}{\textbullet}\enspace Sweden \enspace\textcolor{gold}{\textbullet}\enspace USA \enspace\textcolor{gold}{\textbullet}\enspace Spain \enspace\textcolor{gold}{\textbullet}\enspace Brazil\par}
 \vspace{26mm}
 {\large Pavan Kubair\par}
 {\small and the Anveshi contributors\par}
@@ -341,7 +341,8 @@ Copyright 2026 The Anveshi contributors. The program and this guide are released
 file \file{LICENSE} of the project. The file \file{THIRD_PARTY_NOTICES.md} lists the work of others that Anveshi uses.
 
 \textbf{The data is not open source.} It belongs to the fund houses, the Association of Mutual Funds in India (AMFI), the
-exchanges NSE and BSE, Finansinspektionen (FI) and the U.S. Securities and Exchange Commission (SEC). Use it for personal,
+exchanges NSE and BSE, and the financial authorities of Sweden (FI),
+the USA (SEC), Spain (CNMV) and Brazil (CVM). Use it for personal,
 non-commercial purposes only. Do not republish or sell it.\index{personal use}
 
 \textbf{No advice.} Anveshi shows facts from official documents. It does not give investment advice, and it does not tell
@@ -359,6 +360,7 @@ names and marks belong to their owners.
 \head{\textbf{Version} & \textbf{Date} & \textbf{What changed in this guide}}
 0.22.0 & December 2026 & First edition.\\
 0.22.1 & December 2026 & Statements with rows that have no ISIN (Section~\ref{sec:statements}).\\
+0.23.0 & December 2026 & Funds of Spain and Brazil (Sections~\ref{sec:countries}, \ref{sec:spain} and \ref{sec:brazil}).\\
 \end{tab}
 Newest version: \url{https://github.com/pavankubair/anveshi}. This book is set in Latin Modern, with \LaTeX.
 }
@@ -547,17 +549,24 @@ AI assistant & Questions in your own words & Add Anveshi to Claude, Cursor or an
 The terminal also has a full screen with windows and keys (Chapter~\ref{ch:screen}).
 
 \section{Countries}\label{sec:countries}\index{countries}
-\begin{tab}{L{0.17}L{0.25}L{0.25}L{0.25}}
-\head{ & \textbf{India} & \textbf{Sweden} & \textbf{USA}}
-Funds & All in AMFI's list & All in FI's file: 688 funds in September 2026 & Funds and ETFs in the SEC's lists\\
-Holdings from & Each fund house & FI & SEC, Form N-PORT\\
-Published & Every month & Every quarter & Every quarter\\
-Delay & About 10 days & About 2 months & About 2 months\\
-Industries & Yes & Yes & From the Swedish files\\
-\code{about} & NAV, cost, size, returns, risk & Fee, size, benchmark, risk & Trust and symbols\\
-\code{price} & ETFs and shares & No & No\\
-Special step & Some files you download yourself & None & Your email address, once\\
+\begin{tab}{L{0.12}L{0.24}L{0.24}L{0.30}}
+\head{\textbf{Country} & \textbf{Funds} & \textbf{Holdings} & \textbf{Facts from} \code{about}}
+India & All in AMFI's list & Each month, about 10 days later & NAV, cost, size, returns, risk\\
+Sweden & All in FI's file: 688 funds in September 2026 & Each quarter, about 2 months later & Fee, size, benchmark, risk\\
+USA & Funds and ETFs in the SEC's lists & Each quarter, about 2 months later & Trust and symbols\\
+Spain & All in CNMV's file: 1,667 funds in June 2026 & Each quarter, some months later & Size, and price, costs and return of each class\\
+Brazil & All in CVM's file: more than 25,000 & Each month. Managers can hide a part for some months & Fund number, kind and size\\
 \end{tab}
+
+\Needspace{9\baselineskip}
+Three more differences:
+\begin{itemize}
+\item \textbf{Prices.} \cmdlink{price} works only for ETFs and shares of India.
+\item \textbf{Industries.} The files of India and Sweden have them. For the other countries, Anveshi uses the industry that Swedish funds
+  report for the same company.
+\item \textbf{Special steps.} You download some Indian files yourself. For American funds, you give your email address once. For Brazil,
+  you write the country before the name.
+\end{itemize}
 
 Most ETFs that are sold in Europe are registered in Ireland or Luxembourg. Their ISINs start with IE or LU, and
 Anveshi does not have them.\index{Ireland and Luxembourg}
@@ -653,7 +662,7 @@ your email address. You can also give it now:
 anveshi email you@example.com
 \end{cmd}
 Anveshi saves the address on your computer, and sends it only to \code{www.sec.gov}. To delete it, run
-\code{anveshi email --remove}. Funds from India and Sweden do not need it.
+\code{anveshi email --remove}. Funds from other countries do not need it.
 
 \Needspace{12\baselineskip}
 \section{Update}\index{update}
@@ -1116,6 +1125,8 @@ Write the country before the name, followed by a colon. Capital letters do not m
 India & \code{India:} & \code{anveshi get India:liquidcase}\\
 Sweden & \code{Sweden:} or \code{SE:} & \code{anveshi get Sweden:avanza zero}\\
 USA & \code{USA:} or \code{US:} & \code{anveshi get USA:voo}\\
+Spain & \code{Spain:} or \code{ES:} & \code{anveshi get Spain:bestinver bolsa}\\
+Brazil & \code{Brazil:} or \code{BR:} & \code{anveshi get Brazil:ishares ibovespa}\\
 \end{tab}
 This also works on the browser page, in the full screen, with \code{who}, and through an AI assistant.
 
@@ -1126,7 +1137,7 @@ Without a country, Anveshi searches in this order, and stops when it has exactly
 \item A word that is the symbol of an Indian ETF on the exchange, such as \code{NIFTYBEES}.
 \item An Indian fund with almost the same name. Small words such as \emph{fund} and \emph{plan} do not count.
 \item Indian funds whose names contain \emph{all} your words, in any order.
-\item The same in Sweden and the USA, if India has no match or several matches.
+\item The same in Sweden, the USA and Spain, if India has no match or several matches.
 \item If nothing matches, funds with a similar spelling.
 \end{enumerate}
 
@@ -1145,7 +1156,9 @@ Give more words, or copy one line from the list. Anveshi shows up to 10 names fo
 
 \begin{note}Without your email address, Anveshi cannot search American funds. A search in all countries then skips the USA and
 says so. To search only the USA, write \code{USA:} before the name.\end{note}
-\begin{note}[Tip]If a Swedish or American fund has a name like that of an Indian fund, always write its country.\end{note}
+\begin{note}Brazil has more than 25,000 funds. Anveshi downloads this list only when you write \code{Brazil:} before a name. After that, it
+also searches Brazil without the country.\end{note}
+\begin{note}[Tip]If a fund of another country has a name like that of an Indian fund, always write its country.\end{note}
 
 \section{Direct and Regular, Growth and IDCW}\index{Direct plan}\index{Regular plan}\index{Growth}\index{IDCW}
 An Indian fund has plans and options. They all own the same stocks, so \code{get}, \code{compare} and \code{changes} do not
@@ -1165,6 +1178,8 @@ Write a month as a year and two digits, for example \code{2026-09}.
 India & Every month & Anveshi tries last month, then the two months before it\\
 Sweden & 03, 06, 09 and 12 & The newest quarter that FI has published\\
 USA & Every third month. It depends on the fund & The newest portfolio in the last three quarters of documents\\
+Spain & 03, 06, 09 and 12 & The newest quarter that CNMV has published\\
+Brazil & Every month & The newest month in which the manager does not hide more than 1\% (Section~\ref{sec:brazil})\\
 \end{tab}
 If Anveshi uses an older month because the newest file was not available, a warning gives the reason.
 
@@ -1176,7 +1191,7 @@ All or part of the name & \code{reliance industries} & Companies with all these 
 A short form & \code{tcs}, \code{hdfcbank} & First letters, or the name without spaces\\
 A name with \& & \code{"l&t"} & Larsen \& Toubro\\
 The ISIN of a share & \code{INE002A01018} & Exactly this company\\
-A country and a name & \code{sweden:apple} & Searches only the funds of Sweden\\
+A country and a name & \code{sweden:apple} & Searches only the funds of this country\\
 \end{tab}
 Words such as \emph{Ltd}, \emph{Inc} and \emph{Company} do not count. If several companies match, Anveshi takes one only if it is
 clearly the most widely owned: at least five times as many funds own it. The others are then listed under \emph{Similar
@@ -1424,7 +1439,8 @@ Every source publishes on its own calendar, so the newest portfolio is always so
 \draw[ink,fill=white,line width=0.8pt] (1.9,-1.8) circle[radius=1.5mm]; \node[anchor=west,font=\footnotesize] at (2.15,-1.8) {Date of the portfolio};
 \fill[gold] (6.6,-1.8) circle[radius=1.5mm]; \node[anchor=west,font=\footnotesize] at (6.85,-1.8) {About when you can see it};
 \end{tikzpicture}
-\caption{India publishes every month, about ten days later. Sweden and the USA publish every quarter, about two months later}\label{fig:dates}
+\caption{India publishes every month, about ten days later. Sweden and the USA publish every quarter, about two months later. Spain takes some
+months longer. Brazil publishes every month (Section~\ref{sec:brazil})}\label{fig:dates}
 \end{figure}
 
 \section{India}\label{sec:india}\index{India}
@@ -1479,12 +1495,46 @@ steps:
 A trust can have many funds, so the first question can take a few minutes. Anveshi remembers what it has read, so the next question
 is faster. Corrected portfolios (Form NPORT-P/A) are not used.
 
+\section{Spain}\label{sec:spain}\index{Spain}\index{CNMV}
+The Comisión Nacional del Mercado de Valores (CNMV), the Spanish financial authority, publishes one zip file for each month. The holdings
+are only in the files of March, June, September and December. Anveshi downloads the newest one and saves it. Good to know:
+\begin{itemize}
+\item \textbf{Compartments.}\index{compartments} Some funds have several parts, each with its own portfolio. Anveshi treats each part as a
+  fund. Its name has both, for example \emph{GESCONSULT/CORTO PLAZO}.
+\item \textbf{No number of shares.} CNMV publishes only the value of each holding. So \cmdlink{changes} compares weights, and cannot tell a
+  purchase from a rise of the price.
+\item \textbf{Files that do not agree.} In June 2026, the holdings of about 15 of the 1,667 funds added up to much more than the size of
+  the fund. Anveshi then shows each holding as a part of all holdings, and a warning says so.
+\item \textbf{Not in it.} Investment companies (SICAV), and foreign funds that are sold in Spain.
+\end{itemize}
+If the download does not work, get the file from
+\href{https://www.cnmv.es/Portal/Publicaciones/Descarga-Informacion-Individual}{CNMV's page}, and run \code{anveshi import} with it.
+
+\section{Brazil}\label{sec:brazil}\index{Brazil}\index{CVM}
+The Comissão de Valores Mobiliários (CVM), the Brazilian financial authority, publishes one zip file for each month, with all funds (about
+16~MB). The data has the Open Database Licence. Good to know:
+\begin{itemize}
+\item \textbf{Hidden holdings.}\index{hidden holdings} A manager may hide a part of the portfolio for some months. CVM then publishes only
+  the total of this part. Anveshi shows the newest month in which less than 1\% is hidden, and says which month it is. If you ask for
+  a month with a hidden part, you get a message with the date until which it is hidden.
+\item \textbf{Funds in funds.} Most Brazilian funds invest through another fund. Anveshi opens these funds, up to six levels deep, so that
+  you see the shares and bonds that are really inside.
+\item \textbf{Negative weights.} What a fund owes, for example for options that it sold, has a minus sign.
+\item \textbf{Finding a fund.}\index{CNPJ} Use the name or the fund number (CNPJ), for example
+  \code{Brazil:10.406.511/0001-61}. CVM's file does not
+  have the symbols of ETFs, such as BOVA11.
+\item \textbf{Newer files.} CVM adds to a file when a hidden part becomes public. Anveshi therefore downloads a file again if yours is older
+  than a week, until it cannot change any more.
+\end{itemize}
+If the download does not work, get the file from \href{https://dados.cvm.gov.br/dataset/fi-doc-cda}{CVM's page}. Its name starts with
+\file{cda_fi_}. Do not change the name, and run \code{anveshi import} with it.
+
 \section{How Anveshi treats websites}\label{sec:polite}\index{robots.txt}
 \begin{itemize}
 \item It uses only official addresses, and only secure connections (https).
 \item It says openly which program it is.
 \item It obeys \file{robots.txt}, the file in which a website says what programs may read.
-\item It waits one second between requests. For the SEC, which allows ten requests per second, it waits 0.2 seconds.
+\item It waits one second between requests, or longer if the website asks for it, such as 10 seconds for CVM. For the SEC, which allows ten requests per second, it waits 0.2 seconds.
 \item If a website refuses, Anveshi stops and tells you. It does not pretend to be a browser, and it does not work around checks for
   robots.
 \item If a website does not answer, Anveshi does not try it again for the same question.
@@ -1605,8 +1655,8 @@ If the funds are from different countries, Anveshi first sorts the industries in
 consumer goods and services, daily goods, health care, financials, information technology, communication, utilities and real estate.
 The numbers can therefore differ from a comparison within one country.
 
-The SEC does not publish industries. For American funds, Anveshi uses the industry that Swedish funds report for the same company.
-Smaller companies may have none.
+The authorities of the USA, Spain and Brazil do not publish industries. For these funds, Anveshi uses the industry that Swedish funds
+report for the same company. A company that no Swedish fund owns has none.
 
 \section{Funds that own other funds}\label{sec:fof}\index{fund of funds}
 If more than half of a fund is in other funds, \code{compare} opens those funds first. A gold fund and the gold ETF that it owns then
@@ -1760,6 +1810,9 @@ India & Fund house, category, size in crore rupees, benchmark and risk. For each
   returns for 1, 3, 5 and 10 years. Also the returns of the benchmark.\\
 Sweden & Fund house, ISIN, size, the fee of each share class, benchmark, active risk, and the risk of the last 24 months.\\
 USA & Trust, symbols and series ID. The SEC's data does not have the fee.\\
+Spain & Fund house, kind of fund and size. For each class: its price, its costs in the last year (the sum of four quarters), and its
+  return in the last year.\\
+Brazil & Fund number (CNPJ), kind, size, and what the manager hides.\\
 \end{tab}
 \subsubsection*{Example}
 \begin{cmd}
@@ -1794,8 +1847,8 @@ anveshi about Sweden:avanza zero
 \begin{tab}{L{0.2}L{0.74}}
 \head{\textbf{Name} & \textbf{Meaning}}
 \val{FUND} & Name, ISIN or symbol.\\
-\code{--from} \val{MONTH} & The older month. Default: the portfolio before the newer one. That is one month earlier for India,
-  and three months earlier for Sweden and the USA.\\
+\code{--from} \val{MONTH} & The older month. Default: the portfolio before the newer one. That is one month earlier for India
+  and Brazil, and three months earlier for the other countries.\\
 \code{--to} \val{MONTH} & The newer month. Default: the newest.\\
 \end{tab}
 \subsubsection*{Result}
@@ -1937,6 +1990,8 @@ anveshi help compare
 \code{.xlsx}, \code{.xlsm}, \code{.xls}, \code{.csv} & Monthly portfolios of Indian fund houses. One file can have many funds\\
 \code{.zip} & The same files, packed\\
 FI's zip file & All Swedish funds of a quarter. Do not change its name: Anveshi recognises the file by it\\
+CNMV's zip file & All Spanish funds of a quarter\\
+CVM's zip file & All Brazilian funds of a month. Do not change its name\\
 \end{tab}
 Files of the type \code{.xlsb} are not supported. Save them again as \code{.xlsx}.
 \subsubsection*{Result}
@@ -2142,9 +2197,9 @@ anveshi who tcs --searched
 \end{cmd}
 \subsubsection*{Notes}
 \begin{itemize}
-\item This command does not download portfolios. To add a fund house, get one of its funds. If FI's file is saved, all Swedish
-  funds are searched.
-\item A warning appears if a file is older than 120 days.
+\item This command does not download portfolios. To add a fund house, get one of its funds. If the file of
+  Sweden or Spain is saved, all its funds are searched. For Brazil, Anveshi searches the funds that own shares themselves, about 1,200.
+\item A warning appears if a file is older than 120 days. For Spain, it is 270 days, because the data comes later.
 \end{itemize}
 \related{\cmdlink{get}, \cmdlink{changes}}
 
@@ -2164,8 +2219,10 @@ files again when you ask. Files that you downloaded yourself, and your email add
 \head{\textbf{File or folder} & \textbf{Content}}
 \file{2026-09/} & The portfolios of one month, one JSON file for each fund\\
 \file{schemes.json} & The list of Indian funds, from today or the last day you used it\\
-\file{schemes-sweden.json}, \file{schemes-usa.json} & The lists of Swedish and American funds. Anveshi gets them again after a week\\
+\file{schemes-sweden.json}, and one for each other country & The lists of funds. Anveshi gets them again after a week\\
 \file{sweden-2026Q3.zip} & FI's file for one quarter\\
+\file{spain-2026-06.zip} & CNMV's file for one quarter\\
+\file{brazil-2026-09.zip} & CVM's file for one month\\
 \file{sectors-sweden.json} & The industry of each company, from FI's file\\
 \file{documents-usa-2026Q4.json} & The numbers of all American portfolios of one quarter\\
 \file{headers-usa.json} & Which American document belongs to which fund\\
@@ -2274,8 +2331,11 @@ The tool did not get the file from \textit{fund house}. & The next line gives th
 \textit{website} could not be reached & Check your internet connection. Try without a VPN\\
 A newer file was not available & Anveshi used an older month. The text gives the reason. You can import the newer file yourself\\
 The SEC of the USA gives data only to programs that send a contact email address. & Run \code{anveshi email} with your address\\
-\textit{fund} does not have a public portfolio for \textit{month}. & Sweden and the USA publish once a quarter
+\textit{fund} does not have a public portfolio for \textit{month}. & Sweden, the USA and Spain publish once a quarter
   (Section~\ref{sec:months})\\
+The manager hides \textit{40}\% of the portfolio of \textit{month} & Brazil. Anveshi shows a complete portfolio of an earlier month
+  (Section~\ref{sec:brazil})\\
+To search in Brazil too, write the country first & Write \code{Brazil:} before the name\\
 \end{longtab}
 \subsubsection*{Reading a file}
 \begin{longtab}{L{0.45}L{0.49}}
@@ -2370,9 +2430,9 @@ Commands that use fund data also have \code{tool_notes}, a list of messages, and
 \subsubsection*{A portfolio (\code{get})}
 \begin{tab}{L{0.27}L{0.67}}
 \head{\textbf{Field} & \textbf{Meaning}}
-\code{scheme}, \code{amc} & Name of the fund and of its fund house\\
+\code{scheme}, \code{amc} & Name of the fund and of its fund house. Empty for Brazil\\
 \code{category} & Category in AMFI's list. Empty for other countries\\
-\code{country} & \code{Sweden} or \code{USA}. Not present for India\\
+\code{country} & For example \code{Sweden}. Not present for India\\
 \code{as_of} & Date of the portfolio\\
 \code{holdings} & List, the largest weight first (see the next table)\\
 \code{other} & Cash, derivatives and rows without an ISIN: \code{name}, \code{kind}, \code{weight_pct}\\
@@ -2381,6 +2441,7 @@ Commands that use fund data also have \code{tool_notes}, a list of messages, and
 \code{sectors} & List of \code{industry} and \code{weight_pct}\\
 \code{warnings} & Tests that did not pass. Empty if all is well\\
 \code{source}, \code{source_url} & Who published the data, and where\\
+\code{hidden_pct}, \code{hidden_until} & Only for Brazil: what the manager hides, in per cent, and until which date\\
 \end{tab}
 
 \subsubsection*{One holding}
@@ -2389,7 +2450,7 @@ Commands that use fund data also have \code{tool_notes}, a list of messages, and
 \code{isin}, \code{name} & Code and name of the security\\
 \code{industry} & Industry, or \code{null}. For bonds in Indian files, this is often the rating\\
 \code{type} & \code{equity}, \code{debt}, \code{fund} or \code{reit/invit}\\
-\code{quantity}, \code{value} & As in the source. Indian files usually give the value in lakh rupees; FI gives it in kronor\\
+\code{quantity}, \code{value} & As in the source. Indian files usually give the value in lakh rupees; the others use their own currency\\
 \code{weight_pct} & Part of the fund, in per cent\\
 \end{tab}
 
@@ -2585,7 +2646,10 @@ AUM & Assets under management: the size of a fund\\
 Benchmark & The index with which a fund compares itself\\
 Bonus issue & A company gives its owners free extra shares\\
 CAS & Consolidated account statement: one statement of all your Indian funds\\
+CNMV & Comisión Nacional del Mercado de Valores, the Spanish financial authority\\
+CNPJ & The number of a company or a fund in Brazil\\
 Crore, lakh & 1 crore = 10 million. 1 lakh = 100,000\\
+CVM & Comissão de Valores Mobiliários, the Brazilian financial authority\\
 Derivative & A contract, such as a future or an option, whose value depends on something else\\
 Direct plan & The plan without a distributor. It costs less than the Regular plan\\
 ETF & Exchange-traded fund: a fund that you buy and sell on the exchange, like a share\\
@@ -2645,6 +2709,8 @@ What does the factsheet say? & \code{anveshi read factsheet.pdf}\\
 \code{India:} & Every month\\
 \code{Sweden:} & 03, 06, 09, 12\\
 \code{USA:} & Every quarter\\
+\code{Spain:} & 03, 06, 09, 12\\
+\code{Brazil:} & Every month\\
 \end{tab}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.48\linewidth}
@@ -2687,7 +2753,7 @@ What does the factsheet say? & \code{anveshi read factsheet.pdf}\\
 \node[anchor=north west,text=white,inner sep=0,text width=140mm] at ([xshift=23mm,yshift=-106mm]current page.north west)
   {\fontsize{11.5}{17}\selectfont\textcolor{gold}{\bfseries This guide shows you how to}
   \begin{itemize}[itemsep=4pt,topsep=6pt]
-  \item see every holding of a fund, in India, Sweden and the USA
+  \item see every holding of a fund, in India, Sweden, the USA, Spain and Brazil
   \item measure how much your funds overlap
   \item follow what a fund manager buys and sells
   \item find the funds that own a company

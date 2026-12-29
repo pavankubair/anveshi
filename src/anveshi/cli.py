@@ -105,7 +105,7 @@ class GetCommand(Command):
         self.ui.facts(
             result["scheme"],
             [
-                ["Fund house", result["amc"]],
+                ["Fund house", result["amc"] or "not in the file"],
                 ["Country", result.get("country", "India")],
                 ["Date", result["as_of"]],
                 ["Holdings", len(result["holdings"])],
@@ -157,7 +157,7 @@ class AboutCommand(Command):
         self.ui.facts(
             result["scheme"],
             [
-                ["Fund house", result["amc"]],
+                ["Fund house", result["amc"] or "not in the file"],
                 ["Category", result["category"]],
                 ["Fund size", size],
                 ["Benchmark", result["benchmark"] or "not available"],
@@ -410,7 +410,7 @@ class WhoCommand(Command):
         if result["bonds_only"]:
             rows.append(["Bonds only", f"{result['bonds_only']} more funds: they own its bonds, not its shares"])
         if result["funds_of_funds"]:
-            rows.append(["Not opened", f"{result['funds_of_funds']} funds that mostly own other funds"])
+            rows.append(["Not opened", f"{result['funds_of_funds']} that mostly own other funds"])
         rows.append(["Not searched", _not_searched(result)])
         rows.append(["ISIN", ", ".join(result["isins"]) or "not in these funds now"])
         self.ui.facts(result["company"], rows)
@@ -898,6 +898,8 @@ class HelpCommand(Command):
                 ["India", "anveshi get India:liquidcase"],
                 ["Sweden", "anveshi get Sweden:avanza zero"],
                 ["USA", "anveshi get USA:voo"],
+                ["Spain", "anveshi get Spain:bestinver bolsa"],
+                ["Brazil", "anveshi get Brazil:ishares ibovespa"],
                 ["Compare", 'anveshi compare "icici multicap" "parag parikh flexi cap"'],
                 ["Full screen", "anveshi"],
                 ["In the browser", "anveshi web"],
@@ -1640,6 +1642,8 @@ class SelfTest:
         self._test("Sweden, Avanza Zero", self._holdings, "Avanza Zero")
         self._test("USA by its symbol, VOO", self._holdings, "usa: voo")
         self._test("USA and Sweden, overlap", self._two_countries)
+        self._test("Spain, Bestinver Bolsa", self._holdings, "Spain:bestinver bolsa")
+        self._test("Brazil, iShares Ibovespa", self._holdings, "Brazil:ishares ibovespa")
         counts = ", ".join(f"{k} {v}" for k, v in self.counts.items())
         self._write(f"{counts} (MANUAL: the website does not permit automatic downloads)")
         self.report.write_text("\n".join(self.lines) + "\n", "utf-8")

@@ -18,6 +18,8 @@ Type part of the name. You can also use an ISIN or an ETF's symbol. Capital lett
 anveshi get India:liquidcase
 anveshi get Sweden:avanza zero
 anveshi get USA:voo
+anveshi get Spain:bestinver bolsa
+anveshi get Brazil:ishares ibovespa
 ```
 
 This works with every command, on the browser page and in the full screen. When you use `compare`, put names that contain
@@ -25,8 +27,8 @@ spaces in quotation marks: `anveshi compare "Sweden:avanza usa" USA:voo`. You ca
 the same country or from different ones.
 
 **If you leave the country out,** Anveshi looks in India first. If exactly one Indian fund matches, you get it straight away.
-Otherwise, Anveshi also looks in Sweden and the USA. If several funds match, you get a list with the country of each one. Pick
-a fund from the list, or type its full name:
+Otherwise, Anveshi also looks in Sweden, the USA and Spain. If several funds match, you get a list with the country of each
+one. Pick a fund from the list, or type its full name:
 
 ```text
 ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
@@ -34,6 +36,9 @@ ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
 - Länsförsäkringar Global Index (Sweden)
 - Handelsbanken Global Index Core (Sweden)
 ```
+
+**For Brazil, always write the country the first time.** Its list has more than 25,000 funds, so Anveshi downloads it only when
+you ask for it. After that, the list is on your computer, and names without a country work too.
 
 ## Examples
 
@@ -138,6 +143,44 @@ anveshi compare "India:mirae asset s&p 500 top 50 etf" "Sweden:avanza usa"
 Nvidia and Microsoft. The Indian file was from August and the Swedish one from September, so Anveshi also shows a warning.
 To compare the same date, add `--month 2026-09`.
 
+### Spain: what is the difference between two funds that follow the same index?
+
+BBVA Bolsa Índice and ING Direct Fondo Naranja Ibex 35 both follow the Ibex 35, the index of the largest Spanish companies.
+
+```bash
+anveshi compare "Spain:bbva bolsa indice" "Spain:ing direct fondo naranja ibex 35"
+```
+
+```text
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      █████████████████████████████░ 96%                          │
+│ Same industries  █████████████████████████████░ 95%                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**How to read it.** The two funds are almost the same: 96% of the money is in the same stocks. So the difference is in what you
+pay. `anveshi about "Spain:bbva bolsa indice"` shows costs of 1.14% in the last year, and the ING fund shows 1.10%.
+
+### Brazil: what is in an Ibovespa ETF?
+
+```bash
+anveshi --top 5 get Brazil:ishares ibovespa
+```
+
+```text
+╭─ Holdings ───────────────────────────────────────────────────────────────────╮
+│ HOLDING                                                 INDUSTRY    WEIGHT % │
+│ VALE ON (VALE3)                                                         9.69 │
+│ ITAUUNIBANCO PN (ITUB4)                                 Financials      8.89 │
+│ PETROBRAS PN (PETR4)                                                    8.15 │
+│ PETROBRAS ON (PETR3)                                                    4.95 │
+│ AXIA ENERGIA ON (AXIA3)                                 Utilities       4.74 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**How to read it.** R$9.69 of every R$100 is in the mining company Vale. Petrobras is there twice, because it has two kinds of
+shares: together they are 13.10%. A company without an industry is one that no Swedish fund reports.
+
 ### Which funds own a company?
 
 You want to know which funds own Reliance Industries.
@@ -181,8 +224,8 @@ anveshi who reliance industries
   may own the company too.
 
 To fill a gap, get one fund from that fund house, for example `anveshi get parag parikh flexi cap`, and ask again. Many fund
-houses publish all their funds in one file, so getting one fund often adds the rest. The Swedish file always includes every
-fund.
+houses publish all their funds in one file, so getting one fund often adds the rest. The files of Sweden and Spain always
+include every fund. For Brazil, Anveshi searches the funds that own shares themselves, about 1,200 of the 25,000.
 
 - Add `--searched` to see the name of every fund that was searched, and which funds from the same fund houses are missing.
 - **Not opened** counts funds that mostly invest in other funds. They may own the company through those funds.
@@ -260,8 +303,11 @@ You can ask the same questions in each country:
 | Which funds own a company? | `anveshi who reliance industries` | `anveshi who sweden:apple` | `anveshi who usa:apple` |
 | What is the price? | `anveshi price niftybees` | Not available | Not available |
 
-India publishes a portfolio every month. Sweden and the USA publish one every quarter, so use the months 03, 06, 09 and 12
-there. To compare funds from two countries, write for example `anveshi compare "Sweden:avanza usa" USA:voo`.
+The same commands work for Spain and Brazil, for example `anveshi changes "Brazil:ishares ibovespa"`. For Spain, `about` shows
+the size, the price, the costs and the return. For Brazil, it shows the size.
+
+India and Brazil publish a portfolio every month. Sweden, the USA and Spain publish one every quarter, so use the months 03, 06,
+09 and 12 there. To compare funds from two countries, write for example `anveshi compare "Sweden:avanza usa" USA:voo`.
 
 For a Swedish fund, `anveshi about avanza zero` shows:
 

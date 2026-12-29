@@ -1,6 +1,6 @@
 ---
 name: anveshi
-description: Official facts on mutual funds and ETFs of India, Sweden and the USA. Use when the user asks what is inside a fund, if two funds overlap or are almost the same, what a fund manager bought or sold, which funds own a company, or about the NAV, expense ratio, returns, risk or closing price of a fund or ETF.
+description: Official facts on mutual funds and ETFs of India, Sweden, the USA, Spain and Brazil. Use when the user asks what is inside a fund, if two funds overlap or are almost the same, what a fund manager bought or sold, which funds own a company, or about the NAV, expense ratio, returns, risk or closing price of a fund or ETF.
 ---
 
 # Anveshi: Find your fund
@@ -27,7 +27,7 @@ For details that are not here, such as an option, a message, a JSON field or how
 
 - **Several funds match the name:** let the user choose. Do not guess.
 - **Direct or Regular not given:** show both plans. Holdings are the same for both.
-- **Sweden and the USA:** the same commands. Write the country before the name, for example `get USA:voo` or `get "Sweden:avanza zero"`. Their portfolios are quarterly, not monthly. If several funds match, the tool adds the country to each name, for example `Avanza Zero (Sweden)`: use that name exactly as it is. Funds of different countries can be compared. For American funds, the SEC requires the user's email address. If the tool says so, the user runs `anveshi email ADDRESS`: do not use an address that the user did not give for this. Give the date of each fund, the source and the warnings.
+- **Sweden, the USA, Spain and Brazil:** the same commands. Write the country before the name, for example `get USA:voo` or `get "Spain:bestinver bolsa"`. Brazil always needs it, and its ETFs are found by name or CNPJ, not by a symbol such as BOVA11. Portfolios are quarterly, but monthly for Brazil. A Brazilian manager can hide a part for some months: the tool then uses an older month and says so in `tool_notes`. Tell the user. If several funds match, the tool adds the country to each name, for example `Avanza Zero (Sweden)`: use that name exactly as it is. Funds of different countries can be compared. For American funds, the SEC requires the user's email address. If the tool says so, the user runs `anveshi email ADDRESS`: do not use an address that the user did not give for this. Give the date of each fund, the source and the warnings.
 - **Who owns a company:** `who` searches only the funds that are saved on this computer. Always say how many funds were searched, which fund houses (`coverage`), and what was not searched (`not_searched`, `missing`, `funds_of_funds`). Do not say that no other fund owns the company.
 - **Fund manager:** not in `about`. If the user has the factsheet or SID, use `read`. If not, say that you do not have it.
 - **Overlap:** give the percentage of each pair, and the data date of each fund. `new_pct` is the part of a fund that no other fund here has. `same_industries_pct` shows if two funds make the same bet with different shares. Do not call it good or bad: what is normal depends on the category.
