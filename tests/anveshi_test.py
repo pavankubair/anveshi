@@ -4,6 +4,7 @@
 
 import ast
 import asyncio
+import base64
 import contextlib
 import datetime
 import http.server
@@ -34,6 +35,7 @@ import requests
 import anveshi
 from anveshi import cli
 from anveshi import core
+from anveshi import document
 from anveshi import readers
 from anveshi import regulators
 from anveshi import sources
@@ -2451,6 +2453,7 @@ def test_mcp_over_stdio(f):
         "import_file",
         "what_anveshi_can_do",
         "about_fund",
+        "make_comparison_document",
         "exchange_price",
         "read_holding_statement",
         "read_fund_document",
@@ -2466,7 +2469,7 @@ def test_mcp_over_stdio(f):
         # An assistant selects a tool by these texts, and the directory of Claude refuses a tool without them.
         hints = tool_.annotations.model_dump(by_alias=True)
         assert tool_.title and hints["destructiveHint"] is False, name
-        assert hints["readOnlyHint"] is (name != "import_file"), name
+        assert hints["readOnlyHint"] is (name not in ("import_file", "make_comparison_document")), name
         assert "Use this" in tool_.description and len(tool_.description) < 2000, name
 
 
@@ -3860,3 +3863,307 @@ def test_the_page_and_the_screen_have_the_same_words():
         assert words in page and words in screen
     for words in ("Why do they overlap? Industry %", "In both %", "shared industries", "Split or bonus?", "Quantity %"):
         assert words in page and words in screen
+
+
+# -----------------------------------------------------------------------------
+# The document that compares two funds
+# -----------------------------------------------------------------------------
+
+NAV_HEAD = "Scheme Code;Scheme Name;ISIN Div Payout/ISIN Growth;ISIN Div Reinvestment;Net Asset Value;"
+
+
+class AmfiNavs(Web):
+    """A pretend AMFI with NAVs since 2020. The Flexi Cap grows by 1% each month, and the Large Cap moves up and down."""
+
+    days = ()
+    last_year = 2026
+
+    def nav(self, isin, day):
+        months = (day.year - 2020) * 12 + day.month
+        if day.year < 2020:
+            return None
+        if isin == "INF000A01011":
+            return 10 * 1.01**months
+        return 10 * 1.01**months * (1 + 0.02 * (months % 2))
+
+    def request(self, method, url, params=None, **kw):
+        if url == sources.AMFI_SCHEMES:
+            self.asked.append(url)
+            body = (
+                "AMC,Scheme Name,Scheme Minimum Amount,Launch Date, Closure Date,ISIN Div Payout/ ISIN Growth\n"
+                'Example,Example Flexi Cap Fund - Direct,"5000",01-Jan-2020,,INF000A01011\n'
+            )
+            return type("R", (), {"text": body})
+        if url != sources.AMFI_NAV_HISTORY:
+            return super().request(method, url, **kw)
+        self.asked.append(url)
+        day = datetime.datetime.strptime(params["todt"], "%d-%b-%Y").date()
+        self.days = (*self.days, day)
+        lines = [f"{NAV_HEAD}Repurchase Price;Sale Price;Date"]
+        for isin in ("INF000A01011", "INF000B01019"):
+            nav = self.nav(isin, day)
+            if nav:
+                lines.append(f"1;Example;{isin};-;{nav};;;{day:%d-%b-%Y}")
+        return type("R", (), {"text": "\n".join(lines)})
+
+
+LARGE_FACTSHEET = [
+    "Example Large Cap Fund\nFund Manager: Ms. Asha Rao   Managing Since: April 2024   Total Experience: Over 18 years\n"
+    "Benchmark: Nifty 100 TRI\nBase Expense Ratio : Other : 1.13% p. a. Direct : 0.71% p. a.\n"
+    "Exit Load: 1% within 30 days\nBeta   0.90\nSharpe Ratio   0.56\nData as on 30/11/2026\n"
+    "Scheme Performance (%)               1 Year    3 Years    5 Years    Since Inception\n"
+    "Example Large Cap Fund - Regular     -0.16      12.12      11.51      13.94\n"
+    "Nifty 100 TRI (Benchmark)             1.97      10.73       8.97      10.92\n"
+]
+
+
+@pytest.fixture
+def amfi(f):
+    f.client = AmfiNavs({})
+    for scheme in f.fund_list.schemes:
+        scheme.plans = [{"isins": scheme.isins, "plan": "Regular", "option": "Growth", "nav": 1, "date": "2026-11-30"}]
+    f.store.write("fund-houses.json", {"Example Mutual Fund": "99"})
+    return f
+
+
+def sections(content):
+    """Returns {title: section} of a document."""
+    found = {}
+    for part in content["parts"]:
+        for section in part["sections"]:
+            found[section["title"]] = section
+    return found
+
+
+def analysis(f, *names, files=(), is_quick=False):
+    """Returns the content of a document, as plain data."""
+    kept = []
+    write = document.write
+    document.write = lambda content: kept.append(content) or b"%PDF"
+    try:
+        f.document(list(names), files=files, is_quick=is_quick)
+    finally:
+        document.write = write
+    return kept[0]
+
+
+def test_navs_in_the_two_layouts_of_amfi(f):
+    day = datetime.date(2026, 8, 31)
+    old = f"{NAV_HEAD}Repurchase Price;Sale Price;Date\n1;x;INF000A01011;-;108.66;107;109;31-Aug-2026\n"
+    new = f"{NAV_HEAD}Date\n1;x;INF000A01011;-;108.66;31-Aug-2026\n1;x;INF000A01011;-;108;28-Aug-2026\n"
+    for body in (old, new):
+        assert sources.navs_near(Web({sources.AMFI_NAV_HISTORY: body}), "", day) == {"INF000A01011": 108.66}
+
+
+def test_the_nav_history_is_asked_one_time(amfi):
+    scheme = amfi.find("example flexi")
+    days = [datetime.date(2026, month, 28) for month in range(1, 12)]
+    messages = []
+    history = sources.NavHistory(amfi.client, amfi.store, messages.append)
+    navs = history.of(scheme, days)
+    assert len(navs["INF000A01011"]) == 11 and len(amfi.client.days) == 11 and "the first time" in messages[0].lower()
+    assert history.of(scheme, days) == navs and len(amfi.client.days) == 11
+    assert history.start_of(scheme) == {"start": "2020-01-01", "minimum": "5000"}
+
+
+def test_the_nav_history_continues_after_a_gap_and_stops_before_the_fund_started(amfi):
+    days = [datetime.date(year, 3, 31) for year in range(2026, 2005, -1)]
+    navs = sources.NavHistory(amfi.client, amfi.store).of(amfi.find("example flexi"), days)
+    assert len(navs["INF000A01011"]) == 7 and len(amfi.client.days) == 10  # It stops after three days without NAVs.
+
+
+def test_the_nav_history_keeps_what_it_has_if_amfi_stops(amfi, monkeypatch):
+    scheme = amfi.find("example flexi")
+    history = sources.NavHistory(amfi.client, amfi.store)
+    first = [datetime.date(2026, 11, 30)]
+    assert history.of(scheme, first)
+    amfi.client = history.client = Web({})
+    assert list(history.of(scheme, [*first, datetime.date(2025, 11, 30)])["INF000A01011"]) == ["2026-11-30"]
+    with pytest.raises(sources.RefusedError):
+        history.of(scheme, [datetime.date(2024, 11, 30)])
+
+
+def test_the_last_digits_of_a_number_do_not_change_the_document():
+    assert document.rounded({"a": [0.1 + 0.2, (1.0000000001, "x")], "b": None}) == {"a": [0.3, [1.0, "x"]], "b": None}
+
+
+def test_growth_sip_and_fall():
+    levels = {document.before("2026-12", count): 100 * 1.01 ** (36 - count) for count in range(37)}
+    assert document.yearly_growth(levels, "2026-12", 3) == pytest.approx(100 * (1.01**12 - 1))
+    assert document.yearly_growth(levels, "2026-12", 5) is None
+    invested, value, rate = document.sip(levels, "2026-12", 1, 1000)
+    assert invested == 12000 and rate == pytest.approx(100 * (1.01**12 - 1), abs=0.001)
+    assert value == pytest.approx(sum(1000 * 1.01**age for age in range(1, 13)))
+    assert document.drawdown({"1": 100, "2": 120, "3": 90, "4": 110}, ["1", "2", "3", "4"]) == pytest.approx(-25)
+
+
+def test_a_split_does_not_look_like_a_loss():
+    levels = {"2026-01": 1000, "2026-02": 1010, "2026-03": 101.5, "2026-04": 102}
+    assert document.without_splits(levels) == {"2026-03": 101.5, "2026-04": 102}
+
+
+@pytest.mark.parametrize(
+    "value, names",
+    [
+        ("Sankaran Naren (Managing this fund since Feb 2026 & overall 36 years of experience)", ["Sankaran Naren"]),
+        ("Mr. Saurabh Pant Managing Since: April 2024 Total Experience: Over 18 years", ["Saurabh Pant"]),
+        ("", []),
+    ],
+)
+def test_names_of_managers(value, names):
+    assert [manager["name"] for manager in document.read_managers(value)] == names
+
+
+def test_a_document_has_all_parts(amfi, pdf):
+    file, _ = pdf(LARGE_FACTSHEET)
+    found = sections(analysis(amfi, "example flexi", "example large", files=[file]))
+    for title in (
+        "Annualised Performance",
+        "Growth of a Hypothetical Investment",
+        "Systematic Investment Performance",
+        "Risk Statistics and Risk-Adjusted Performance",
+        "Fees and Expenses",
+        "Portfolio Management",
+        "Portfolio Overlap Analysis",
+        "Data Sources and Verification",
+    ):
+        assert title in found, sorted(found)
+    text = json.dumps(found, ensure_ascii=False)
+    assert "12.68" in text  # 1% each month is 12.68% each year.
+    assert "Asha Rao" in text and "−0.16" in text and "1.13%" in text and "Nifty 100 TRI" in text
+
+
+def test_a_document_without_navs_says_why(f):
+    found = sections(analysis(f, "example flexi", "example large"))
+    assert "Growth of a Hypothetical Investment" not in found and "Portfolio Overlap Analysis" in found
+    assert any("the performance from NAVs is not in the document" in note for note in f.notes)
+    f.client.asked.clear()
+    analysis(f, "example flexi", "example large", is_quick=True)
+    assert sources.AMFI_NAV_HISTORY not in f.client.asked
+
+
+def test_the_document_is_a_pdf_and_always_the_same(amfi):
+    first = amfi.document(["example flexi", "example large"])
+    second = amfi.document(["example flexi", "example large"])
+    assert (
+        first["pdf"].startswith(b"%PDF") and first["pdf"] == second["pdf"] and first["code"].startswith("ANV-2026-11-")
+    )
+    assert re.fullmatch(r"[a-z0-9-]+\.pdf", first["file"])
+    text = " ".join(readers.read_pdf_pages(first["pdf"]))
+    assert "Comparative Fund Analysis" in text and "Example Flexi Cap Fund" in text and "For personal use" in text
+
+
+def test_a_document_about_funds_of_two_countries(south):
+    result = south.document(["sweden:test sverige", "USA:big"])
+    text = " ".join(readers.read_pdf_pages(result["pdf"]))
+    assert result["funds"] == ["Test Sverige", "Big 500 Index Fund"]
+    assert "Sweden" in text and "USA" in text and "Apple" in text
+    for other in ("spain:bolsa", "brazil:feeder", "example flexi"):
+        assert south.document(["USA:big", other])["pdf"].startswith(b"%PDF"), other
+
+
+@pytest.mark.parametrize("names", [["example flexi"], ["example flexi", "example flexi"], ["example flexi"] * 3])
+def test_a_document_needs_two_different_funds(f, names):
+    with pytest.raises(ValueError, match="two funds|same fund"):
+        f.document(names)
+
+
+def test_a_factsheet_of_another_fund_is_not_used(amfi, pdf):
+    file, _ = pdf(["Other Small Cap Fund\nBenchmark: BSE 250 TRI\nBeta 0.5\n"])
+    amfi.document(["example flexi", "example large"], files=[file], is_quick=True)
+    assert any("is not about these two funds" in note for note in amfi.notes)
+
+
+def test_numbers_of_the_swedish_authority(world):
+    country = world.countries[0]
+    found = country.details(world.find("sweden:test sverige"), "2026-09")
+    assert found["currency"] == "SEK" and found["size"] == 1000 and found["isin"] == "SE0000000019"
+
+
+def test_the_return_of_an_american_fund(world):
+    returns = (
+        "<returnInfo><monthlyTotReturns><monthlyTotReturn rtn1='1.0' rtn2='2.0' rtn3='-1.0' classId='C000000002'/>"
+    )
+    body = NPORT.replace("</genInfo>", f"</genInfo>{returns}</monthlyTotReturns></returnInfo>")
+    pages = world.client.pages
+    pages[f"{SEC_FILES}/000000003626000002/primary_doc.xml"] = body.encode()
+    country = next(country for country in world.countries if country.name == "USA")
+    found = country.details(world.find("USA:big"), "2026-09")
+    assert found["returns"] == {"3m": round(100 * (1.01 * 1.02 * 0.99 - 1), 2)}
+
+
+def test_numbers_of_the_spanish_authority(south):
+    country = next(country for country in south.countries if country.name == "Spain")
+    found = country.details(south.find("spain:bolsa"), "2026-06")
+    assert found["fees"] == [["Total expense ratio, last four quarters", 1.0]]
+    assert found["returns"]["1y"] == 46.41 and found["navs"]["2026-06-30"] == 12.5
+
+
+def test_the_price_of_a_brazilian_unit(south):
+    code = "00.000.001/0001-01"
+    lines = ["TP_FUNDO_CLASSE;CNPJ_FUNDO_CLASSE;ID_SUBCLASSE;DT_COMPTC;VL_TOTAL;VL_QUOTA"]
+    lines += [
+        f"CLASSES - FIF;{code};;2026-11-{day};1;{price}" for day, price in ((27, "1.5"), (30, "1.6"), (28, "1.4"))
+    ]
+    old = [lines[0], f"CLASSES - FIF;{code};;2025-11-28;1;1.28"]
+    country = next(country for country in south.countries if country.name == "Brazil")
+    for month, body in (("202611", lines), ("202511", old)):
+        address = country.prices_address.replace("{month}", month)
+        south.client.pages[address] = zipped("inf.csv", "\n".join(body))
+    assert country.details(south.find("brazil:master"), "2026-11")["navs"] == {"2026-11-30": 1.6, "2025-11-28": 1.28}
+    with pytest.raises(sources.RefusedError, match="changed its file"):
+        country.read_last_price(b"no zip", code)
+
+
+def test_the_terminal_saves_the_document(amfi, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(core, "Anveshi", lambda store: amfi)
+    monkeypatch.chdir(tmp_path)
+    data = ["--data", str(amfi.store.root)]
+    assert cli.main([*data, "compare", "example flexi", "example large", "--pdf", "--quick"]) == 0
+    assert "The document is ready" in capsys.readouterr().out and len(list(tmp_path.glob("comparative*.pdf"))) == 1
+    command = [*data, "--json", "compare", "example flexi", "example large", "--pdf", "a.pdf", "--quick"]
+    assert cli.main(command) == 0
+    assert json.loads(capsys.readouterr().out)["file"] == str(tmp_path / "a.pdf") and (tmp_path / "a.pdf").exists()
+
+
+@pytest.mark.parametrize("more, words", [(["--quick"], "Add --pdf"), (["--pdf", "a.doc"], "must end with .pdf")])
+def test_wrong_options_for_the_document(f, monkeypatch, capsys, more, words):
+    monkeypatch.setattr(core, "Anveshi", lambda store: f)
+    assert cli.main(["--data", str(f.store.root), "compare", "example flexi", "example large", *more]) == 1
+    assert words in " ".join(capsys.readouterr().err.split())
+
+
+def test_the_page_makes_the_document(amfi, pdf):
+    app = web.WebApp(amfi)
+    file, _ = pdf(LARGE_FACTSHEET)
+    status, answer = app.add_factsheet("large.pdf", file.read_bytes())
+    assert status == 200 and answer["fund"] == "Example Large Cap Fund"
+    assert not list(amfi.store.root.rglob("large.pdf"))  # A factsheet is never saved.
+    status, answer = app.answer("document", {"names": ["Example Flexi Cap Fund", "Example Large Cap Fund"]})
+    assert status == 200 and base64.b64decode(answer["pdf"]).startswith(b"%PDF") and answer["file"].endswith(".pdf")
+    assert app.answer("document", {"names": ["Example Flexi Cap Fund"]})[0] == 400
+
+
+def test_an_assistant_makes_the_document(amfi, monkeypatch, tmp_path):
+    from anveshi import mcp_server
+
+    monkeypatch.setattr(mcp_server, "new_tool", lambda: amfi)
+    answer = mcp_server.make_comparison_document(["example flexi", "example large"], folder=str(tmp_path), quick=True)
+    assert answer["status"] == "ok" and pathlib.Path(answer["file"]).read_bytes().startswith(b"%PDF")
+    assert len(answer["also_possible"]) == 2 and "pdf" not in answer
+
+
+def test_the_key_p_saves_the_document(amfi, monkeypatch, tmp_path):
+    monkeypatch.setattr(core, "downloads_folder", lambda: tmp_path / "files")
+    told = []
+    screen = ui.Screen(ui.UI())
+    monkeypatch.setattr(screen, "draw", lambda *_: None)
+    monkeypatch.setattr(screen, "wait", lambda lines: told.append("\n".join(lines)))
+    full = cli.FullScreen(amfi, screen)
+    full.press("p")  # No funds: nothing happens.
+    full.add("example flexi")
+    full.press("p")
+    assert "one more" in told[-1]
+    full.add("example large")
+    full.press("p")
+    assert len(list((tmp_path / "files").glob("*.pdf"))) == 1 and "ready" in told[-1]

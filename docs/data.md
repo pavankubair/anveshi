@@ -1,7 +1,7 @@
 # Data and method
 
 [Sources](#sources) | [Spain and Brazil](#spain-and-brazil) | [Fund houses in India](#fund-houses-in-india) |
-[Overlap](#overlap) | [Industries](#industries) | [Checks](#checks) | [Limits](#limits) | [Privacy policy](#privacy-policy)
+[Overlap](#overlap) | [The PDF report](#the-pdf-report) | [Industries](#industries) | [Checks](#checks) | [Limits](#limits) | [Privacy policy](#privacy-policy)
 
 ## Sources
 
@@ -37,6 +37,8 @@ How each source has been tested:
 | Expense ratio | AMFI | The current data layout |
 | Fund size, benchmark, returns and risk | AMFI fund performance | Sample answers, because AMFI does not document this source |
 | Closing prices of ETFs and shares, splits, bonus issues | NSE and BSE daily files | Sample files |
+| NAV history, start date and smallest investment, India (PDF report) | AMFI NAV history and scheme data | Made-up files in AMFI's layouts |
+| Returns, costs and prices of a unit (PDF report) | SEC Form N-PORT, CNMV and CVM | The official Spanish file for June 2026. For the USA and Brazil, made-up files in the official layouts |
 | Fund manager, load, objective and ratios | A factsheet or SID that you provide | Made-up PDFs in the usual layouts |
 | Holding statements (CSV, Excel, PDF, JSON) | Your file | Sample statements |
 
@@ -153,6 +155,24 @@ You can still download these files and use them with Anveshi.
 - **Different dates.** Funds from two countries often have different dates. Anveshi warns you when they do.
 
 An ETF that keeps its money in cash, such as LIQUIDCASE, owns no shares, so its overlap with a share fund is 0%.
+
+## The PDF report
+
+The last pages of each report have the formulas, the glossary and the sources. In short:
+
+- **Returns** are after costs, in the currency of each fund. Periods longer than one year are per year. For India, Anveshi
+  calculates them from AMFI's NAVs of the Growth option. For the USA, it multiplies the monthly returns in Form N-PORT. For
+  Spain and Brazil, it uses the price of a unit, or the quarterly returns that CNMV publishes.
+- **Two currencies.** Returns are not converted, so a fund in rupees and a fund in dollars are not directly comparable. The
+  report says so next to the numbers.
+- **Risk** uses 36 month-end NAVs. The report marks each number as *reported* (by the fund house or the authority) or *derived*
+  (calculated by Anveshi).
+- **Benchmarks.** The history of an index belongs to its provider. So the report shows only the benchmark returns that a fund
+  house prints in its factsheet.
+- **Costs.** A base expense ratio, a total expense ratio and a management fee include different things. The report never puts two
+  different kinds against each other.
+- **If the units of a fund were split,** the NAV falls in one day without a loss. Anveshi uses only the NAVs after the split.
+- **Source files.** For each file, the report gives its SHA-256 value. With it, anyone can check that they have the same file.
 
 ## Industries
 

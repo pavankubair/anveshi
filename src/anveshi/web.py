@@ -19,6 +19,7 @@ The server is only for the person at this computer:
 To add a question, write a method of `WebApp` and add it to `questions`.
 """
 
+import base64
 import http.server
 import importlib.resources
 import json
@@ -63,8 +64,10 @@ class WebApp:
         self.tool = tool
         self.lock = threading.Lock()  # The browser can ask two things at one time.
         self.questions = {"suggest": self.suggest, "fund": self.fund, "compare": self.compare, "changes": self.changes}
+        self.questions["document"] = self.document
         self.questions["email"] = self.email
         self.questions["wait"] = self.wait
+        self.factsheets = {}  # What the user added for the document, by name. It is never saved.
         self.step = None  # The last file that the user must get.
         self.file_wait = None
         self.window = None
@@ -88,6 +91,15 @@ class WebApp:
     def add_file(self, name="", content=b""):
         """Reads a portfolio file that the user downloaded, and saves its funds."""
         return self._work(self._import, name, content)
+
+    def add_factsheet(self, name="", content=b""):
+        """Keeps a factsheet for the next documents, until Anveshi stops."""
+        return self._work(self._keep_factsheet, name, content)
+
+    def _keep_factsheet(self, name, content):
+        document = readers.FundDocument(name, data=content)
+        self.factsheets[name] = document
+        return {"fund": document.read().get("fund") or name}
 
     def _import(self, name, content):
         saved = self.tool.import_bytes(name, content)
@@ -155,6 +167,14 @@ class WebApp:
         if not isinstance(names, list):
             names = []
         return self.tool.compare([str(name) for name in names], _text(data, "month"))
+
+    def document(self, data):
+        """Returns a PDF that compares two funds. The page gets it as text (base64) and saves it."""
+        names = data.get("names")
+        if not isinstance(names, list):
+            names = []
+        result = self.tool.document([str(name) for name in names], _text(data, "month"), list(self.factsheets.values()))
+        return {**result, "pdf": base64.b64encode(result["pdf"]).decode("ascii")}
 
     def wait(self, data):
         """Looks one time if the user has the file. The page asks again and again, while its window is open."""
@@ -307,9 +327,10 @@ class WebRequest(http.server.BaseHTTPRequestHandler):
         elif question == "stop":
             self._answer(200, {})
             threading.Thread(target=self.server.shutdown).start()  # It waits for this request, so use a new thread.
-        elif question == "import":
-            name = urllib.parse.unquote(self.headers.get("X-File-Name", "file"))
-            self._answer(*self.server.app.add_file(pathlib.PurePath(name).name, body))
+        elif question in ("import", "factsheet"):
+            name = pathlib.PurePath(urllib.parse.unquote(self.headers.get("X-File-Name", "file"))).name
+            add = {"import": self.server.app.add_file, "factsheet": self.server.app.add_factsheet}[question]
+            self._answer(*add(name, body))
         else:
             self._answer(*self.server.app.answer(question, _json(body)))
         self.server.last_visit = time.monotonic()  # Some answers take minutes.

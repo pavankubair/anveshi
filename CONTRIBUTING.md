@@ -35,6 +35,9 @@ Because of `-e`, the command runs straight from this folder, so `git pull` is en
 | `sources.py` | Gets data from Indian fund houses, AMFI, NSE and BSE | `AmcSource`, `SchemeRegistry` |
 | `regulators.py` | Gets data from the authorities of other countries, one class for each | `Regulator`, `FiRegulator`, `CvmRegulator` |
 | `readers.py` | Reads portfolios, factsheets and statements | `PortfolioReader`, `FundDocument` |
+| `document.py` | Collects the facts of two funds and writes the sections of the PDF report | `FundFacts`, `Analysis` |
+| `document.typ` | The look of the PDF report, in [Typst](https://typst.app/docs/). It has no numbers of its own | `draw` |
+| `fonts/` | Inter, the font of the PDF report. With it, the file is the same on each computer | |
 | `cli.py` | Commands, the full screen, the doctor and the self-test | `Command`, `FullScreen`, `Doctor` |
 | `ui.py` | The shared look, without any fund code | `UI`, `Screen` |
 | `web.py` | Passes the answers from `core.py` to the browser page | `WebApp`, `WebServer` |
@@ -73,6 +76,8 @@ and Linux, and runs the installation boxes from `docs/install.md` on a new compu
   `#ffc928`. The drawing is at the top of `page.html` (SVG), and the pictures are `src/anveshi/icon.png` and
   `.claude-plugin/icon.png`. If you change one, change all three.
 - **Messages in the tool:** short, active sentences with one instruction each, in the style of ASD-STE100.
+- **The PDF report** is the exception: it uses the terms of the finance industry, as a fund house does, and explains them in its
+  glossary. Each number needs a source or a formula. Without one, write `n.d.`.
 - **Documents:** plain, natural English. Speak to the reader as "you", start with what they want to do, and explain any term
   that a new investor may not know.
 - **The manual:** if you change a command, an option, a tool or a setting, also change the `.tex` file, and make the PDF again. A

@@ -4,7 +4,8 @@ This page is for everyday use. [The Anveshi User Guide](anveshi-user-guide.pdf),
 option, message and formula. To use the links inside it, download it first.
 
 [Naming a fund](#naming-a-fund) | [Examples](#examples) | [The browser page](#the-browser-page) |
-[The terminal](#the-terminal) | [Compare funds](#compare-funds) | [The full screen](#the-full-screen) |
+[The terminal](#the-terminal) | [Compare funds](#compare-funds) | [A report as a PDF](#a-report-as-a-pdf) |
+[The full screen](#the-full-screen) |
 [Your own documents](#your-own-documents) | [AI assistants](#ai-assistants) | [All commands](#all-commands) |
 [Glossary](#glossary)
 
@@ -393,6 +394,49 @@ With three or more funds, each pair gets one line, starting with the highest ove
 
 [Data and method](data.md#overlap) explains how the numbers are calculated.
 
+## A report as a PDF
+
+The **Comparative Fund Analysis** is a complete report about two funds or ETFs, which can be from different countries. Add
+`--pdf` after the names:
+
+```bash
+anveshi compare "sbi large cap" "dsp large cap" --pdf
+anveshi compare "Sweden:avanza usa" USA:voo --pdf
+```
+
+![Four pages of a report about Avanza Zero and Avanza Sweden: the cover, the summary, the overlap and the industries](manual/page-document.png)
+
+The file goes to the folder in which you typed the command. On the browser page and in the full screen, press `p`: the file
+then goes to your downloads folder.
+
+**What is in it.** A summary, key facts, returns, growth of an investment, each year, monthly investments (SIP), risk, fees,
+managers, concentration, overlap, all shared holdings, industries and countries. At the end, you find the sources, the
+formulas, a glossary and what is missing. The report uses the terms of the finance industry, and explains them in the glossary.
+
+**What depends on the country.** Each authority publishes something else. A part without data is left out, and a single
+missing value is `n.d.` (not disclosed). Anveshi never estimates it.
+
+| | India | Sweden | USA | Spain | Brazil |
+|---|---|---|---|---|---|
+| Holdings, overlap, concentration, industries | Yes | Yes | Yes | Yes | Yes |
+| Returns | 1, 3 and 5 years | With a factsheet | 1 year, or 3 months for very large trusts | 1, 3 and 5 years | 1, 3 and 5 years |
+| Growth chart, SIP and monthly risk | Yes | No | No | No | No |
+| Fees | Yes | Yes | No | Yes | No |
+| Managers, benchmark returns, beta, Sharpe ratio | With a factsheet | With a factsheet | With a factsheet | With a factsheet | With a factsheet |
+
+**Add the factsheets.** Download the factsheet of each fund from its fund house, and give both to Anveshi. This adds the
+managers, the returns of the benchmark, beta and the Sharpe ratio. They must be in English. Anveshi reads the files on your computer
+and does not save them:
+
+```bash
+anveshi compare "sbi large cap" "dsp large cap" --pdf my-report.pdf --factsheet sbi.pdf --factsheet dsp.pdf
+```
+
+**The first time takes some minutes for an Indian fund,** because Anveshi reads 20 years of NAVs from AMFI, one date at a time. It
+saves them, so the next report is quick. Add `--quick` to leave the history out.
+
+The same data always gives the same reference number (on the second page), and on the same day also the same file. The report is for your personal use, so please do not publish it.
+
 ## The full screen
 
 Type `anveshi` on its own, or name some funds to start with:
@@ -418,7 +462,7 @@ anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
                                                             │ Maruti Suzuki India Limited    2.39     2.93       2.39 │
                                                             │ NTPC Limited                   2.92     2.00       2.00 │
                                                             ╰─────────────────────────────────────────────────────────╯
- Arrows: select a pair   Enter: all stocks   a: add a fund   d: remove a fund   ?: help   q: quit
+ Arrows: select a pair   Enter: all stocks   a: add a fund   d: remove a fund   p: PDF   ?: help   q: quit
 ```
 
 | Key | What it does |
@@ -429,6 +473,7 @@ anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
 | `Page Up`, `Page Down` | Move through a long list |
 | `Escape` | Go back |
 | `a`, `d` | Add or remove a fund |
+| `p` | Save [a report](#a-report-as-a-pdf) about the selected pair of funds |
 | `?`, `q` | Help, quit |
 
 To see both windows, make your terminal at least 110 columns wide. In a narrower one, press `Enter` to go to the second
@@ -458,6 +503,7 @@ example:
 - "Is my SBI Large Cap fund almost the same as DSP Large Cap?"
 - "What did the manager of ICICI Prudential Multicap buy last month?"
 - "Which funds own Reliance?"
+- "Make a PDF that compares SBI Large Cap and DSP Large Cap."
 - "What can Anveshi do?"
 
 [Install Anveshi](install.md) first, because the assistant runs it on your computer.
@@ -490,7 +536,7 @@ find it, write the full path, for example `/home/NAME/.local/bin/uvx`.
 **To make Anveshi your assistant's first choice,** add this to its instructions (in Claude: Settings, then your preferences):
 "For questions about mutual funds or ETFs, use Anveshi."
 
-Tools: `get_fund`, `who_owns`, `about_fund`, `fund_changes`, `compare_funds`, `exchange_price`, `portfolio_lookthrough`,
+Tools: `get_fund`, `who_owns`, `about_fund`, `fund_changes`, `compare_funds`, `make_comparison_document`, `exchange_price`, `portfolio_lookthrough`,
 `read_fund_document`, `read_holding_statement`, `import_file`, `what_anveshi_can_do`. Assistants with a prompt menu also
 offer ready-made questions.
 
@@ -514,6 +560,7 @@ anveshi get icici prudential multicap                                 # holdings
 anveshi about icici prudential multicap                               # NAV, expense ratio, size, benchmark, returns, risk
 anveshi changes icici prudential multicap                             # bought, added, cut, sold
 anveshi compare "icici prudential multicap" "parag parikh flexi cap"  # overlap of 2 to 5 funds or ETFs
+anveshi compare "sbi large cap" "dsp large cap" --pdf                 # a complete report about two funds
 anveshi who reliance industries                                       # saved funds that own a company, and what was not searched
 anveshi                                                               # full screen with windows and keys
 anveshi web                                                           # the same windows as a page in your browser

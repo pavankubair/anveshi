@@ -24,6 +24,8 @@ you the answer.
 - **Changes.** What the fund manager bought, added to, cut and sold since the last portfolio.
 - **Who owns a company.** Which of your saved funds own Reliance or Apple, and which funds were not searched.
 - **Costs and returns.** NAV, expense ratio, size, benchmark, returns and risk, where the source publishes them.
+- **A report as a PDF.** The Comparative Fund Analysis puts two funds next to each other: performance, growth, risk, fees,
+  managers, concentration, overlap and industries, with the source of every number.
 - **Five countries.** India, Sweden, the USA, Spain and Brazil. You can even compare a fund from one country with a fund
   from another.
 - **Three ways to use it.** A page in your browser, the terminal, or your AI assistant.
@@ -67,7 +69,8 @@ Open **Anveshi** from your computer's menu, or run:
 anveshi web
 ```
 
-Click **Add a fund**, type part of its name, and select it. Add a second fund to see how much they overlap.
+Click **Add a fund**, type part of its name, and select it. Add a second fund to see how much they overlap. Press **p**, or
+click **PDF**, to save a report about the two.
 
 **2. Use the terminal**
 
@@ -76,6 +79,7 @@ anveshi get parag parikh flexi cap                         # what the fund owns
 anveshi about parag parikh flexi cap                       # cost, size, returns and risk
 anveshi changes parag parikh flexi cap                     # what the manager bought and sold
 anveshi compare "sbi large cap" "dsp large cap"            # how much two funds overlap
+anveshi compare "sbi large cap" "dsp large cap" --pdf      # the same two funds, as a complete report (PDF)
 anveshi who tcs                                            # which saved funds own a company
 ```
 
@@ -88,6 +92,7 @@ anveshi get USA:voo
 anveshi get Spain:bestinver bolsa
 anveshi get Brazil:ishares ibovespa
 anveshi compare "Sweden:avanza usa" USA:voo                # funds of two countries
+anveshi compare "Sweden:avanza usa" USA:voo --pdf          # and a report about them
 ```
 
 If you leave the country out, Anveshi looks in India first, and then in Sweden, the USA and Spain. When several funds
@@ -111,7 +116,7 @@ Using Cursor or another assistant? See [AI assistants](https://github.com/pavank
 
 ## Documentation
 
-**[The Anveshi User Guide](https://github.com/pavankubair/anveshi/blob/main/docs/anveshi-user-guide.pdf)** is a free book of more than 90 pages, with everything about Anveshi: ten
+**[The Anveshi User Guide](https://github.com/pavankubair/anveshi/blob/main/docs/anveshi-user-guide.pdf)** is a free book of more than 100 pages, with everything about Anveshi: eleven
 tutorials, every command and option, how each number is calculated, what each message means, and a one-page quick
 reference. You need no knowledge of finance or programming to start.
 [Download the PDF](https://github.com/pavankubair/anveshi/raw/main/docs/anveshi-user-guide.pdf) to use the links inside it.

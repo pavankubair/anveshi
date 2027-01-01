@@ -360,7 +360,8 @@ names and marks belong to their owners.
 \head{\textbf{Version} & \textbf{Date} & \textbf{What changed in this guide}}
 0.22.0 & December 2026 & First edition.\\
 0.22.1 & December 2026 & Statements with rows that have no ISIN (Section~\ref{sec:statements}).\\
-0.23.0 & December 2026 & Funds of Spain and Brazil (Sections~\ref{sec:countries}, \ref{sec:spain} and \ref{sec:brazil}).\\
+0.23.0 & December 2026 & Funds of Spain and Brazil (Sections~\ref{sec:countries}, \ref{sec:spain} and \ref{sec:brazil}), and the report
+  as a PDF (Tutorial~\ref{tut:report} and Section~\ref{sec:report-method}).\\
 \end{tab}
 Newest version: \url{https://github.com/pavankubair/anveshi}. This book is set in Latin Modern, with \LaTeX.
 }
@@ -485,6 +486,7 @@ answer: more than a quarter of the money in this fund is in banks.
 \head{\textbf{Your question} & \textbf{Command} & \textbf{Details}}
 What is inside a fund? & \cmdlink{get} & Tutorial \ref{tut:get}\\
 Are two funds almost the same? & \cmdlink{compare} & Tutorials \ref{tut:two} to \ref{tut:countries}\\
+Can I have a report about two funds? & \cmdlink{compare} & Tutorial \ref{tut:report}\\
 What did the manager buy and sell? & \cmdlink{changes} & Tutorial \ref{tut:changes}\\
 Which funds own a company? & \cmdlink{who} & Tutorial \ref{tut:who}\\
 What does a fund cost, and what did it return? & \cmdlink{about} & Section \ref{cmd:about}\\
@@ -585,7 +587,7 @@ Anveshi does not have them.\index{Ireland and Luxembourg}
 \head{\textbf{Requirement} & \textbf{Details}}
 Computer & Windows 10 or 11, macOS 12 or newer, or Linux. Phones are not supported.\\
 Internet & For the installation, and for the first question about each fund.\\
-Disk space & 200~MB free.\\
+Disk space & 300~MB free.\\
 Python & Version 3.10 or newer. The installation below gets it for you.\\
 Browser & For the browser page: any current browser.\\
 Terminal & For the full screen: at least 60 columns and 16 lines. For two windows: 110 columns.\\
@@ -698,6 +700,7 @@ Your saved data stays in the folder \file{.anveshi} in your home folder. Delete 
 \item to look inside a fund, and to compare funds;
 \item to see what a manager bought, and who owns a company;
 \item to see everything you own as one list;
+\item to make a report about two funds;
 \item to read a result step by step.
 \end{goals}
 
@@ -1050,6 +1053,48 @@ anveshi read factsheet.pdf --fund "example flexi cap"
 \item To look for something else, add the words: \code{anveshi read factsheet.pdf side pocket}.
 \end{steps}
 
+\section{Make a report about two funds}\label{tut:report}\index{report}\index{PDF report}
+\textbf{Question:} can I have everything about two funds in one document, to read or to print?
+\begin{steps}
+\item Compare the funds as in Tutorial~\ref{tut:two}, and add \code{--pdf} after the names:
+\end{steps}
+\begin{cmd}
+anveshi compare "Sweden:avanza zero" "Sweden:avanza sweden" --pdf
+\end{cmd}
+\begin{answer}
+╭─ The document is ready ──────────────────────────────────────────────────────╮
+│ Funds      Avanza Zero and Avanza Sweden                                     │
+│ File       /home/asha/comparative-fund-analysis-avanza-zero-and-avanza-      │
+│            sweden.pdf                                                        │
+│ Reference  ANV-2026-09-23794EE7                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+\end{answer}
+\begin{steps}[resume]
+\item Open the file. It is the \emph{Comparative Fund Analysis} (Figure~\ref{fig:report}).
+\end{steps}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{page-document.png}
+\caption{Four pages of a report: the cover, the summary, the overlap and the industries}\label{fig:report}
+\end{figure}
+
+\begin{steps}[resume]
+\item Start with the \emph{Executive Summary}. Then read the sentence below the title of each section: it gives the result in a few
+  words. The report uses the terms of the finance industry. The glossary on its last pages explains them.
+\item To add the managers, the returns of the benchmark, beta and the Sharpe ratio, download the factsheets from the fund houses, and give
+  them to Anveshi. They must be in English:
+\end{steps}
+\begin{longcmd}
+anveshi compare "sbi large cap" "dsp large cap" --pdf --factsheet sbi.pdf --factsheet dsp.pdf
+\end{longcmd}
+\begin{steps}[resume]
+\item For an Indian fund, the first report takes some minutes, because Anveshi reads 20 years of NAVs. It saves them, so the next report
+  is quick. If you do not need the performance, add \code{--quick}.
+\item The two funds can be from different countries, for example \code{"sbi large cap" USA:voo}. What an authority does not publish is not
+  in the report. Table~\ref{tab:report} shows what you can expect.
+\end{steps}
+
 \section{Use Anveshi in a script}\label{sec:scripts}\index{scripts}\index{JSON}
 \textbf{Question:} how do I save the overlap of two funds every month?
 \begin{steps}
@@ -1254,6 +1299,11 @@ ISIN or a symbol, as in Chapter~\ref{ch:names}. The page holds up to five funds.
 \textbf{4 Changes} & Your funds & What the manager bought and sold. Click \textbf{Show what the manager bought and sold}\\
 \end{tab}
 
+\section{Save a report}\index{report}
+Select a pair of funds, and press \key{p} or click \textbf{PDF}. If you have the factsheets of the funds, add them in the window that
+opens. They add the managers, the benchmark and more. Then click \textbf{Make the PDF}. Your browser saves the file in the folder for
+downloads. Tutorial~\ref{tut:report} explains the report.
+
 \section{When a file is missing}
 Some fund houses let only people download their files. The page then shows a button. Click it, and download the monthly portfolio
 on the official website. Anveshi waits for the file and continues by itself. If you have the file already, drop it on the page.
@@ -1301,7 +1351,7 @@ anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
                                                         │ DLF Limited               2.10     1.32       1.32 │
                                                         │ HDFC Life Insurance Co…   2.68     1.07       1.07 │
                                                         ╰────────────────────────────────────────────────────╯
- Arrows: select a pair   Enter: all stocks   a: add a fund   d: remove a fund   ?: help   q: quit
+ Arrows: select a pair   Enter: all stocks   a: add a fund   d: remove a fund   p: PDF   ?: help   q: quit
 \end{wideanswer}
 
 \section{Keys}\label{sec:keys}\index{keys}
@@ -1315,6 +1365,7 @@ These keys also work on the browser page.
 \key{Escape} & Go back\\
 \key{a} & Add a fund\\
 \key{d} & Remove a fund\\
+\key{p} & Save a report (PDF) about the selected pair of funds, in the folder for downloads\\
 \key{?} & Help\\
 \key{q} & Quit\\
 \end{tab}
@@ -1381,6 +1432,8 @@ The assistant selects the tool. You do not have to know these names.
 \code{exchange_price} & \code{name} & \cmdlink{price}\\
 \code{fund_changes} & \code{fund}, \code{from_month}, \code{to_month} & \cmdlink{changes}\\
 \code{compare_funds} & \code{funds}, \code{month}, \code{top} & \cmdlink{compare}\\
+\code{make_comparison_document} & \code{funds}, \code{factsheets}, \code{folder}, \code{month}, \code{quick} & \cmdlink{compare}
+  with \code{--pdf}\\
 \code{portfolio_lookthrough} & \code{positions}, \code{month}, \code{top} & \cmdlink{lookthrough}\\
 \code{read_holding_statement} & \code{path} & The first step of \cmdlink{lookthrough}\\
 \code{read_fund_document} & \code{path}, \code{fund}, \code{search} & \cmdlink{read}\\
@@ -1450,6 +1503,7 @@ List of funds, NAV, category, plans & AMFI's NAV file & Once a day, when you ask
 Holdings and industries & Portfolio file of the fund house & Once for each month\\
 Expense ratio & AMFI & With each \code{about}\\
 Size, benchmark, returns, risk & AMFI's performance report & With each \code{about}\\
+NAVs of 20 years, and the start date & AMFI's NAV history and list of schemes & For a report (PDF), once for each date\\
 Closing prices & Daily files of NSE and BSE & With each \code{price}\\
 Splits and bonus issues & Files of NSE & With \code{changes}, if needed\\
 \end{tab}
@@ -1720,6 +1774,37 @@ Returns normally come from AMFI's performance report. If the report is not avail
 \textbf{Example:} the NAV grows from 100 to 133.1 in 3 years. The return is 10\% per year. Anveshi leaves out the IDCW option, because its
 NAV falls when the fund pays out money. Past returns do not show future returns.
 
+\section{The report about two funds}\label{sec:report-method}\index{report!method}
+Each number in the report is \emph{reported} by a source, or \emph{derived} by Anveshi. The report marks which one it is. \code{n.d.}
+means \emph{not disclosed}: Anveshi does not estimate a value. The last pages have all formulas and sources.
+
+\begin{table}[ht]
+\caption{What the report has for each country}\label{tab:report}
+\begin{tab}{L{0.2}L{0.14}L{0.13}L{0.16}L{0.13}L{0.13}}
+\head{\textbf{Part} & \textbf{India} & \textbf{Sweden} & \textbf{USA} & \textbf{Spain} & \textbf{Brazil}}
+Holdings, overlap, industries & Yes & Yes & Yes & Yes & Yes\\
+Returns & 1, 3, 5 years & Factsheet & 1 year, or 3 months & 1, 3, 5 years & 1, 3, 5 years\\
+Growth, SIP, monthly risk & Yes & No & No & No & No\\
+Fees & Yes & Yes & No & Yes & No\\
+Managers, beta, Sharpe ratio & Factsheet & Factsheet & Factsheet & Factsheet & Factsheet\\
+\end{tab}
+\end{table}
+
+\begin{itemize}
+\item \textbf{Returns} are after the costs of the fund, in its own currency. Two currencies are never converted, so those returns are not
+  directly comparable. The report says so.
+\item \textbf{Monthly investment (SIP).}\index{SIP} The same amount is invested at the NAV of the end of each month. The return is the
+  XIRR:\index{XIRR} the rate at which all payments together grow to the final value.
+\item \textbf{Standard deviation}\index{standard deviation} uses the returns of 36 months, multiplied by $\sqrt{12}$ for one year.
+\item \textbf{Maximum drawdown}\index{drawdown} is the largest fall from one month-end to a later one.
+\item \textbf{Benchmark returns} come only from a factsheet, because the history of an index belongs to its provider.
+\item \textbf{Fees} are compared only if both funds publish the same kind. A base expense ratio\index{base expense ratio} leaves out
+  taxes and some charges, so it is lower than a total expense ratio.
+\item \textbf{After a split} of the units, only the newer NAVs are used.
+\item \textbf{The same data gives the same reference,} for example \code{ANV-2026-09-23794EE7}. It changes if a number in the report
+  changes. On the same day, the file is the same too. Another day, only the date of preparation is different.
+\end{itemize}
+
 \section{Price and NAV of an ETF}\index{NAV}
 An ETF has a price on the exchange and a NAV. For an ETF, \code{price} shows the difference:
 \[ \text{above NAV} \;=\; 100 \times \left(\frac{\text{closing price}}{\text{NAV}} - 1\right)\% \]
@@ -1875,11 +1960,16 @@ Tutorial~\ref{tut:changes} shows a result. Section~\ref{sec:changes} explains th
 \command{compare}{Overlap of 2 to 5 funds or ETFs, and their shared holdings.}
 \subsubsection*{Syntax}
 \code{anveshi compare} \code{"}\val{FUND}\code{"} \code{"}\val{FUND}\code{"} \ldots\ [\code{--month} \val{MONTH}]
+[\code{--pdf} [\val{FILE}] [\code{--factsheet} \val{FILE}]\ldots\ [\code{--quick}]]
 \subsubsection*{Arguments and options}
 \begin{tab}{L{0.2}L{0.74}}
 \head{\textbf{Name} & \textbf{Meaning}}
 \code{"}\val{FUND}\code{"} & 2 to 5 names, ISINs or symbols, each in quotation marks. They can be from different countries.\\
 \code{--month} \val{MONTH} & Compare this month. Default: the newest of each fund.\\
+\code{--pdf} [\val{FILE}] & Make a report about two funds. Write this after the names. Without \val{FILE}, the report gets a name and goes to the
+  folder in which you are.\\
+\code{--factsheet} \val{FILE} & With \code{--pdf}: a factsheet that you have. Repeat this option for the second fund.\\
+\code{--quick} & With \code{--pdf}: leave out the history of NAVs. The report is then ready sooner, but has less about performance.\\
 \end{tab}
 \subsubsection*{Result}
 \begin{tab}{L{0.36}L{0.2}L{0.38}}
@@ -1896,6 +1986,7 @@ Holdings in 2 funds or more & 3 to 5 funds & Those that all funds own come first
 \begin{cmd}
 anveshi compare "sbi large cap" "dsp large cap"
 anveshi compare "Sweden:avanza usa" USA:voo --month 2026-09
+anveshi compare "sbi large cap" USA:voo --pdf
 \end{cmd}
 Tutorials~\ref{tut:two} to~\ref{tut:countries} show results. Section~\ref{sec:overlap} explains the calculation.
 \subsubsection*{Notes}
@@ -1904,6 +1995,8 @@ Tutorials~\ref{tut:two} to~\ref{tut:countries} show results. Section~\ref{sec:ov
 \item A warning appears if the months are different, if less than 80\% of a fund can be compared, or if the funds are from
   different countries.
 \item If several files are missing, you see the steps for all of them.
+\item \code{--pdf} needs exactly two funds. It replaces a file that has the same name. Tutorial~\ref{tut:report} shows a report, and
+  Section~\ref{sec:report-method} explains its numbers.
 \end{itemize}
 \related{\cmdlink{screen}, \cmdlink{web}, \cmdlink{lookthrough}}
 
@@ -2224,6 +2317,9 @@ files again when you ask. Files that you downloaded yourself, and your email add
 \file{spain-2026-06.zip} & CNMV's file for one quarter\\
 \file{brazil-2026-09.zip} & CVM's file for one month\\
 \file{sectors-sweden.json} & The industry of each company, from FI's file\\
+\file{navs-20.json} & The NAVs of one Indian fund house on the dates that a report needs. The number is that of AMFI\\
+\file{fund-houses.json} & AMFI's numbers of the fund houses\\
+\file{brazil-prices-2026-09.json} & The prices of a unit of the Brazilian funds in your reports\\
 \file{documents-usa-2026Q4.json} & The numbers of all American portfolios of one quarter\\
 \file{headers-usa.json} & Which American document belongs to which fund\\
 \file{settings.json} & Your email address for the SEC\\
@@ -2362,6 +2458,9 @@ The tool could compare only \textit{70}\% of \textit{fund}. & The rest is cash, 
 \textit{fund} keeps almost all its money in cash & An overlap of 0\% is normal\\
 Not covered: \textit{fund} & This fund is not in your combined list. Get it with \code{anveshi get}, and try again\\
 Some files are old & Get these funds again, to have newer portfolios\\
+\textit{fund}: \textit{the performance from NAVs} is not in the document. & The reason is in the message. The report is complete without this
+  part. Try again later, or give the factsheet\\
+\textit{file} is not about these two funds & The factsheet is of another fund, or Anveshi could not find the name of the fund in it\\
 \end{longtab}
 \subsubsection*{The program}
 \begin{longtab}{L{0.45}L{0.49}}
@@ -2408,6 +2507,7 @@ Claude Code & If Claude Code is installed, and knows Anveshi\\
 \item A company with a different ISIN in each country counts as different companies in \code{compare}.
 \item Prices are closing prices.
 \item The name of the fund manager comes only from a factsheet or scheme document that you provide.
+\item A report (PDF) is about two funds. It does not have the history of an index, or a comparison with all funds of a category.
 \item If a fund house changes its website or builds its links with JavaScript, Anveshi may not find the file. It then shows the steps to
   get it yourself.
 \item For the USA, there are no fees, returns or risk numbers.
@@ -2487,6 +2587,9 @@ Commands that use fund data also have \code{tool_notes}, a list of messages, and
 \code{industries} & \code{industry}, \code{weights_pct}, and \code{largest}, the largest holding in each fund\\
 \code{sources}, \code{warnings} & Lists of text\\
 \end{tab}
+
+With \code{--pdf}, the fields are \code{file} (the path), \code{code} (the reference), \code{funds} (the two names) and \code{sections} (the
+titles in the report).
 
 \subsubsection*{Changes (\code{changes})}
 \begin{tab}{L{0.33}L{0.61}}
@@ -2643,6 +2746,7 @@ Active risk & How much the returns of a fund differ from its benchmark\\
 AMC & Asset management company: the company that runs a fund. Also called fund house\\
 AMFI & Association of Mutual Funds in India\\
 AUM & Assets under management: the size of a fund\\
+Basis point & One hundredth of a per cent: 0.15\% is 15 basis points\\
 Benchmark & The index with which a fund compares itself\\
 Bonus issue & A company gives its owners free extra shares\\
 CAS & Consolidated account statement: one statement of all your Indian funds\\
@@ -2672,9 +2776,12 @@ Regular plan & The plan with a distributor. It costs more than the Direct plan\\
 Scheme & Another word for a mutual fund in India\\
 SEBI & Securities and Exchange Board of India\\
 SEC & U.S. Securities and Exchange Commission\\
+Sharpe ratio & The return above a safe investment, for each unit of risk\\
 SID & Scheme Information Document: the full description of an Indian fund\\
+SIP & Systematic investment plan: the same amount each month\\
 Split & One share becomes several, each with a smaller value\\
 TREPS & A loan for a very short time. For a fund, it is like cash\\
+Volatility & How much the returns go up and down. Usually measured as the standard deviation\\
 Weight & The part of a fund that is in one holding, in per cent\\
 \end{longtab}
 
@@ -2690,6 +2797,7 @@ Weight & The part of a fund that is in one holding, in per cent\\
 What is inside a fund? & \code{anveshi get parag parikh flexi cap}\\
 What was inside in June? & \code{anveshi get USA:voo --month 2026-06}\\
 Are two funds almost the same? & \code{anveshi compare "sbi large cap" "dsp large cap"}\\
+Can I have a report (PDF)? & The same, with \code{--pdf} at the end\\
 What did the manager buy and sell? & \code{anveshi changes USA:voo}\\
 Which funds own a company? & \code{anveshi who reliance industries}\\
 What does it cost, what did it return? & \code{anveshi about sbi large cap}\\
@@ -2730,7 +2838,7 @@ What does the factsheet say? & \code{anveshi read factsheet.pdf}\\
 
 \subsubsection*{Keys of the page and the full screen}
 \key{1} Overlap \enspace \key{2} Industries \enspace \key{3} Holdings \enspace \key{4} Changes \enspace \key{a} Add \enspace
-\key{d} Remove \enspace \key{Enter} Large window \enspace \key{?} Help \enspace \key{q} Quit
+\key{d} Remove \enspace \key{p} PDF \enspace \key{Enter} Large window \enspace \key{?} Help \enspace \key{q} Quit
 }
 \clearpage
 \phantomsection
@@ -2755,6 +2863,7 @@ What does the factsheet say? & \code{anveshi read factsheet.pdf}\\
   \begin{itemize}[itemsep=4pt,topsep=6pt]
   \item see every holding of a fund, in India, Sweden, the USA, Spain and Brazil
   \item measure how much your funds overlap
+  \item save a complete report about two funds
   \item follow what a fund manager buys and sells
   \item find the funds that own a company
   \item ask all this in your own words, through an AI assistant

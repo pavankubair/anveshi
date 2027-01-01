@@ -10,6 +10,7 @@ Never print here: the assistant reads the standard output.
 """
 
 import argparse
+import pathlib
 
 import anveshi
 from anveshi import core
@@ -38,8 +39,9 @@ INSTRUCTIONS = (
     "Anveshi answers questions about mutual funds and ETFs of India, Sweden, the USA, Spain and Brazil from official"
     " files: what is inside a fund, if two funds are almost the same (overlap), what a fund manager bought and sold,"
     " which funds own a company, what a fund costs, its returns and risk, and what the user owns through all funds"
-    " together. Use it for questions about the holdings, sectors, overlap, changes, NAV, expense ratio or closing price"
-    " of a fund or ETF. It does not have live prices, news, forecasts or advice, and it cannot buy or sell.\n"
+    " together. It also makes a PDF report that compares two funds. Use it for questions about the holdings, sectors,"
+    " overlap, changes, NAV, expense ratio or closing price of a fund or ETF. It does not have live prices,"
+    " news, forecasts or advice, and it cannot buy or sell.\n"
     "The name of a fund is sufficient. The user does not have to give a file, a login or a portfolio.\n"
     "In each answer, status says what to do. ok: give the result with its date (as_of) and its warnings. choose: let"
     " the user select from options. user_step: give the message as it is, because the source permits only a person to"
@@ -222,6 +224,39 @@ def compare_funds(funds: list[str], month: str = "", top: int = 50) -> dict:
     tool = new_tool()
     result = answer(tool, tool.compare, funds, month)
     return shorten(result, top)
+
+
+@server.tool(title="Make a document that compares two funds", annotations=SAVES_FILE)
+def make_comparison_document(
+    funds: list[str], factsheets: list[str] | None = None, folder: str = "", month: str = "", quick: bool = False
+) -> dict:
+    """Make a PDF, the Comparative Fund Analysis, about two mutual funds or ETFs, also from different countries.
+
+    Use this when the user wants a report, a PDF or a document that compares two funds: performance, growth, risk, fees,
+    managers, concentration, overlap, industries and sources. For a short answer, use compare_funds.
+
+    It saves one file. Tell the user its path. The first time, Indian funds need some minutes, because the tool reads
+    years of NAVs. If the answer takes too long, call it again: it continues where it was. "n.d." in the document means
+    that no source here has the value. Factsheets add benchmark returns, beta, the Sharpe ratio and the managers.
+
+    Args:
+        funds: Exactly two names, ISINs or symbols, for example ["sbi large cap", "USA:voo"].
+        factsheets: Paths of factsheets (PDF) on this computer that the user gave.
+        folder: Where to save the PDF. Leave it out for the folder for downloads.
+        month: YYYY-MM. Leave it out for the newest of each fund.
+        quick: True to leave out the history of NAVs.
+    """
+    tool = new_tool()
+
+    def document():
+        result = tool.document(funds, month, factsheets or [], quick)
+        place = pathlib.Path(folder or core.downloads_folder()).expanduser()
+        place.mkdir(parents=True, exist_ok=True)
+        path = place / result["file"]
+        path.write_bytes(result.pop("pdf"))
+        return {**result, "file": str(path)}
+
+    return answer(tool, document)
 
 
 @server.tool(title="What you own through all your funds", annotations=READS_WEB)

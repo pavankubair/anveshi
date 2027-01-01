@@ -30,6 +30,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Inter
+
+The four font files in `src/anveshi/fonts` are from [Inter](https://github.com/rsms/inter), Copyright (c) 2016 The Inter Project
+Authors, under the SIL Open Font License 1.1. The licence is in `src/anveshi/fonts/LICENCE.txt`.
+
 ## Libraries
 
 These are installed separately and are not included in this repository.
@@ -43,6 +48,7 @@ These are installed separately and are not included in this repository.
 | liteparse (reads PDFs; uses Tesseract for OCR) | Apache-2.0 |
 | certifi (used by requests) | MPL-2.0 |
 | mcp | MIT |
+| typst (makes the PDF report) | Apache-2.0 |
 
 ## Data
 

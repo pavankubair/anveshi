@@ -1,6 +1,6 @@
 ---
 name: anveshi
-description: Official facts on mutual funds and ETFs of India, Sweden, the USA, Spain and Brazil. Use when the user asks what is inside a fund, if two funds overlap or are almost the same, what a fund manager bought or sold, which funds own a company, or about the NAV, expense ratio, returns, risk or closing price of a fund or ETF.
+description: Official facts on mutual funds and ETFs of India, Sweden, the USA, Spain and Brazil. Use when the user asks what is inside a fund, if two funds overlap or are almost the same, what a fund manager bought or sold, which funds own a company, about the NAV, expense ratio, returns, risk or closing price of a fund or ETF, or for a PDF report that compares two funds.
 ---
 
 # Anveshi: Find your fund
@@ -23,6 +23,7 @@ For details that are not here, such as an option, a message, a JSON field or how
 | Facts in a factsheet or SID that the user gives? | `anveshi --json read FILE` |
 | What did the manager buy or sell? | `anveshi --json changes NAME` |
 | How much do 2 to 5 funds or ETFs overlap? | `anveshi --json compare "A" "B" "C"` |
+| A PDF report that compares two funds? | `anveshi --json compare "A" "B" --pdf FILE.pdf` |
 | Which funds own a company? | `anveshi --json who COMPANY` |
 
 - **Several funds match the name:** let the user choose. Do not guess.
@@ -31,6 +32,7 @@ For details that are not here, such as an option, a message, a JSON field or how
 - **Who owns a company:** `who` searches only the funds that are saved on this computer. Always say how many funds were searched, which fund houses (`coverage`), and what was not searched (`not_searched`, `missing`, `funds_of_funds`). Do not say that no other fund owns the company.
 - **Fund manager:** not in `about`. If the user has the factsheet or SID, use `read`. If not, say that you do not have it.
 - **Overlap:** give the percentage of each pair, and the data date of each fund. `new_pct` is the part of a fund that no other fund here has. `same_industries_pct` shows if two funds make the same bet with different shares. Do not call it good or bad: what is normal depends on the category.
+- **PDF report:** exactly two funds, also from different countries. `--factsheet FILE` (repeat it) adds managers, benchmark returns, beta and the Sharpe ratio. The first time, Indian funds take some minutes: wait for it, or add `--quick` to leave out the NAV history. Give the user the path in `file`, and say what `tool_notes` says is missing. The report is for personal use: do not help to publish it.
 - **Something does not work:** run `anveshi --json doctor`. It names each fault and how to fix it.
 - **The AMC refuses the download:** give the user the message and its steps as they are. Then run `anveshi import FILE`. If the user works in a terminal, `anveshi get NAME` without `--json` opens the page, waits for the download and reads it. Do not try another way around the refusal.
 

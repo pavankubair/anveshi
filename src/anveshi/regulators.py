@@ -103,6 +103,27 @@ class Regulator:
         """Returns other facts about a fund, as a dict with as_of and facts: a name and a value for each fact."""
         raise NotImplementedError
 
+    def details(self, scheme, month=""):
+        """Returns facts as numbers, for the document that compares two funds.
+
+        Args:
+            scheme: The fund.
+            month: The month of its portfolio, as YYYY-MM.
+
+        Returns:
+            A dict. Each part is there only if the authority publishes it:
+
+              currency, size      the size of the fund in this currency
+              isin, benchmark
+              fees                [[name, per cent of the fund each year], ...]
+              returns             per cent, by period: {"1y": 2.0}
+              navs                the price of a unit by date, without paid-out income: {"2026-06-30": 30.66}
+              volatility          [per cent, its period]
+              tracking_error      [per cent, its period]
+        """
+        del scheme, month
+        return {}
+
     # Only an authority that has one file for all funds needs these.
 
     def save_all(self):
@@ -321,6 +342,8 @@ class FiRegulator(Regulator):
             return None
         found["scheme"] = scheme.name
         found["source_url"] = self.page
+        year, place = found["as_of"][:4], int(found["as_of"][5:7]) // 3
+        found["file"] = readers.file_mark(f"sweden-{year}Q{place}.zip", self._zip(f"{year}Q{place}"))
         self.store.save(found)
         return found
 
@@ -457,6 +480,38 @@ class FiRegulator(Regulator):
                 facts.append([label, f"{_text(fund, path)}%"])
         return {"as_of": root.findtext("{*}Rapportinformation/{*}Kvartalsslut"), "facts": facts}
 
+    def details(self, scheme, month=""):
+        """See base class."""
+        root = self._read(scheme, month)
+        if root is None:
+            return {}
+        fund = root.find("{*}Fondinformation")
+        found = {
+            "currency": "SEK",
+            "size": self._number(fund, "{*}Fondförmögenhet"),
+            "isin": _text(fund, "{*}Fond_ISIN-kod"),
+            "fees": [],
+        }
+        names = [(item.text or "").strip() for item in fund.iterfind("{*}Jämförelseindex/{*}Jämförelseindex")]
+        found["benchmark"] = "; ".join(name for name in names if name)
+        for item in fund.iterfind("{*}Förvaltningsavgift/*"):
+            parts = item.findall("{*}Förvaltningsavgift") or [item]
+            for part in parts:
+                fee = readers.number(_text(part, ".//{*}Förvaltningsavgift_fast"))
+                label = _text(part, "{*}Andelsklass_namn")
+                name = "Management fee"
+                if label:
+                    name = f"Management fee, {label}"
+                if fee is not None:
+                    found["fees"].append([name, fee])
+        if len(found["fees"]) == 1:  # The name of the class is only necessary if there are several.
+            found["fees"][0][0] = "Management fee"
+        for name, path in (("tracking_error", "{*}Aktiv_risk"), ("volatility", "{*}Standardavvikelse_24_månader")):
+            value = readers.number(_text(fund, path))
+            if value is not None:
+                found[name] = [value, "24 months"]
+        return found
+
     def _number(self, element, path):
         return readers.number(_text(element, path)) or 0.0
 
@@ -516,6 +571,7 @@ class SecRegulator(Regulator):
             "/investment-company-series-class-{year}.csv"
         )
         self.documents_address = "https://www.sec.gov/Archives/edgar/data"
+        self.max_documents = 80  # Of one trust and quarter. See `details`.
         self.index_address = "https://www.sec.gov/Archives/edgar/full-index"
         # N-PORT writes the kind of asset as a code. Codes that are not here are derivatives, loans of some days, or
         # cash.
@@ -629,7 +685,9 @@ class SecRegulator(Regulator):
                 if saved is not None and saved.get("country") == self.name:
                     return saved
                 address = f"{self._folder(trust, number)}/primary_doc.xml"
-                found = self.read_portfolio(self.client.request("GET", address).content)
+                data = self.client.request("GET", address).content
+                found = self.read_portfolio(data)
+                found["file"] = readers.file_mark("primary_doc.xml", data)
                 found["scheme"] = scheme.name
                 found["source_url"] = address
                 self.store.save(found)
@@ -758,7 +816,47 @@ class SecRegulator(Regulator):
             found.add(isin, name, None, kind, quantity, value, weight_pct)
         if not found.holdings and not found.other:
             raise sources.RefusedError("the document of the SEC does not have holdings")
-        return found.result(_text(root, ".//{*}genInfo/{*}seriesName"), date, self.name, f"SEC, Form N-PORT, {date}")
+        portfolio = found.result(
+            _text(root, ".//{*}genInfo/{*}seriesName"), date, self.name, f"SEC, Form N-PORT, {date}"
+        )
+        portfolio["size"] = readers.number(_text(root, ".//{*}fundInfo/{*}netAssets"))
+        portfolio["monthly_returns_pct"] = self._monthly_returns(root)
+        return portfolio
+
+    def _monthly_returns(self, root):
+        """Returns the returns of the three months before the date of the portfolio, or an empty list.
+
+        A fund gives them for each class of shares. The classes differ only by their costs. This is the first class.
+        """
+        for item in root.iterfind(".//{*}monthlyTotReturn"):
+            returns = [readers.number(item.get(f"rtn{month}")) for month in (1, 2, 3)]
+            if None not in returns:
+                return returns
+        return []
+
+    def details(self, scheme, month=""):
+        """See base class. The return of one year needs the portfolios of four quarters."""
+        found = {"currency": "USD"}
+        returns = []
+        date = datetime.date.fromisoformat(f"{month}-01")
+        trust = str(int(scheme.code.split("/")[0]))
+        for quarter in range(4):
+            months = date.year * 12 + date.month - 1 - 3 * quarter
+            wanted = f"{months // 12}-{months % 12 + 1:02}"
+            if quarter and len(self._documents(self._quarters(wanted)[0]).get(trust, [])) > self.max_documents:
+                break  # The tool must open each one to find the fund. A very large trust has hundreds.
+            portfolio = self.portfolio(scheme, wanted)
+            if portfolio is None or not portfolio.get("monthly_returns_pct"):
+                break
+            if quarter == 0:
+                found["size"] = portfolio["size"]
+            returns.extend(portfolio["monthly_returns_pct"])
+        growth = 1.0
+        for number, value in enumerate(returns, 1):
+            growth *= 1 + value / 100
+            if number in (3, 12):
+                found.setdefault("returns", {})[{3: "3m", 12: "1y"}[number]] = round(100 * (growth - 1), 2)
+        return found
 
     def _isin(self, item):
         """Returns the ISIN of a holding, or "". For an American security, its CUSIP is a part of the ISIN."""
@@ -925,6 +1023,8 @@ class CnmvRegulator(Regulator):
             return None
         found = self.read_portfolio(fund)
         if found is not None:
+            found["source_url"] = self.page
+            found["file"] = readers.file_mark(self._file(month).name, self._file(month).read_bytes())
             self.store.save(found)
         return found
 
@@ -971,6 +1071,60 @@ class CnmvRegulator(Regulator):
                 growth *= 1 + readers.number(quarter) / 100
             parts.append(f"return {100 * (growth - 1):+.2f}% in the last year")
         return "; ".join(parts)
+
+    def details(self, scheme, month=""):
+        """See base class. These are the numbers of the largest class. A return of several years needs older files."""
+        if not self._get_file(month):
+            return {}
+        fund = self._read_month(month).get(scheme.code)
+        if fund is None:
+            return {}
+        item = max(fund["classes"], key=lambda part: self._number(part, "Patrimonio"))
+        isin = _text(item, "ISIN")
+        found = {"currency": "EUR", "size": fund["size"], "isin": isin, "fees": [], "returns": {}}
+        costs = self._four_quarters(item, "RatioTotalGastos")
+        if costs:
+            found["fees"].append(["Total expense ratio, last four quarters", round(sum(costs), 2)])
+        returns = self._four_quarters(item, "Rentabilidad")
+        if returns:
+            growth = 1.0
+            for value in returns:
+                growth *= 1 + value / 100
+            found["returns"]["1y"] = round(100 * (growth - 1), 2)
+        volatility = self._four_quarters(item, "Volatilidad_VL")
+        if volatility:
+            found["volatility"] = [volatility[0], "last quarter"]
+        found["navs"] = self._old_navs(scheme.code, isin, month)
+        return found
+
+    def _four_quarters(self, item, name):
+        """Returns the values of the last four quarters, newest first. Empty if one of them is not there."""
+        values = [readers.number(_text(quarter, ".")) for quarter in item.iterfind(f"{name}/*")]
+        if len(values) != 4 or None in values:
+            return []
+        return values
+
+    def _old_navs(self, code, isin, month):
+        """Returns the price of a class in this month, and 1, 3 and 5 years before: {date: price}.
+
+        A class that pays out income falls at that moment, so its prices do not show its return. They are left out.
+        """
+        navs = {}
+        for years in (0, 1, 3, 5):
+            old = f"{int(month[:4]) - years}{month[4:]}"
+            try:
+                if not self._get_file(old):
+                    break
+            except sources.RefusedError as e:
+                self.notes.append(f"The price of a unit in {old} and before is not available ({e}).")
+                break
+            fund = self._read_month(old).get(code)
+            for item in (fund or {"classes": []})["classes"]:
+                if _text(item, "ISIN") == isin:
+                    if self._number(item, "Beneficio_Dividendo_Bruto") > 0:
+                        return {}
+                    navs[fund["as_of"]] = self._number(item, "ValorLiquidativo")
+        return navs
 
     # Reading the files.
 
@@ -1174,6 +1328,7 @@ class CvmRegulator(Regulator):
         self.list_file = "schemes-brazil.json"
         self.page = "https://dados.cvm.gov.br/dataset/fi-doc-cda"
         self.address = "https://dados.cvm.gov.br/dados/FI/DOC/CDA/DADOS/cda_fi_{month}.zip"
+        self.prices_address = "https://dados.cvm.gov.br/dados/FI/DOC/INF_DIARIO/DADOS/inf_diario_fi_{month}.zip"
         self.max_hidden_pct = 1.0
         self.max_levels = 6  # A fund that owns a fund that owns a fund, and so on.
         self.days_of_changes = 190  # After this, no position in a file is hidden, and the file does not change.
@@ -1321,6 +1476,7 @@ class CvmRegulator(Regulator):
                     f" {hidden['hidden_until']}. This is a complete portfolio of an earlier month."
                 )
             found["source_url"] = self.page
+            found["file"] = readers.file_mark(self._file(candidate).name, self._file(candidate).read_bytes())
             self.store.save(found)
             return found
         if hidden:
@@ -1368,6 +1524,59 @@ class CvmRegulator(Regulator):
             self.store.write(marker, {"bytes": size})
 
     # Reading the CSV files.
+
+    def details(self, scheme, month=""):
+        """See base class. CVM has the price of a unit for each day, in one file for each month."""
+        found = {"currency": "BRL", "navs": {}}
+        fund = None
+        if self._get_file(month):
+            fund = self._read_funds(month, {scheme.code}).get(scheme.code)
+        if fund is not None:
+            found["size"] = fund["size"]
+        for years in (0, 1, 3, 5):
+            old = f"{int(month[:4]) - years}{month[4:]}"
+            try:
+                found["navs"].update(self._last_price(scheme.code, old))
+            except sources.RefusedError as e:
+                self.notes.append(f"The price of a unit in {old} and before is not available ({e}).")
+                break
+        return found
+
+    def _last_price(self, code, month):
+        """Returns the last price of a unit in a month: {date: price}. The tool saves only this, not the large file."""
+        file = f"brazil-prices-{month}.json"
+        saved = readers.read_json(self.store.root / file)
+        if not isinstance(saved, dict):
+            saved = {}
+        if code not in saved:
+            data = self.client.request("GET", self.prices_address.replace("{month}", month.replace("-", ""))).content
+            saved[code] = self.read_last_price(data, code)
+            self.store.write(file, saved)
+        return saved[code]
+
+    def read_last_price(self, data=b"", code=""):
+        """Reads the last price of a unit in a zip file with daily prices.
+
+        Raises:
+            sources.RefusedError: The file has another layout.
+        """
+        wanted = _cnpj(code).encode()
+        last = {}
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive, archive.open(archive.namelist()[0]) as file:
+                columns = file.readline().decode("latin-1").strip().split(";")
+                day_place = columns.index("DT_COMPTC")
+                price_place = columns.index("VL_QUOTA")
+                for line in file:
+                    if wanted not in line:
+                        continue
+                    cells = line.decode("latin-1").split(";")
+                    price = readers.number(cells[price_place])
+                    if price and cells[day_place] > max(last, default=""):
+                        last = {cells[day_place]: price}
+        except (zipfile.BadZipFile, ValueError, IndexError) as e:
+            raise sources.RefusedError("CVM changed its file with the prices") from e
+        return last
 
     def _rows(self, month, part, codes=None):
         """Gives the rows of a CSV file, as dicts.

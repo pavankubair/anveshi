@@ -242,8 +242,8 @@ function ask(question, data) {
   return send(question, JSON.stringify(data), { "Content-Type": "application/json" });
 }
 
-function pleaseWait(name, work) {
-  openDialog(facts("Please wait", [["Fund", name], ["Work", work], ["Time", "The first time can take a minute."]]));
+function pleaseWait(name, work, time = "The first time can take a minute.") {
+  openDialog(facts("Please wait", [["Fund", name], ["Work", work], ["Time", time]]));
 }
 
 async function addFund(name) {
@@ -316,6 +316,29 @@ async function getChanges() {
   state.changes[name] = result;
   dialog.close();
   draw();
+}
+
+// Makes the PDF for the selected pair, and gives it to the browser as a download.
+async function makeDocument() {
+  const names = pairSchemes();
+  pleaseWait(names.join(" and "), "The tool makes the document.", "The first time, Indian funds can take some minutes.");
+  const result = await ask("document", { names });
+  if (result.error) {
+    showProblem(names.join(" and "), result, makeDocument);
+    return;
+  }
+  const bytes = Uint8Array.from(atob(result.pdf), (letter) => letter.charCodeAt(0));
+  const address = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  const link = make("a", { href: address, download: result.file }, `Save ${result.file} again`);
+  link.click();
+  const notes = result.notes.map((note) => make("p", {}, note));
+  openDialog(frame("The document is ready", make("p", {}, "Your browser saved it in the folder for downloads."),
+    make("p", {}, link), ...notes, closeButton("Continue")));
+}
+
+async function addFactsheet(file, list) {
+  const result = await send("factsheet", file, { "X-File-Name": encodeURIComponent(file.name) });
+  list.append(make("p", {}, result.error ? `${file.name}: ${result.error}` : `${file.name}: ${result.fund}`));
 }
 
 async function importFile(file, name, month, next) {
@@ -519,6 +542,25 @@ function showRemove() {
   }
 }
 
+function showDocument() {
+  if (state.funds.length < 2) {
+    tell("PDF", "A document compares two funds. Press a to add one more.");
+    return;
+  }
+  const list = make("div", { "aria-live": "polite" });
+  const choose = make("input", { type: "file", accept: ".pdf", multiple: "", hidden: "" });
+  choose.addEventListener("change", async () => {
+    for (const file of choose.files) {
+      await addFactsheet(file, list);
+    }
+  });
+  openDialog(frame("Make a document (PDF)",
+    make("p", {}, `It compares ${pairSchemes().join(" and ")}: performance, risk, cost and holdings.`),
+    make("p", {}, "If you have the factsheets of the funds, add them. They bring the managers, the benchmark and more."), list,
+    make("button", { class: "action", type: "button", click: () => choose.click() }, "Add a factsheet"), choose,
+    make("button", { class: "action", type: "button", click: makeDocument }, "Make the PDF"), closeButton("Back")));
+}
+
 function showStop() {
   openDialog(frame("Stop Anveshi?", make("p", {}, "The portfolios that it got stay on your computer."),
     make("button", { class: "action", type: "button", click: stop }, "Stop"), closeButton("Back")));
@@ -531,6 +573,7 @@ function showHelp() {
     ["Enter", "Make the right window large, or get the changes."],
     ["Escape", "Go back."],
     ["a, d", "Add or remove a fund."],
+    ["p", "Save a PDF that compares the selected pair: performance, risk, cost and holdings."],
     ["q", "Stop Anveshi."],
     ["Same stocks %", "If you put the same amount in each fund, this part of it buys the same stocks."],
     ["In both %", "The smaller of the two weights. All of them together are the overlap."],
@@ -549,6 +592,11 @@ function pair() {
   const letters = state.result.funds.map((fund) => fund.letter);
   const [first, second] = [state.row, state.column].sort();
   return state.result.pairs.find((item) => item.pair === `${letters[first]} + ${letters[second]}`);
+}
+
+function pairSchemes() {
+  const letters = pair().pair.split(" + ");
+  return state.result.funds.filter((fund) => letters.includes(fund.letter)).map((fund) => fund.scheme);
 }
 
 function pairNames() {
@@ -762,6 +810,9 @@ function drawKeys() {
     keys.push(["d", "remove a fund", showRemove]);
     keys.push(state.isLarge ? ["Escape", "back", toggleLarge] : ["Enter", "large window", toggleLarge]);
   }
+  if (state.funds.length > 1) {
+    keys.push(["p", "PDF", showDocument]);
+  }
   keys.push(["?", "help", showHelp], ["q", "quit", showStop]);
   const buttons = keys.map(([key, text, action]) => {
     return make("button", { type: "button", click: action }, make("b", {}, `${key}: `), text);
@@ -826,6 +877,8 @@ function pressKey(event) {
     return;
   } else if (event.key === "d") {
     showRemove();
+  } else if (event.key === "p") {
+    showDocument();
   } else if (["1", "2", "3", "4"].includes(event.key)) {
     goTo(Number(event.key) - 1);
   } else if (event.key === "Enter" && !isButton) {

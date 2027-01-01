@@ -33,6 +33,7 @@ import subprocess
 import sys
 
 import anveshi
+from anveshi import document
 from anveshi import readers
 from anveshi import regulators
 from anveshi import sources
@@ -333,7 +334,7 @@ class Anveshi:
         """Returns the portfolio of a fund of another country."""
         if month:
             check_month(month)
-        country = self._country_of(scheme)
+        country = self.regulator_of(scheme)
         try:
             found = country.portfolio(scheme, month or "")
         except sources.RefusedError as e:
@@ -368,7 +369,8 @@ class Anveshi:
             if holding["type"] == "equity":
                 holding["industry"] = known.get(holding["isin"])
 
-    def _country_of(self, scheme):
+    def regulator_of(self, scheme):
+        """Returns the authority that publishes the data of a fund. Not for India."""
         for country in self.countries:
             if country.name == scheme.country:
                 return country
@@ -453,7 +455,7 @@ class Anveshi:
         """
         scheme = self.find(name)
         if scheme.country:
-            answer = self._country_of(scheme).about(scheme)
+            answer = self.regulator_of(scheme).about(scheme)
             return {"scheme": scheme.name, "country": scheme.country, **answer}
         facts = sources.AmfiFacts(self.client, scheme, self.today, self.notes)
         return facts.about(scheme.plans_for(name))
@@ -575,6 +577,57 @@ class Anveshi:
         if missing:
             raise sources.SeveralStepsError(missing)
         return Comparison(funds).result()
+
+    def document(self, names=(), month="", files=(), is_quick=False, tell=None):
+        """Makes the Comparative Fund Analysis of two funds: a PDF with performance, risk, cost and holdings.
+
+        Args:
+            names: Two names, ISINs or symbols. The funds can be from different countries.
+            month: Month as YYYY-MM. If not given, the newest for each fund.
+            files: Factsheets that the user has, as paths or `readers.FundDocument`. They add, for example, the managers
+                and the benchmark returns.
+            is_quick: True to leave out the history of NAVs. It takes some minutes the first time.
+            tell: Shows a message to the user during the work.
+
+        Returns:
+            A dict with pdf (bytes), file (the usual name), code, funds and sections (the titles in the document).
+
+        Raises:
+            ValueError: There are not two funds. `get` can raise other errors.
+        """
+        if len(names) != 2:
+            raise ValueError(f"The document compares two funds. You gave {len(names)}.")
+        portfolios = [self.get(name, month) for name in names]
+        if portfolios[0]["scheme"] == portfolios[1]["scheme"]:
+            raise ValueError(f"Two names mean the same fund: {portfolios[0]['scheme']}. Give different funds.")
+        prepared = [self.prepare(portfolio, month) for portfolio in portfolios]
+        documents = []
+        for file in files:
+            if not isinstance(file, readers.FundDocument):
+                file = readers.FundDocument(file)
+            documents.append(file)
+        funds = []
+        for name, portfolio in zip(names, prepared, strict=True):
+            facts = document.FundFacts(self, portfolio, self.find(name), name)
+            facts.collect(is_quick, documents, tell)
+            funds.append(facts)
+        used = []
+        for fund in funds:
+            used.extend(source.get("file") for source in fund.sources)
+        for paper in documents:
+            if paper.name not in used:
+                self.notes.append(f"{paper.name} is not about these two funds, so the document does not use it.")
+        content = document.Analysis(funds, Comparison(prepared).result(), self.today).document()
+        titles = []
+        for part in content["parts"]:
+            titles.extend(section["title"] for section in part["sections"])
+        return {
+            "pdf": document.write(content),
+            "file": document.file_name(content["short"]),
+            "code": content["code"],
+            "funds": content["names"],
+            "sections": titles,
+        }
 
     def who(self, company=""):
         """Returns the saved funds that own a company, and what was not searched. It does not download portfolios.
@@ -728,6 +781,7 @@ class Anveshi:
                 continue
             if url:
                 found["source_url"] = url
+            found["file"] = readers.file_mark(name, data)
             self.store.save(found)
             saved.append({
                 "scheme": found["scheme"],
@@ -2339,6 +2393,12 @@ def is_development_copy():
 QUESTIONS = (
     ("What is inside a fund?", "anveshi get parag parikh flexi cap", "get", "get_fund"),
     ("Are two funds almost the same?", 'anveshi compare "sbi large cap" "dsp large cap"', "compare", "compare_funds"),
+    (
+        "Can I have a document that compares two funds?",
+        'anveshi compare "sbi large cap" "dsp large cap" --pdf',
+        "compare",
+        "make_comparison_document",
+    ),
     ("What did the manager buy and sell?", "anveshi changes parag parikh flexi cap", "changes", "fund_changes"),
     ("Which funds own a company?", "anveshi who reliance", "who", "who_owns"),
     ("What does a fund cost, and what did it return?", "anveshi about sbi large cap", "about", "about_fund"),
@@ -2355,18 +2415,19 @@ USER_GUIDE_TEXT = "https://raw.githubusercontent.com/pavankubair/anveshi/main/do
 
 def other_questions(command=""):
     """Returns two questions that fit after a command: [[question, example], ...]. Empty if there are none."""
-    next_commands = {
-        "get": ("compare", "changes"),
-        "compare": ("changes", "who"),
-        "changes": ("who", "compare"),
-        "who": ("changes", "get"),
-        "about": ("get", "compare"),
-        "price": ("get", "about"),
-        "lookthrough": ("compare", "who"),
+    next_tools = {
+        "get": ("compare_funds", "fund_changes"),
+        "compare": ("make_comparison_document", "fund_changes"),
+        "document": ("fund_changes", "who_owns"),
+        "changes": ("who_owns", "compare_funds"),
+        "who": ("fund_changes", "get_fund"),
+        "about": ("get_fund", "compare_funds"),
+        "price": ("get_fund", "about_fund"),
+        "lookthrough": ("compare_funds", "who_owns"),
     }
     found = []
-    for name in next_commands.get(command, ()):
-        found.extend([row[0], row[1]] for row in QUESTIONS if row[2] == name)
+    for name in next_tools.get(command, ()):
+        found.extend([row[0], row[1]] for row in QUESTIONS if row[3] == name)
     return found
 
 

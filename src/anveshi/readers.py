@@ -19,6 +19,7 @@ factsheets, and at `COLUMNS` for statements.
 import calendar
 import csv
 import datetime
+import hashlib
 import io
 import itertools
 import json
@@ -274,6 +275,11 @@ def read_file(path=""):
     if size > MAX_ZIP_BYTES:
         raise ParseError(f"{file.name} is too large.")
     return file.name, file.read_bytes()
+
+
+def file_mark(name="", data=b""):
+    """Returns the name, the size and the fingerprint (SHA-256) of a file, so that another person can check it."""
+    return {"file": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
 def read_json(path):
@@ -982,14 +988,15 @@ LABELS = {
         r"( \(total returns? index\))?"
     ),
     "Start date": (
-        r"(date of )?(inception|allotment)( date)?"
+        r"(date of )?(inception|allotment)( ?/ ?(inception|allotment))?( date)?"
         r"|date of (inception|allotment)"
     ),
     "Fund size": (
         r"((month[- ]end|monthly average|quarterly average|average|closing) )?"
         r"(aaum|aum|assets under management)"
-        r"( \((rs|₹|inr)?\.? ?(in )?(cr|crores?)\.?\))?"
+        r"( \((rs|₹|inr)?\.? ?(in )?(cr|crores?)\.?\))?( (as on|for the month of) .{4,20})?"
     ),
+    "Base expense ratio": r"base expense ratios?( \(ber\))?|ber",
     "Expense ratio": (
         r"(total )?expense ratios?( \(ter\))?|ter"
         r"|(maximum )?total expenses? ratio \(ter\)( permissible.*)?"
@@ -1000,9 +1007,11 @@ LABELS = {
         r"|lump ?sum)( amount)?.{0,30}"
     ),
     "Portfolio turnover": r"(portfolio|total|equity) turnover( ratio)?",
-    "Standard deviation": r"standard deviation|std\.? dev(iation)?\.?",
+    "Standard deviation": r"(standard deviation|std\.? dev(iation)?\.?)( \(annuali[sz]ed\))?",
     "Beta": r"(portfolio )?beta( ratio)?",
     "Sharpe ratio": r"sharpe( ratio)?",
+    "Information ratio": r"information ratio",
+    "Tracking error": r"tracking error( \(.{0,20}\))?",
 }
 FACT_NAMES = (*LABELS, "Risk")
 
@@ -1034,6 +1043,8 @@ SHORT_FACTS = {
     "Standard deviation",
     "Beta",
     "Sharpe ratio",
+    "Information ratio",
+    "Tracking error",
 }
 MAX_VALUE_LINES = 12
 MAX_VALUE_LENGTH = 600
@@ -1049,6 +1060,10 @@ NOT_A_FUND = re.compile(
     re.I,
 )
 TITLE = re.compile(r"(mr|ms|mrs|dr|shri|smt)\b", re.I)
+# The columns of a table with returns: "1 Year", "3 Yrs", "5Y", "Since Inception".
+PERIOD = re.compile(r"\b(1|3|5|10) ?-?y(?:ea)?r?s?\b|\bsince (?:inception|launch)\b", re.I)
+PERCENT = re.compile(r"(?<![\w.,])\(?[-−]?\d{1,3}(?:\.\d+)?\)? ?%?(?![\w,]|\.\d)")
+MAX_RETURN_ROWS = 14
 REST_OF_NAME = re.compile(r"[A-Z][\w.'-]+(?: [A-Z][\w.'-]+)?")
 
 
@@ -1226,6 +1241,34 @@ class Page:
                 break
         return parts
 
+    def returns(self):
+        """Reads the first table with returns, for example of 1, 3 and 5 years.
+
+        Some fund houses put the value of 10,000 rupees next to each return. Those numbers are 1,000 or more, and the
+        tool leaves them out.
+
+        Returns:
+            One dict for each line: name, and values such as {"1y": -0.16, "3y": 12.12, "start": 13.94}.
+        """
+        for row_number, row in enumerate(self.rows):
+            periods = []
+            for cell in row:
+                for period in PERIOD.finditer(cell.text):
+                    name = "start"
+                    if period[1]:
+                        name = f"{period[1]}y"
+                    periods.append(name)
+            if len(periods) < 2 or len(set(periods)) != len(periods):
+                continue
+            lines = []
+            for below in self.rows[row_number + 1 : row_number + 1 + MAX_RETURN_ROWS]:
+                line = _returns_in(below, periods)
+                if line:
+                    lines.append(line)
+            if lines:
+                return lines
+        return []
+
     def manager_table(self):
         """Reads the managers in a SID: a table with Name, Age and Tenure."""
         for row_number, row in enumerate(self.rows):
@@ -1270,6 +1313,25 @@ class Page:
         return " ".join(cells)
 
 
+def _returns_in(row, periods):
+    """Returns the name and the values of one line in a table with returns, or None if it is another line."""
+    line = "  ".join(cell.text for cell in row)
+    values = []
+    words = list(re.finditer(r"[A-Za-z]{2,}[)\]*^#]*", line))  # "Nifty 50 TRI (Benchmark)" has a number in its name.
+    if not words:
+        return None
+    name_end = words[-1].end()
+    for found in PERCENT.finditer(line, name_end):
+        sign = 1
+        if re.match(r"\(?[-−]|\(", found[0]):  # "-0.16" and "(0.16)" are both less than zero.
+            sign = -1
+        values.append(sign * float(re.search(r"\d+(?:\.\d+)?", found[0])[0]))
+    name = text(line[:name_end])
+    if len(values) != len(periods) or not name:
+        return None
+    return {"name": name, "values": dict(zip(periods, values, strict=True))}
+
+
 def _match_label(name):
     """Returns the fact that a label names, and the text after the label."""
     for fact, pattern in LABEL_PATTERNS.items():
@@ -1309,12 +1371,13 @@ def _find_cell(row, pattern):
 class FundDocument:
     """A factsheet, a SID, or a spreadsheet with the facts of funds."""
 
-    def __init__(self, path="", password=""):
+    def __init__(self, path="", password="", data=b""):
         """Reads the file.
 
         Args:
             path: A PDF, CSV or Excel file.
             password: Password of a protected PDF.
+            data: The content, if there is no file on the disk. Then the path is only a name.
 
         Raises:
             ParseError: The file cannot be read, or has no text.
@@ -1322,7 +1385,9 @@ class FundDocument:
         self.several_funds = "This document has several funds. Select one."
         self.look_at_page = "Facts can change after the date of the document. Look at the page to make sure."
         self.min_facts = 3  # A fund with fewer facts on a page is only mentioned there.
-        self.name, self.data = read_file(path)
+        self.name, self.data = path, data
+        if not data:
+            self.name, self.data = read_file(path)
         self.notes = []
         if is_pdf(self.data):
             texts = self._pdf_text(password)
@@ -1515,6 +1580,7 @@ class FundDocument:
             "pages": len(self.pages),
             "facts": found,
             "not_found": not_found,
+            "returns": _returns_on(pages),
             "notes": self.notes,
         }
 
@@ -1550,6 +1616,15 @@ def _facts_on(pages):
         if managers:
             found["Fund manager"] = {"value": managers, "page": page.number}
     return found
+
+
+def _returns_on(pages):
+    """Returns the first table with returns, and its page. None if there is no such table."""
+    for page in pages:
+        lines = page.returns()
+        if lines:
+            return {"page": page.number, "lines": lines}
+    return None
 
 
 def _find_words(pages, words):
