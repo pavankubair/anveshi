@@ -26,10 +26,12 @@ Rules for every source:
 """
 
 import calendar
+import csv
 import datetime
 import difflib
 import html
 import importlib.resources
+import io
 import json
 import pathlib
 import re
@@ -231,7 +233,7 @@ class SchemeRegistry:
         self.quiet_words = ("fund", "plan", "direct", "growth")
         if not is_india:
             self.key = readers.plain_key
-            self.loose_key = readers.plain_key
+            self.loose_key = readers.loose_plain_key
             self.quiet_words = ("fund",)
 
     def find(self, query=""):
@@ -444,6 +446,7 @@ USER_AGENT = f"anveshi/{anveshi.__version__} (personal portfolio research; https
 SEC_HOST = "www.sec.gov"
 ROBOT_NAME = "anveshi"  # The name that a robots.txt file can use for this tool.
 MAX_DOWNLOAD_BYTES = 300_000_000
+MAX_CRAWL_DELAY = 30  # Seconds.
 
 
 class WebClient:
@@ -533,6 +536,9 @@ class WebClient:
             self.robots[base] = []  # No robots.txt means that there are no rules.
             if answer.ok:
                 self.robots[base] = read_robots(answer.text)
+                pause = re.search(r"^crawl-delay:\s*(\d+)", answer.text, re.I | re.M)
+                if pause:  # Not in the standard, but some sites ask for more time between two requests.
+                    self.delays[parts.netloc] = min(MAX_CRAWL_DELAY, max(self.delay, int(pause[1])))
         path = parts.path or "/"
         if parts.query:
             path = f"{path}?{parts.query}"
@@ -558,7 +564,10 @@ class WebClient:
             kwargs["headers"] = {**kwargs.get("headers", {}), "User-Agent": f"anveshi {self.email}"}
         if host in self.down:
             raise RefusedError(self.down[host])
-        wait = self.last_request + min(self.delay, self.delays.get(host, self.delay)) - time.monotonic()
+        pause = self.delays.get(host, self.delay)
+        if not self.delay:  # In the tests.
+            pause = 0
+        wait = self.last_request + pause - time.monotonic()
         if wait > 0:
             time.sleep(wait)
         self.last_request = time.monotonic()
@@ -1074,9 +1083,11 @@ def _is_month(title, year, month):
 # -----------------------------------------------------------------------------
 
 
+AMFI_SITE = "https://www.amfiindia.com"
 AMFI_API = "https://www.amfiindia.com/api"
 AMFI_PERFORMANCE = "https://www.amfiindia.com/gateway/pollingsebi/api/amfi"
 AMFI_NAV_HISTORY = "https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx"
+AMFI_SCHEMES = "https://portal.amfiindia.com/DownloadSchemeData_Po.aspx"
 NSE = "https://nsearchives.nseindia.com"
 BSE = "https://www.bseindia.com"
 
@@ -1086,6 +1097,8 @@ WEBSITES = {
     "AMFI, facts": AMFI_API,
     "FI, Sweden": "https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/",
     "SEC, USA": "https://www.sec.gov/files/company_tickers_mf.json",
+    "CNMV, Spain": "https://www.cnmv.es/Portal/Publicaciones/Descarga-Informacion-Individual",
+    "CVM, Brazil": "https://dados.cvm.gov.br/dataset/fi-doc-cda",
     "NSE": NSE,
     "BSE": BSE,
     "HDFC": "https://cms.hdfcfund.com/en/hdfc/api/v2/disclosures/monthfortportfolio",
@@ -1101,10 +1114,44 @@ WEBSITES = {
 
 AMFI_DATE = "%d-%b-%Y"
 
+# AMFI's number for the large fund houses. `NavHistory` makes sure that a number is correct before it uses it.
+AMFI_HOUSES = {
+    "Aditya Birla Sun Life": "3",
+    "Axis": "53",
+    "Bandhan": "48",
+    "Baroda BNP Paribas": "4",
+    "Canara Robeco": "32",
+    "DSP": "6",
+    "Edelweiss": "47",
+    "Franklin Templeton": "27",
+    "HDFC": "9",
+    "HSBC": "37",
+    "ICICI Prudential": "20",
+    "Invesco": "42",
+    "ITI": "70",
+    "JM Financial": "16",
+    "Kotak": "17",
+    "LIC": "18",
+    "Mahindra Manulife": "69",
+    "Mirae Asset": "45",
+    "Motilal Oswal": "55",
+    "Nippon India": "21",
+    "PGIM India": "58",
+    "PPFAS": "64",
+    "Quantum": "41",
+    "quant": "13",
+    "SBI": "22",
+    "Sundaram": "33",
+    "Tata": "25",
+    "Taurus": "26",
+    "Union": "61",
+    "UTI": "28",
+}
+
 # First word of a SEBI category: the number that AMFI uses for it.
 CATEGORY_NUMBERS = {"equity": 1, "debt": 2, "hybrid": 3, "solution": 4, "other": 5, "index": 5}
 
-NO_MANAGER = "AMFI does not publish the name of the fund manager. If you have the factsheet, use: anveshi read FILE"
+NO_MANAGER = "The tool cannot find the fund manager by itself. If you have the factsheet, use: anveshi read FILE"
 
 
 class AmfiFacts:
@@ -1171,6 +1218,33 @@ class AmfiFacts:
             "benchmark_risk": performance.get("benchmark_risk"),
             "information_ratio": performance.get("information_ratio"),
             "report_date": performance.get("report_date"),
+        }
+
+    def published(self, plans=()):
+        """Returns only what AMFI publishes, without a calculation, for the document that compares two funds.
+
+        Returns:
+            A dict with size (in crore), benchmark, risk, returns and benchmark_returns (by plan and period),
+            report_date, expense_ratio, and is_used: True if AMFI answered.
+        """
+        amc_id = self._attempt("AMFI fund house number", self.amc_id)
+        ratio = {}
+        if amc_id:
+            ratio = self._attempt("expense ratio", self.expense_ratio, amc_id) or {}
+        performance = {}
+        if amc_id:  # If the website does not answer, one question is enough.
+            performance = self._attempt("fund size, benchmark and risk", self.performance) or {}
+        if "Direct" in ratio and not any(plan["plan"] for plan in plans):
+            ratio = {"Direct": ratio["Direct"]}  # An ETF has one plan.
+        return {
+            "size": performance.get("aum_crore"),
+            "benchmark": performance.get("benchmark") or "",
+            "risk": performance.get("risk") or "",
+            "returns": performance.get("returns") or {},
+            "benchmark_returns": (performance.get("benchmark_returns_pct") or {}),
+            "report_date": performance.get("report_date") or "",
+            "expense_ratio": ratio,
+            "is_used": bool(ratio or performance),
         }
 
     def _attempt(self, label, ask, *values):
@@ -1341,29 +1415,164 @@ class AmfiFacts:
         return returns
 
     def _navs_near(self, amc_id, day):
-        """Returns the last NAV of each ISIN on or before a day."""
-        week_before = day - datetime.timedelta(days=7)
-        dates = {"frmdt": week_before.strftime(AMFI_DATE), "todt": day.strftime(AMFI_DATE)}
-        if amc_id:
-            dates["mf"] = amc_id
-        body = self.client.request("GET", AMFI_NAV_HISTORY, params=dates).text
+        return navs_near(self.client, amc_id, day)
+
+
+def navs_near(client, house="", day=None):
+    """Returns the last NAV of each ISIN on or before a day.
+
+    Args:
+        client: Makes the web requests.
+        house: AMFI's number for the fund house. Without it, AMFI sends the NAVs of all fund houses.
+        day: The date.
+    """
+    week_before = day - datetime.timedelta(days=7)
+    dates = {"frmdt": week_before.strftime(AMFI_DATE), "todt": day.strftime(AMFI_DATE)}
+    if house:
+        dates["mf"] = house
+    body = client.request("GET", AMFI_NAV_HISTORY, params=dates).text
+    navs = {}
+    nav_dates = {}
+    place = -2  # The NAV stands before the date. In one layout of AMFI there are two other prices between them.
+    for line in body.splitlines():
+        cells = [cell.strip() for cell in line.split(";")]
+        if len(cells) < 6:
+            continue
+        if cells[0] == "Scheme Code" and "Net Asset Value" in cells:
+            place = cells.index("Net Asset Value")
+            continue
+        nav = readers.number(cells[place])
+        dates = readers.dates_in(cells[-1])
+        if not nav or not dates or dates[0] > day:
+            continue
+        for cell in cells:
+            if not readers.FUND_ISIN_RE.fullmatch(cell):
+                continue
+            if cell not in navs or dates[0] > nav_dates[cell]:
+                navs[cell] = nav
+                nav_dates[cell] = dates[0]
+    return navs
+
+
+class NavHistory:
+    """The NAVs of Indian funds on many days, from AMFI. The store keeps them, so the tool asks for each day once.
+
+    AMFI gives the NAVs of one fund house for some days at a time. Each fund house has a number. The tool knows the
+    numbers below from the address of AMFI's own page. They can change, so the answer must have the fund.
+    """
+
+    def __init__(self, client, store, tell=None):
+        """Prepares the questions.
+
+        Args:
+            client: Makes the web requests.
+            store: A `core.Store`.
+            tell: Shows a message to the user, because this can take some minutes. Not necessary.
+        """
+        self.client = client
+        self.store = store
+        self.tell = tell or (lambda message: None)
+        self.seconds_each = 1.5
+
+    def of(self, scheme, days=(), few_days=()):
+        """Returns the NAVs of all plans of a fund: {ISIN: {"2026-08-31": 108.66}}.
+
+        Args:
+            scheme: The fund.
+            days: The dates.
+            few_days: The most important of these. The tool asks only for them if it does not know the number of the
+                fund house, because then AMFI sends the NAVs of all funds.
+
+        Raises:
+            RefusedError: AMFI does not answer, and there are no saved NAVs.
+        """
+        house = self._number_of(scheme, max(days))
+        if not house:
+            days = few_days
+        file = f"navs-{house or 'all'}.json"
+        saved = readers.read_json(self.store.root / file)
+        if not isinstance(saved, dict):
+            saved = {}
+        missing = [day for day in sorted(days, reverse=True) if day.isoformat() not in saved]
+        if len(missing) > 5:
+            minutes = max(1, round(len(missing) * self.seconds_each / 60))
+            self.tell(f"Reading the NAV history of {scheme.amc}. The first time, this takes about {minutes} min.")
+        problem = self._ask(house, missing, saved, file)
         navs = {}
-        nav_dates = {}
-        for line in body.splitlines():
-            cells = [cell.strip() for cell in line.split(";")]
-            if len(cells) < 6:
-                continue
-            nav = readers.number(cells[-2])
-            dates = readers.dates_in(cells[-1])
-            if not nav or not dates or dates[0] > day:
-                continue
-            for cell in cells:
-                if not readers.FUND_ISIN_RE.fullmatch(cell):
-                    continue
-                if cell not in navs or dates[0] > nav_dates[cell]:
-                    navs[cell] = nav
-                    nav_dates[cell] = dates[0]
+        for day in days:
+            for isin in scheme.isins:
+                nav = saved.get(day.isoformat(), {}).get(isin)
+                if nav:
+                    navs.setdefault(isin, {})[day.isoformat()] = nav
+        if problem is not None and not navs:
+            raise problem
         return navs
+
+    def _ask(self, house, days, saved, file):
+        """Adds the NAVs of some days to the saved ones. Returns the problem, or None if AMFI answers.
+
+        It saves often. If the user stops the tool, the next run continues from there.
+        """
+        empty = 0
+        for count, day in enumerate(days, 1):
+            try:
+                found = navs_near(self.client, house, day)
+            except RefusedError as e:
+                return e
+            empty += 1
+            if found:
+                saved[day.isoformat()] = found
+                empty = 0
+            if empty == 3:  # AMFI's history starts in 2006, and a young fund house has no older NAVs.
+                break
+            if count % 10 == 0:
+                self.store.write(file, saved)
+        if days:
+            self.store.write(file, saved)
+        return None
+
+    def _number_of(self, scheme, day):
+        """Returns AMFI's number for the fund house, or "" if the tool cannot find it."""
+        known = readers.read_json(self.store.root / "fund-houses.json")
+        if not isinstance(known, dict):
+            known = {}
+        if scheme.amc in known:
+            return known[scheme.amc]
+        numbers = []
+        for name, number in AMFI_HOUSES.items():
+            if readers.key(name) in readers.key(scheme.amc):
+                numbers.append(number)
+        for number in numbers:
+            navs = navs_near(self.client, number, day)
+            if any(isin in navs for isin in scheme.isins):
+                known[scheme.amc] = number
+                self.store.write("fund-houses.json", known)
+                return number
+        try:
+            return AmfiFacts(self.client, scheme, day, []).amc_id()
+        except (RefusedError, KeyError, TypeError):
+            return ""
+
+    def start_of(self, scheme):
+        """Returns when a fund started and its smallest investment: {"start": "2008-05-23", "minimum": "100"}.
+
+        Both are "" if AMFI's list of schemes does not have them.
+        """
+        house = self._number_of(scheme, datetime.date.today())
+        body = self.client.request("GET", AMFI_SCHEMES, params={"mf": house or "0"}).text
+        lines = csv.reader(io.StringIO(body, newline=""))
+        columns = [_plain(heading) for heading in next(lines, [])]
+        found = {"start": "", "minimum": ""}
+        for cells in lines:
+            row = dict(zip(columns, cells, strict=False))
+            line = " ".join(cells)
+            if not any(isin in line for isin in scheme.isins):
+                continue
+            dates = readers.dates_in(_field(row, "launch", "date"))
+            if dates and (not found["start"] or dates[0].isoformat() < found["start"]):
+                found["start"] = dates[0].isoformat()
+            found["minimum"] = found["minimum"] or readers.text(_field(row, "minimum"))
+        return found
 
 
 def read_performance(row, day):

@@ -10,6 +10,7 @@ Never print here: the assistant reads the standard output.
 """
 
 import argparse
+import pathlib
 
 import anveshi
 from anveshi import core
@@ -35,11 +36,12 @@ else:
 # The assistant reads this before it knows the tools, and some assistants read only the start. So the questions of the
 # user come first, in the words that people use.
 INSTRUCTIONS = (
-    "Anveshi answers questions about mutual funds and ETFs of India, Sweden and the USA from official files: what is"
-    " inside a fund, if two funds are almost the same (overlap), what a fund manager bought and sold, which funds own a"
-    " company, what a fund costs, its returns and risk, and what the user owns through all funds together. Use it for"
-    " questions about the holdings, sectors, overlap, changes, NAV, expense ratio or closing price of a fund or ETF. It"
-    " does not have live prices, news, forecasts or advice, and it cannot buy or sell.\n"
+    "Anveshi answers questions about mutual funds and ETFs of India, Sweden, the USA, Spain and Brazil from official"
+    " files: what is inside a fund, if two funds are almost the same (overlap), what a fund manager bought and sold,"
+    " which funds own a company, what a fund costs, its returns and risk, and what the user owns through all funds"
+    " together. It also makes a PDF report that compares two funds. Use it for questions about the holdings, sectors,"
+    " overlap, changes, NAV, expense ratio or closing price of a fund or ETF. It does not have live prices,"
+    " news, forecasts or advice, and it cannot buy or sell.\n"
     "The name of a fund is sufficient. The user does not have to give a file, a login or a portfolio.\n"
     "In each answer, status says what to do. ok: give the result with its date (as_of) and its warnings. choose: let"
     " the user select from options. user_step: give the message as it is, because the source permits only a person to"
@@ -122,12 +124,13 @@ def get_fund(fund: str, month: str = "", top: int = 50) -> dict:
     """What a mutual fund or ETF owns: its stocks, bonds and sectors, with weights.
 
     Use this when the user asks what is inside a fund, what its top holdings are, how much it has in a company or a
-    sector, or what it owned some months ago. For India, Sweden and the USA.
+    sector, or what it owned some months ago. For India, Sweden, the USA, Spain and Brazil.
 
     Args:
         fund: Name, ISIN or symbol, for example "parag parikh flexi cap". To select a country, write it first:
-            "USA:voo", "Sweden:avanza zero", "India:liquidcase". If the answer has options, give one back as it is.
-        month: YYYY-MM. Leave it out for the newest. India has each month, Sweden and the USA each quarter.
+            "USA:voo", "Sweden:avanza zero", "Spain:bestinver bolsa", "Brazil:ishares ibovespa". Brazil always
+            needs it. If the answer has options, give one back as it is.
+        month: YYYY-MM. Leave it out for the newest. India and Brazil have each month, the others each quarter.
         top: How many holdings to return.
     """
     tool = new_tool()
@@ -164,7 +167,8 @@ def about_fund(fund: str) -> dict:
     """What a mutual fund or ETF costs, how large it is, and its past returns and risk.
 
     Use this when the user asks about the expense ratio or fee, NAV, size (AUM), category, benchmark, returns or risk of
-    a fund. For Sweden: fee, size, benchmark and risk. For the USA: only the trust and the symbols.
+    a fund. For Sweden: fee, size, benchmark and risk. For Spain: cost, size and return. For Brazil: size.
+    For the USA: only the trust and the symbols.
 
     Args:
         fund: Name or ISIN. If the user does not say Direct or Regular, the answer has both: show both.
@@ -220,6 +224,39 @@ def compare_funds(funds: list[str], month: str = "", top: int = 50) -> dict:
     tool = new_tool()
     result = answer(tool, tool.compare, funds, month)
     return shorten(result, top)
+
+
+@server.tool(title="Make a document that compares two funds", annotations=SAVES_FILE)
+def make_comparison_document(
+    funds: list[str], factsheets: list[str] | None = None, folder: str = "", month: str = "", quick: bool = False
+) -> dict:
+    """Make a PDF, the Comparative Fund Analysis, about two mutual funds or ETFs, also from different countries.
+
+    Use this when the user wants a report, a PDF or a document that compares two funds: performance, growth, risk, fees,
+    managers, concentration, overlap, industries and sources. For a short answer, use compare_funds.
+
+    It saves one file. Tell the user its path. The first time, Indian funds need some minutes, because the tool reads
+    years of NAVs. If the answer takes too long, call it again: it continues where it was. "n.d." in the document means
+    that no source here has the value. Factsheets add benchmark returns, beta, the Sharpe ratio and the managers.
+
+    Args:
+        funds: Exactly two names, ISINs or symbols, for example ["sbi large cap", "USA:voo"].
+        factsheets: Paths of factsheets (PDF) on this computer that the user gave.
+        folder: Where to save the PDF. Leave it out for the folder for downloads.
+        month: YYYY-MM. Leave it out for the newest of each fund.
+        quick: True to leave out the history of NAVs.
+    """
+    tool = new_tool()
+
+    def document():
+        result = tool.document(funds, month, factsheets or [], quick)
+        place = pathlib.Path(folder or core.downloads_folder()).expanduser()
+        place.mkdir(parents=True, exist_ok=True)
+        path = place / result["file"]
+        path.write_bytes(result.pop("pdf"))
+        return {**result, "file": str(path)}
+
+    return answer(tool, document)
 
 
 @server.tool(title="What you own through all your funds", annotations=READS_WEB)

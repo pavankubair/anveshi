@@ -105,7 +105,7 @@ class GetCommand(Command):
         self.ui.facts(
             result["scheme"],
             [
-                ["Fund house", result["amc"]],
+                ["Fund house", result["amc"] or "not in the file"],
                 ["Country", result.get("country", "India")],
                 ["Date", result["as_of"]],
                 ["Holdings", len(result["holdings"])],
@@ -157,7 +157,7 @@ class AboutCommand(Command):
         self.ui.facts(
             result["scheme"],
             [
-                ["Fund house", result["amc"]],
+                ["Fund house", result["amc"] or "not in the file"],
                 ["Category", result["category"]],
                 ["Fund size", size],
                 ["Benchmark", result["benchmark"] or "not available"],
@@ -278,19 +278,52 @@ class CompareCommand(Command):
         'anveshi compare "icici multicap" "parag parikh flexi cap"',
         'anveshi compare "icici nifty 50 etf" "sbi large cap"',
         'anveshi compare "Sweden:avanza usa" USA:voo',
+        'anveshi compare "sbi large cap" "dsp large cap" --pdf',
+        "anveshi compare niftybees USA:voo --pdf --factsheet nifty.pdf",
     )
 
     def add_options(self, parser):
         """See base class."""
         parser.add_argument("funds", nargs="+", help="2 to 5 names, ISINs or ETF symbols, each name in quotation marks")
         parser.add_argument("--month", help="YYYY-MM (default: the newest)")
+        parser.add_argument(
+            "--pdf",
+            nargs="?",
+            const="",
+            metavar="FILE",
+            help="make a document about two funds: performance, risk, cost and holdings. Write this after the names",
+        )
+        parser.add_argument(
+            "--factsheet",
+            action="append",
+            default=[],
+            metavar="FILE",
+            help="with --pdf: a factsheet that you have, for managers and benchmark. You can give several",
+        )
+        parser.add_argument(
+            "--quick", action="store_true", help="with --pdf: leave out the history of NAVs, to be faster"
+        )
 
     def run(self, options):
         """See base class."""
-        return self.tool.compare(options.funds, options.month)
+        if options.pdf is None:
+            if options.factsheet or options.quick:
+                raise ValueError("--factsheet and --quick are only for a document. Add --pdf.")
+            return self.tool.compare(options.funds, options.month)
+        if options.pdf and not options.pdf.lower().endswith(".pdf"):
+            raise ValueError(f"The name of the document must end with .pdf: {options.pdf}")
+        result = self.tool.document(options.funds, options.month, options.factsheet, options.quick, self.ui.info)
+        path = pathlib.Path(options.pdf or result["file"]).expanduser()
+        path.write_bytes(result.pop("pdf"))
+        result["file"] = str(path.resolve())
+        return result
 
     def show(self, result):
         """See base class."""
+        if "code" in result:
+            rows = [["Funds", " and ".join(result["funds"])], ["File", result["file"]], ["Reference", result["code"]]]
+            self.ui.facts("The document is ready", rows)
+            return
         names = _short_names(result)
         rows = []
         for fund in result["funds"]:
@@ -410,7 +443,7 @@ class WhoCommand(Command):
         if result["bonds_only"]:
             rows.append(["Bonds only", f"{result['bonds_only']} more funds: they own its bonds, not its shares"])
         if result["funds_of_funds"]:
-            rows.append(["Not opened", f"{result['funds_of_funds']} funds that mostly own other funds"])
+            rows.append(["Not opened", f"{result['funds_of_funds']} that mostly own other funds"])
         rows.append(["Not searched", _not_searched(result)])
         rows.append(["ISIN", ", ".join(result["isins"]) or "not in these funds now"])
         self.ui.facts(result["company"], rows)
@@ -592,6 +625,15 @@ class ReadCommand(Command):
         if result.get("not_found"):
             rows.append(["Not found", ", ".join(result["not_found"])])
         self.ui.facts(result["fund"] or result["document"], rows)
+        returns = result.get("returns")
+        if returns:
+            names = {"1y": "1 year", "3y": "3 years", "5y": "5 years", "10y": "10 years", "start": "Since the start"}
+            periods = [period for period in names if period in returns["lines"][0]["values"]]
+            lines = []
+            for line in returns["lines"]:
+                lines.append([line["name"], *[f"{line['values'][period]:.2f}" for period in periods]])
+            heading = [f"Returns (page {returns['page']})", *[f"{names[period]} %" for period in periods]]
+            self.ui.table("Returns in the document", heading, lines)
         matches = [[f"Page {match['page']}", match["text"]] for match in result.get("matches", [])]
         if matches:
             self.ui.facts("Found in the document", matches)
@@ -898,6 +940,8 @@ class HelpCommand(Command):
                 ["India", "anveshi get India:liquidcase"],
                 ["Sweden", "anveshi get Sweden:avanza zero"],
                 ["USA", "anveshi get USA:voo"],
+                ["Spain", "anveshi get Spain:bestinver bolsa"],
+                ["Brazil", "anveshi get Brazil:ishares ibovespa"],
                 ["Compare", 'anveshi compare "icici multicap" "parag parikh flexi cap"'],
                 ["Full screen", "anveshi"],
                 ["In the browser", "anveshi web"],
@@ -1079,6 +1123,28 @@ class FullScreen:
             self._tell(scheme, str(e))
         self.tool.notes.clear()
 
+    def _make_document(self):
+        """Saves a PDF about the selected pair of funds in the folder for downloads."""
+        if len(self.funds) < 2:
+            self._tell("PDF", "A document compares two funds. Press a to add one more.")
+            return
+        schemes = [self.funds[number]["scheme"] for number in sorted([self.row, self.column])]
+        rows = [
+            ["Funds", " and ".join(schemes)],
+            ["Work", "The tool makes the document. The first time can take minutes."],
+        ]
+        self.screen.draw(self.ui.facts_lines("Please wait", rows))
+        try:
+            result = self.tool.document([self.names[scheme] for scheme in schemes], self.month)
+            path = core.downloads_folder() / result["file"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(result["pdf"])
+        except (sources.NotFoundError, sources.UserStepError, sources.RefusedError, ValueError, OSError) as e:
+            self._tell("PDF", str(e))
+            return
+        self._tell("The document is ready", "\n".join([str(path), *self.tool.notes]))
+        self.tool.notes.clear()
+
     def _wait_for_file(self, name, step):
         """Opens the official page and waits for the file. Returns False if the user goes back."""
         rows = [
@@ -1130,11 +1196,18 @@ class FullScreen:
             return  # The other keys need a fund.
         elif key == "d":
             self.remove(self.screen.choose("Remove a fund", list(self.names)))
+        elif key == "p":
+            self._make_document()
         elif key in ("1", "2", "3", "4"):
             self.page = int(key) - 1
             self.first_line = 0
             self.is_large = False
-        elif key == "enter":
+        else:
+            self._press_move(key)
+
+    def _press_move(self, key):
+        """Does the keys that move in the windows."""
+        if key == "enter":
             self._press_enter()
         elif key == "escape":
             self.is_large = False
@@ -1239,9 +1312,9 @@ class FullScreen:
             select = "Arrows: select a fund   Enter: large window"
         if self.is_large:
             select = "Page Up, Page Down: move   Escape: back"
-        keys = f" {select}   a: add a fund   d: remove a fund   ?: help   q: quit"
+        keys = f" {select}   a: add a fund   d: remove a fund   p: PDF   ?: help   q: quit"
         if len(keys) > columns:
-            keys = " Arrows   Enter   Escape   a: add   d: remove   ?: help   q: quit"
+            keys = " Arrows   Enter   Escape   a: add   d: remove   p: PDF   ?: help   q: quit"
         return self.ui.paint(keys, self.ui.grey)
 
     def _help(self):
@@ -1254,6 +1327,7 @@ class FullScreen:
                 ["Enter", "Make the right window large, or get the changes."],
                 ["Escape", "Go back."],
                 ["a, d", "Add or remove a fund."],
+                ["p", "Save a PDF that compares the selected pair: performance, risk, cost and holdings."],
                 ["q", "Close the screen."],
                 ["Same stocks %", "If you put the same amount in each fund, this part of it buys the same stocks."],
                 ["In both %", "The smaller of the two weights. All of them together are the overlap."],
@@ -1640,6 +1714,11 @@ class SelfTest:
         self._test("Sweden, Avanza Zero", self._holdings, "Avanza Zero")
         self._test("USA by its symbol, VOO", self._holdings, "usa: voo")
         self._test("USA and Sweden, overlap", self._two_countries)
+        self._test("Spain, Bestinver Bolsa", self._holdings, "Spain:bestinver bolsa")
+        self._test("Brazil, iShares Ibovespa", self._holdings, "Brazil:ishares ibovespa")
+        self._test("PDF, two Indian funds", self._document, "ICICI Prudential Large Cap Fund", self.changes_fund)
+        self._test("PDF, Sweden and USA", self._document, "Sweden:avanza usa", "USA:voo")
+        self._test("PDF, Spain and Brazil", self._document, "Spain:bestinver bolsa", "Brazil:ishares ibovespa")
         counts = ", ".join(f"{k} {v}" for k, v in self.counts.items())
         self._write(f"{counts} (MANUAL: the website does not permit automatic downloads)")
         self.report.write_text("\n".join(self.lines) + "\n", "utf-8")
@@ -1745,6 +1824,12 @@ class SelfTest:
         if pair["overlap_pct"] < 30:
             raise ValueError(f"only {pair['overlap_pct']}% overlap of two funds with American shares")
         return f"{pair['overlap_pct']}%, same industries {pair['same_industries_pct']}%"
+
+    def _document(self, first, second):
+        result = self.tool.document([first, second], tell=self.ui.info)
+        if "Annualised Performance" not in result["sections"]:
+            raise ValueError(f"no performance; found: {', '.join(result['sections'])}")
+        return f"{len(result['pdf']) // 1000} kB, {', '.join(result['sections'])}"
 
     def _symbol(self):
         return self.tool.find("NIFTYBEES").name
@@ -2078,8 +2163,9 @@ class _Parser(argparse.ArgumentParser):
     def add_argument(self, *names, **settings):
         """See base class."""
         name = names[-1]  # The long name, for example --help.
-        if name.startswith("-") and settings.get("action") is None:
-            name = f"{name} {name.strip('-').upper()}"
+        takes_value = settings.get("action") in (None, "append")
+        if name.startswith("-") and takes_value:
+            name = f"{name} {settings.get('metavar') or name.strip('-').upper()}"
         if name != "--help":
             self.option_rows.append([name, settings.get("help", "")])
         return super().add_argument(*names, **settings)
@@ -2262,7 +2348,10 @@ def _run(options, look):
         command.show(result)
         for note in tool.notes:
             look.warning(note)
-        questions = core.other_questions(options.command)
+        question = options.command
+        if "code" in result:  # The command compare made a document.
+            question = "document"
+        questions = core.other_questions(question)
         if questions:
             look.facts("You can also ask", questions)
         look.text(f"\n{anveshi.PERSONAL_USE}")

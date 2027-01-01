@@ -33,6 +33,7 @@ import subprocess
 import sys
 
 import anveshi
+from anveshi import document
 from anveshi import readers
 from anveshi import regulators
 from anveshi import sources
@@ -214,7 +215,7 @@ class Anveshi:
         found = []
         for country in self.countries:
             try:
-                found.append((country, self._find_in(country, name)))
+                found.append((country, self._find_in(country, name, not country.is_large)))
             except sources.NotFoundError as e:
                 if e.has_several:
                     options.extend(e.options[:MAX_FOREIGN_OPTIONS])
@@ -227,11 +228,14 @@ class Anveshi:
         if options:
             raise sources.NotFoundError(f"More than one fund agrees with “{name[:80]}”. Select one.", options, True)
         missing = [note for note in self.notes if note.startswith("The list of funds,")]
+        for country in self.countries:
+            if country.is_large and not self.foreign_registry(country, False).schemes:
+                missing.append(f"To search in {country.name} too, write the country first: {country.name}:{name[:80]}")
         raise sources.NotFoundError(" ".join([str(in_india), *missing]), in_india.options)
 
-    def _find_in(self, country, name):
+    def _find_in(self, country, name, is_download_ok=True):
         """Finds a fund of one country. The names to select from have the country."""
-        registry = self.foreign_registry(country)
+        registry = self.foreign_registry(country, is_download_ok)
         if country.needs_email and not self.client.email and not registry.schemes:
             raise sources.EmailNeededError()
         if not registry.schemes:
@@ -244,7 +248,7 @@ class Anveshi:
 
     def _find_foreign_isin(self, isin):
         for country in self.countries:
-            found = self.foreign_registry(country).find_exact(isin)
+            found = self.foreign_registry(country, not country.is_large).find_exact(isin)
             if found is not None:
                 return found
         raise sources.NotFoundError(f"The tool did not find a fund with the ISIN {isin}. Give its name.")
@@ -330,7 +334,7 @@ class Anveshi:
         """Returns the portfolio of a fund of another country."""
         if month:
             check_month(month)
-        country = self._country_of(scheme)
+        country = self.regulator_of(scheme)
         try:
             found = country.portfolio(scheme, month or "")
         except sources.RefusedError as e:
@@ -338,10 +342,13 @@ class Anveshi:
             if found is None or found.get("country") != country.name:
                 raise
             self.notes.append(f"The tool used a saved portfolio, because a newer one was not available: {e}.")
+        self.notes.extend(country.notes)
+        country.notes.clear()
         if found is None:
             wanted = ""
             if month:
-                wanted = f" for {month}. There is one for each quarter"
+                period = {1: "month", 3: "quarter"}[country.months_between]
+                wanted = f" for {month}. There is one for each {period}"
             raise ValueError(f"{scheme.name} ({country.name}) does not have a public portfolio{wanted}.")
         self._add_industries(found)
         found["amc"] = scheme.amc
@@ -362,7 +369,8 @@ class Anveshi:
             if holding["type"] == "equity":
                 holding["industry"] = known.get(holding["isin"])
 
-    def _country_of(self, scheme):
+    def regulator_of(self, scheme):
+        """Returns the authority that publishes the data of a fund. Not for India."""
         for country in self.countries:
             if country.name == scheme.country:
                 return country
@@ -447,7 +455,7 @@ class Anveshi:
         """
         scheme = self.find(name)
         if scheme.country:
-            answer = self._country_of(scheme).about(scheme)
+            answer = self.regulator_of(scheme).about(scheme)
             return {"scheme": scheme.name, "country": scheme.country, **answer}
         facts = sources.AmfiFacts(self.client, scheme, self.today, self.notes)
         return facts.about(scheme.plans_for(name))
@@ -570,6 +578,57 @@ class Anveshi:
             raise sources.SeveralStepsError(missing)
         return Comparison(funds).result()
 
+    def document(self, names=(), month="", files=(), is_quick=False, tell=None):
+        """Makes the Comparative Fund Analysis of two funds: a PDF with performance, risk, cost and holdings.
+
+        Args:
+            names: Two names, ISINs or symbols. The funds can be from different countries.
+            month: Month as YYYY-MM. If not given, the newest for each fund.
+            files: Factsheets that the user has, as paths or `readers.FundDocument`. They add, for example, the managers
+                and the benchmark returns.
+            is_quick: True to leave out the history of NAVs. It takes some minutes the first time.
+            tell: Shows a message to the user during the work.
+
+        Returns:
+            A dict with pdf (bytes), file (the usual name), code, funds and sections (the titles in the document).
+
+        Raises:
+            ValueError: There are not two funds. `get` can raise other errors.
+        """
+        if len(names) != 2:
+            raise ValueError(f"The document compares two funds. You gave {len(names)}.")
+        portfolios = [self.get(name, month) for name in names]
+        if portfolios[0]["scheme"] == portfolios[1]["scheme"]:
+            raise ValueError(f"Two names mean the same fund: {portfolios[0]['scheme']}. Give different funds.")
+        prepared = [self.prepare(portfolio, month) for portfolio in portfolios]
+        documents = []
+        for file in files:
+            if not isinstance(file, readers.FundDocument):
+                file = readers.FundDocument(file)
+            documents.append(file)
+        funds = []
+        for name, portfolio in zip(names, prepared, strict=True):
+            facts = document.FundFacts(self, portfolio, self.find(name), name)
+            facts.collect(is_quick, documents, tell)
+            funds.append(facts)
+        used = []
+        for fund in funds:
+            used.extend(source.get("file") for source in fund.sources)
+        for paper in documents:
+            if paper.name not in used:
+                self.notes.append(f"{paper.name} is not about these two funds, so the document does not use it.")
+        content = document.Analysis(funds, Comparison(prepared).result(), self.today).document()
+        titles = []
+        for part in content["parts"]:
+            titles.extend(section["title"] for section in part["sections"])
+        return {
+            "pdf": document.write(content),
+            "file": document.file_name(content["short"]),
+            "code": content["code"],
+            "funds": content["names"],
+            "sections": titles,
+        }
+
     def who(self, company=""):
         """Returns the saved funds that own a company, and what was not searched. It does not download portfolios.
 
@@ -596,7 +655,8 @@ class Anveshi:
         for files in self.store.newest_files():
             if files[0].get("country", INDIA) in names:
                 funds.append(files)
-        return Owners(funds, lists, self.today).result(name)
+        days = {country.name: country.days_until_old for country in self.countries}
+        return Owners(funds, lists, self.today, days).result(name)
 
     def prepare(self, fund, month=""):
         """Makes a portfolio ready for a `Comparison`.
@@ -705,7 +765,7 @@ class Anveshi:
             readers.ParseError: The file does not have a portfolio.
         """
         for country in self.countries:
-            if country.can_read(name):
+            if country.can_read(name, data):
                 saved = country.import_file(name, data)
                 self.foreign_lists.pop(country.name, None)
                 self.store.save_list("", [], country.list_file)  # The tool makes the list again from the new file.
@@ -721,6 +781,7 @@ class Anveshi:
                 continue
             if url:
                 found["source_url"] = url
+            found["file"] = readers.file_mark(name, data)
             self.store.save(found)
             saved.append({
                 "scheme": found["scheme"],
@@ -1379,8 +1440,8 @@ SHORT_HOUSES = {
 
 
 def short_name(name=""):
-    """Returns a name without its last word, if that word says nothing: Fund, Ltd or Limited."""
-    return re.sub(r"(?<!of)\s+(fund|ltd\.?|limited\.?)$", "", name, flags=re.I)
+    """Returns a name without the words that say nothing: Fund, Ltd or Limited at the end, and what it is by law."""
+    return re.sub(r"(?<!of)\s+(fund|ltd\.?|limited\.?)$", "", readers.without_legal_words(name), flags=re.I)
 
 
 def short_names(schemes=()):
@@ -1661,17 +1722,19 @@ class Owners:
     A company can have more than one ISIN, for example after a split. See `issuer`.
     """
 
-    def __init__(self, funds=(), lists=(), today=None):
+    def __init__(self, funds=(), lists=(), today=None, days_until_old=None):
         """Sets where to search.
 
         Args:
             funds: For each fund, its newest portfolio and, if it is saved, the one before: [[new, old], [new]].
             lists: The names of the countries, and all their funds as `sources.Scheme`.
             today: The date of the question.
+            days_until_old: For each country that is not India, how old a file can be without a newer one.
         """
         self.funds = funds
         self.lists = lists
         self.today = today
+        self.days_until_old = days_until_old or {}
         self.companies = {}  # The code from `issuer`: how often each name of the company is used.
         self.owners = {}  # The code: the funds that own its shares now.
         for files in funds:
@@ -1938,8 +2001,11 @@ class Owners:
         return missing
 
     def _warnings(self, coverage):
-        limit = (self.today - datetime.timedelta(days=DAYS_UNTIL_OLD)).isoformat()
-        old = [row["place"] for row in coverage if row["oldest"] < limit]
+        old = []
+        for row in coverage:
+            days = self.days_until_old.get(row["place"], DAYS_UNTIL_OLD)
+            if row["oldest"] < (self.today - datetime.timedelta(days=days)).isoformat():
+                old.append(row["place"])
         if not old:
             return []
         return [f"Some files are old, so the answer can be out of date: {', '.join(old)}. Get these funds again."]
@@ -1948,8 +2014,8 @@ class Owners:
 def issuer(isin=""):
     """Returns the part of an ISIN that is the same for all shares and bonds of a company.
 
-    India: INE002A01018 -> INE002A. USA and Canada: US02079K3059 -> US02079K. In other countries the ISIN does not show
-    the company, so this is the full ISIN.
+    India: INE002A01018 -> INE002A. USA and Canada: US02079K3059 -> US02079K. Brazil: BRPETRACNPR6 -> BRPETR. In other
+    countries the ISIN does not show the company, so this is the full ISIN.
     """
     if isin.startswith("IN9"):  # Shares with other rights, or not fully paid.
         isin = "INE" + isin[3:]
@@ -1957,6 +2023,8 @@ def issuer(isin=""):
         return isin[:7]
     if isin.startswith(("US", "CA")):
         return isin[:8]
+    if isin.startswith("BR"):
+        return isin[:6]
     return isin
 
 
@@ -2325,6 +2393,12 @@ def is_development_copy():
 QUESTIONS = (
     ("What is inside a fund?", "anveshi get parag parikh flexi cap", "get", "get_fund"),
     ("Are two funds almost the same?", 'anveshi compare "sbi large cap" "dsp large cap"', "compare", "compare_funds"),
+    (
+        "Can I have a document that compares two funds?",
+        'anveshi compare "sbi large cap" "dsp large cap" --pdf',
+        "compare",
+        "make_comparison_document",
+    ),
     ("What did the manager buy and sell?", "anveshi changes parag parikh flexi cap", "changes", "fund_changes"),
     ("Which funds own a company?", "anveshi who reliance", "who", "who_owns"),
     ("What does a fund cost, and what did it return?", "anveshi about sbi large cap", "about", "about_fund"),
@@ -2341,18 +2415,19 @@ USER_GUIDE_TEXT = "https://raw.githubusercontent.com/pavankubair/anveshi/main/do
 
 def other_questions(command=""):
     """Returns two questions that fit after a command: [[question, example], ...]. Empty if there are none."""
-    next_commands = {
-        "get": ("compare", "changes"),
-        "compare": ("changes", "who"),
-        "changes": ("who", "compare"),
-        "who": ("changes", "get"),
-        "about": ("get", "compare"),
-        "price": ("get", "about"),
-        "lookthrough": ("compare", "who"),
+    next_tools = {
+        "get": ("compare_funds", "fund_changes"),
+        "compare": ("make_comparison_document", "fund_changes"),
+        "document": ("fund_changes", "who_owns"),
+        "changes": ("who_owns", "compare_funds"),
+        "who": ("fund_changes", "get_fund"),
+        "about": ("get_fund", "compare_funds"),
+        "price": ("get_fund", "about_fund"),
+        "lookthrough": ("compare_funds", "who_owns"),
     }
     found = []
-    for name in next_commands.get(command, ()):
-        found.extend([row[0], row[1]] for row in QUESTIONS if row[2] == name)
+    for name in next_tools.get(command, ()):
+        found.extend([row[0], row[1]] for row in QUESTIONS if row[3] == name)
     return found
 
 

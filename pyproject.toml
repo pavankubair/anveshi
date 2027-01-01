@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "anveshi"
-version = "0.22.1"
-description = "See what is inside any mutual fund or ETF of India, Sweden and the USA, and how much your funds overlap. From a fund name to official facts: command line, browser page and MCP server."
+version = "0.23.0"
+description = "See what is inside any mutual fund or ETF of India, Sweden, the USA, Spain and Brazil, and how much your funds overlap. From a fund name to official facts: command line, browser page and MCP server."
 readme = "README.md"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 license = "MIT"
 requires-python = ">=3.10"
 keywords = [
-  "mutual-funds", "mutual-fund", "india", "sweden", "usa", "etf", "amfi", "sebi", "nse", "portfolio-overlap", "holdings",
+  "mutual-funds", "mutual-fund", "india", "sweden", "usa", "spain", "brazil", "etf", "amfi", "sebi", "nse", "portfolio-overlap", "holdings",
   "personal-finance", "mcp", "mcp-server", "claude",
 ]
 classifiers = [
@@ -25,7 +25,7 @@ classifiers = [
   "Programming Language :: Python :: 3",
   "Topic :: Office/Business :: Financial :: Investment",
 ]
-dependencies = ["openpyxl>=3.1", "xlrd>=2.0", "defusedxml>=0.7", "requests>=2.31", "liteparse>=2.23", "mcp>=1.21.2"]
+dependencies = ["openpyxl>=3.1", "xlrd>=2.0", "defusedxml>=0.7", "requests>=2.31", "liteparse>=2.23", "mcp>=1.21.2", "typst>=0.15.2"]
 
 [project.optional-dependencies]
 mcp = []  # Not necessary since version 0.18.0. Older installation steps still use this name.

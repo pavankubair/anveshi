@@ -4,7 +4,8 @@ This page is for everyday use. [The Anveshi User Guide](anveshi-user-guide.pdf),
 option, message and formula. To use the links inside it, download it first.
 
 [Naming a fund](#naming-a-fund) | [Examples](#examples) | [The browser page](#the-browser-page) |
-[The terminal](#the-terminal) | [Compare funds](#compare-funds) | [The full screen](#the-full-screen) |
+[The terminal](#the-terminal) | [Compare funds](#compare-funds) | [A report as a PDF](#a-report-as-a-pdf) |
+[The full screen](#the-full-screen) |
 [Your own documents](#your-own-documents) | [AI assistants](#ai-assistants) | [All commands](#all-commands) |
 [Glossary](#glossary)
 
@@ -18,6 +19,8 @@ Type part of the name. You can also use an ISIN or an ETF's symbol. Capital lett
 anveshi get India:liquidcase
 anveshi get Sweden:avanza zero
 anveshi get USA:voo
+anveshi get Spain:bestinver bolsa
+anveshi get Brazil:ishares ibovespa
 ```
 
 This works with every command, on the browser page and in the full screen. When you use `compare`, put names that contain
@@ -25,8 +28,8 @@ spaces in quotation marks: `anveshi compare "Sweden:avanza usa" USA:voo`. You ca
 the same country or from different ones.
 
 **If you leave the country out,** Anveshi looks in India first. If exactly one Indian fund matches, you get it straight away.
-Otherwise, Anveshi also looks in Sweden and the USA. If several funds match, you get a list with the country of each one. Pick
-a fund from the list, or type its full name:
+Otherwise, Anveshi also looks in Sweden, the USA and Spain. If several funds match, you get a list with the country of each
+one. Pick a fund from the list, or type its full name:
 
 ```text
 ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
@@ -34,6 +37,9 @@ ANVESHI-WARNING: More than one fund agrees with “global index”. Select one.
 - Länsförsäkringar Global Index (Sweden)
 - Handelsbanken Global Index Core (Sweden)
 ```
+
+**For Brazil, always write the country the first time.** Its list has more than 25,000 funds, so Anveshi downloads it only when
+you ask for it. After that, the list is on your computer, and names without a country work too.
 
 ## Examples
 
@@ -138,6 +144,44 @@ anveshi compare "India:mirae asset s&p 500 top 50 etf" "Sweden:avanza usa"
 Nvidia and Microsoft. The Indian file was from August and the Swedish one from September, so Anveshi also shows a warning.
 To compare the same date, add `--month 2026-09`.
 
+### Spain: what is the difference between two funds that follow the same index?
+
+BBVA Bolsa Índice and ING Direct Fondo Naranja Ibex 35 both follow the Ibex 35, the index of the largest Spanish companies.
+
+```bash
+anveshi compare "Spain:bbva bolsa indice" "Spain:ing direct fondo naranja ibex 35"
+```
+
+```text
+╭─ How much is the same? ──────────────────────────────────────────────────────╮
+│ Same stocks      █████████████████████████████░ 96%                          │
+│ Same industries  █████████████████████████████░ 95%                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**How to read it.** The two funds are almost the same: 96% of the money is in the same stocks. So the difference is in what you
+pay. `anveshi about "Spain:bbva bolsa indice"` shows costs of 1.14% in the last year, and the ING fund shows 1.10%.
+
+### Brazil: what is in an Ibovespa ETF?
+
+```bash
+anveshi --top 5 get Brazil:ishares ibovespa
+```
+
+```text
+╭─ Holdings ───────────────────────────────────────────────────────────────────╮
+│ HOLDING                                                 INDUSTRY    WEIGHT % │
+│ VALE ON (VALE3)                                                         9.69 │
+│ ITAUUNIBANCO PN (ITUB4)                                 Financials      8.89 │
+│ PETROBRAS PN (PETR4)                                                    8.15 │
+│ PETROBRAS ON (PETR3)                                                    4.95 │
+│ AXIA ENERGIA ON (AXIA3)                                 Utilities       4.74 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+**How to read it.** R$9.69 of every R$100 is in the mining company Vale. Petrobras is there twice, because it has two kinds of
+shares: together they are 13.10%. A company without an industry is one that no Swedish fund reports.
+
 ### Which funds own a company?
 
 You want to know which funds own Reliance Industries.
@@ -181,8 +225,8 @@ anveshi who reliance industries
   may own the company too.
 
 To fill a gap, get one fund from that fund house, for example `anveshi get parag parikh flexi cap`, and ask again. Many fund
-houses publish all their funds in one file, so getting one fund often adds the rest. The Swedish file always includes every
-fund.
+houses publish all their funds in one file, so getting one fund often adds the rest. The files of Sweden and Spain always
+include every fund. For Brazil, Anveshi searches the funds that own shares themselves, about 1,200 of the 25,000.
 
 - Add `--searched` to see the name of every fund that was searched, and which funds from the same fund houses are missing.
 - **Not opened** counts funds that mostly invest in other funds. They may own the company through those funds.
@@ -260,8 +304,11 @@ You can ask the same questions in each country:
 | Which funds own a company? | `anveshi who reliance industries` | `anveshi who sweden:apple` | `anveshi who usa:apple` |
 | What is the price? | `anveshi price niftybees` | Not available | Not available |
 
-India publishes a portfolio every month. Sweden and the USA publish one every quarter, so use the months 03, 06, 09 and 12
-there. To compare funds from two countries, write for example `anveshi compare "Sweden:avanza usa" USA:voo`.
+The same commands work for Spain and Brazil, for example `anveshi changes "Brazil:ishares ibovespa"`. For Spain, `about` shows
+the size, the price, the costs and the return. For Brazil, it shows the size.
+
+India and Brazil publish a portfolio every month. Sweden, the USA and Spain publish one every quarter, so use the months 03, 06,
+09 and 12 there. To compare funds from two countries, write for example `anveshi compare "Sweden:avanza usa" USA:voo`.
 
 For a Swedish fund, `anveshi about avanza zero` shows:
 
@@ -347,6 +394,49 @@ With three or more funds, each pair gets one line, starting with the highest ove
 
 [Data and method](data.md#overlap) explains how the numbers are calculated.
 
+## A report as a PDF
+
+The **Comparative Fund Analysis** is a complete report about two funds or ETFs, which can be from different countries. Add
+`--pdf` after the names:
+
+```bash
+anveshi compare "sbi large cap" "dsp large cap" --pdf
+anveshi compare "Sweden:avanza usa" USA:voo --pdf
+```
+
+![Four pages of a report about Avanza Zero and Avanza Sweden: the cover, the summary, the overlap and the industries](manual/page-document.png)
+
+The file goes to the folder in which you typed the command. On the browser page and in the full screen, press `p`: the file
+then goes to your downloads folder.
+
+**What is in it.** A summary, key facts, returns, growth of an investment, each year, monthly investments (SIP), risk, fees,
+managers, concentration, overlap, all shared holdings, industries and countries. At the end, you find the sources, the
+formulas, a glossary and what is missing. The report uses the terms of the finance industry, and explains them in the glossary.
+
+**What depends on the country.** Each authority publishes something else. A part without data is left out, and a single
+missing value is `n.d.` (not disclosed). Anveshi never estimates it.
+
+| | India | Sweden | USA | Spain | Brazil |
+|---|---|---|---|---|---|
+| Holdings, overlap, concentration, industries | Yes | Yes | Yes | Yes | Yes |
+| Returns | 1, 3 and 5 years | With a factsheet | 1 year, or 3 months for very large trusts | 1, 3 and 5 years | 1, 3 and 5 years |
+| Growth chart, SIP and monthly risk | Yes | No | No | No | No |
+| Fees | Yes | Yes | No | Yes | No |
+| Managers, benchmark returns, beta, Sharpe ratio | With a factsheet | With a factsheet | With a factsheet | With a factsheet | With a factsheet |
+
+**Add the factsheets.** Download the factsheet of each fund from its fund house, and give both to Anveshi. This adds the
+managers, the returns of the benchmark, beta and the Sharpe ratio. They must be in English. Anveshi reads the files on your computer
+and does not save them:
+
+```bash
+anveshi compare "sbi large cap" "dsp large cap" --pdf my-report.pdf --factsheet sbi.pdf --factsheet dsp.pdf
+```
+
+**The first time takes some minutes for an Indian fund,** because Anveshi reads 20 years of NAVs from AMFI, one date at a time. It
+saves them, so the next report is quick. Add `--quick` to leave the history out.
+
+The same data always gives the same reference number (on the second page), and on the same day also the same file. The report is for your personal use, so please do not publish it.
+
 ## The full screen
 
 Type `anveshi` on its own, or name some funds to start with:
@@ -372,7 +462,7 @@ anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
                                                             │ Maruti Suzuki India Limited    2.39     2.93       2.39 │
                                                             │ NTPC Limited                   2.92     2.00       2.00 │
                                                             ╰─────────────────────────────────────────────────────────╯
- Arrows: select a pair   Enter: all stocks   a: add a fund   d: remove a fund   ?: help   q: quit
+ Arrows: select a pair   Enter: all stocks   a: add a fund   d: remove a fund   p: PDF   ?: help   q: quit
 ```
 
 | Key | What it does |
@@ -383,6 +473,7 @@ anveshi screen "sbi large cap" "dsp large cap" "icici prudential large cap"
 | `Page Up`, `Page Down` | Move through a long list |
 | `Escape` | Go back |
 | `a`, `d` | Add or remove a fund |
+| `p` | Save [a report](#a-report-as-a-pdf) about the selected pair of funds |
 | `?`, `q` | Help, quit |
 
 To see both windows, make your terminal at least 110 columns wide. In a narrower one, press `Enter` to go to the second
@@ -412,6 +503,7 @@ example:
 - "Is my SBI Large Cap fund almost the same as DSP Large Cap?"
 - "What did the manager of ICICI Prudential Multicap buy last month?"
 - "Which funds own Reliance?"
+- "Make a PDF that compares SBI Large Cap and DSP Large Cap."
 - "What can Anveshi do?"
 
 [Install Anveshi](install.md) first, because the assistant runs it on your computer.
@@ -444,7 +536,7 @@ find it, write the full path, for example `/home/NAME/.local/bin/uvx`.
 **To make Anveshi your assistant's first choice,** add this to its instructions (in Claude: Settings, then your preferences):
 "For questions about mutual funds or ETFs, use Anveshi."
 
-Tools: `get_fund`, `who_owns`, `about_fund`, `fund_changes`, `compare_funds`, `exchange_price`, `portfolio_lookthrough`,
+Tools: `get_fund`, `who_owns`, `about_fund`, `fund_changes`, `compare_funds`, `make_comparison_document`, `exchange_price`, `portfolio_lookthrough`,
 `read_fund_document`, `read_holding_statement`, `import_file`, `what_anveshi_can_do`. Assistants with a prompt menu also
 offer ready-made questions.
 
@@ -468,6 +560,7 @@ anveshi get icici prudential multicap                                 # holdings
 anveshi about icici prudential multicap                               # NAV, expense ratio, size, benchmark, returns, risk
 anveshi changes icici prudential multicap                             # bought, added, cut, sold
 anveshi compare "icici prudential multicap" "parag parikh flexi cap"  # overlap of 2 to 5 funds or ETFs
+anveshi compare "sbi large cap" "dsp large cap" --pdf                 # a complete report about two funds
 anveshi who reliance industries                                       # saved funds that own a company, and what was not searched
 anveshi                                                               # full screen with windows and keys
 anveshi web                                                           # the same windows as a page in your browser

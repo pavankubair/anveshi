@@ -4,6 +4,7 @@
 
 import ast
 import asyncio
+import base64
 import contextlib
 import datetime
 import http.server
@@ -34,6 +35,7 @@ import requests
 import anveshi
 from anveshi import cli
 from anveshi import core
+from anveshi import document
 from anveshi import readers
 from anveshi import regulators
 from anveshi import sources
@@ -708,7 +710,7 @@ def test_who_says_what_was_not_searched(owners):
     assert result["not_searched"] == {
         "fund_houses": ["Axis Mutual Fund"],
         "funds_of_these_houses": 2,
-        "countries": ["Sweden", "USA"],
+        "countries": ["Sweden", "USA", "Spain", "Brazil"],
         "has_list": True,
     }
     assert "old" in result["warnings"][0] and "DSP" in result["warnings"][0] and "SBI" not in result["warnings"][0]
@@ -865,6 +867,334 @@ def test_funds_of_two_countries(world):
 )
 def test_large_industries(name, group):
     assert core.large_industry(name) == group
+
+
+# -----------------------------------------------------------------------------
+# Spain and Brazil
+# -----------------------------------------------------------------------------
+
+ITAU_PN, ITAU_ON, INDITEX = "BRITUBACNPR1", "BRITUBACNOR4", "ES0148396007"
+CNMV_PAGE = "https://www.cnmv.es/Portal/Publicaciones/Descarga-Informacion-Individual?ejercicio="
+CVM_FILE = "https://dados.cvm.gov.br/dados/FI/DOC/CDA/DADOS/cda_fi_"
+
+
+def cnmv_zip(month, inditex=60, days=""):
+    """A file in the layout of CNMV: a fund with two classes, and a fund with two compartments."""
+
+    def file(kind, *funds):
+        body = "".join(
+            f"<Entidad><NumeroRegistro>{number}</NumeroRegistro>{parts}</Entidad>" for number, parts in funds
+        )
+        return f"{kind}_{month}.xml", f"<{kind}><FechaDatos>{month}</FechaDatos>{body}</{kind}>"
+
+    def part(number, content):
+        return f"<Compartimento><NumeroCompartimento>{number}</NumeroCompartimento>{content}</Compartimento>"
+
+    def named(isin, number=0):
+        return (
+            f"<Clase><NumeroClase>{number}</NumeroClase><DenominacionClase>CLASE {number}</DenominacionClase>"
+            f"<ISIN>{isin}</ISIN></Clase>"
+        )
+
+    def facts(isin, size):
+        quarters = "".join(f"<R_{n}>{{0}}</R_{n}>" for n in range(4))
+        return (
+            f"<Clase><ISIN>{isin}</ISIN><CodigoDivisa>EUR</CodigoDivisa><Patrimonio>{size}</Patrimonio>"
+            f"<ValorLiquidativo>12.5</ValorLiquidativo><Rentabilidad>{quarters.format('10.00')}</Rentabilidad>"
+            f"<RatioTotalGastos>{quarters.format('0.25')}</RatioTotalGastos></Clase>"
+        )
+
+    def holding(group, isin, name, value):
+        return (
+            f"<InversionesFinancieras><DescripcionIF>{group}</DescripcionIF><CodigoISIN>{isin}</CodigoISIN>"
+            f"<DescripcionValor>{name}</DescripcionValor><ValorMercado>{value}</ValorMercado></InversionesFinancieras>"
+        )
+
+    kind = "<VocacionInversora>Renta Variable Euro</VocacionInversora>"
+    house = "<Gestora><DenominacionGestora>GESTORA, S.A.</DenominacionGestora></Gestora>"
+    bolsa = (
+        holding("Renta Variable Cotizada", INDITEX, "ACCIONES|INDITEX  SA", inditex)
+        + holding("Deuda Publica Cotizada Mas 1 Anio", "ES0000012F76", "BONO|ESTADO ESPAÑOL|0,50|2030-04-30", 20)
+        + holding("Adquisicion Temporal Activos", "ES00000124C5", "REPO|BANCO|2,14|2026-07-01", 10)
+        + holding("Depositos", "", "DEPOSITOS|CAJA|2,15|2026-10-09", 5)
+        + holding("Renta Variable Cotizada", "", "Otra RV", 4)
+    )
+    parts = "<DenominacionCompartimento>MULTI/{}</DenominacionCompartimento>"
+    files = [
+        file(
+            "FONDREGISTRO",
+            (
+                11,
+                f"<Denominacion>BOLSA, FI</Denominacion>{part(0, named('ES0000000A01', 1) + named('ES0000000B00', 2))}{house}",
+            ),
+            (
+                12,
+                "<Denominacion>MULTI, FI</Denominacion>"
+                + part(1, parts.format("UNO") + named("ES0000000C09"))
+                + part(2, parts.format("DOS") + named("ES0000000D08")),
+            ),
+        ),
+        file(
+            "FONDTRIM",
+            (11, part(0, kind + facts("ES0000000A01", 70) + facts("ES0000000B00", 30))),
+            (12, part(1, kind + facts("ES0000000C09", 100)) + part(2, kind + facts("ES0000000D08", 0))),
+        ),
+        file(
+            "FONDCART",
+            (11, part(0, bolsa)),
+            (12, part(1, holding("IIC", "LU0115288721", "PARTICIPACIONES|ODDO", 50)) + part(2, "")),
+        ),
+        ("SOCCART_202606.xml", "<SocCart/>"),
+    ]
+    if days:
+        size = f"<PatrimonioDiario><Patrimonio_Dia1>1</Patrimonio_Dia1><Patrimonio_Dia2>{days}</Patrimonio_Dia2></PatrimonioDiario>"
+        files.append(file("FONDMENS", (11, part(0, f"<Clase>{size}</Clase>"))))
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as z:
+        for name, body in files:
+            z.writestr(name, body)
+    return data.getvalue()
+
+
+def cvm_zip(month, hidden=0, etf_file="cda_fie"):
+    """A file in the layout of CVM. MASTER owns shares, FEEDER owns MASTER, and LOOP and FEEDER own each other."""
+    day = f"{month[:4]}-{month[4:]}-{31 if month[4:] in ('08', '10', '12') else 30}"
+    master, feeder, loop, etf = "00.000.001/0001-01", "00.000.002/0001-02", "00.000.003/0001-03", "00.000.004/0001-04"
+    names = {master: "MASTER  AÇÕES FIF", feeder: "FEEDER AÇÕES FIC", loop: "LOOP FIC", etf: "ÍNDICE ETF"}
+
+    def file(name, columns, *rows):
+        lines = [";".join(["TP_FUNDO_CLASSE", "CNPJ_FUNDO_CLASSE", "DENOM_SOCIAL", "DT_COMPTC", *columns.split()])]
+        for code, *cells in rows:
+            kind = "CLASSES FIIM" if code == etf else "CLASSES - FIF"
+            lines.append(";".join([kind, code, names[code], day, *[str(cell) for cell in cells]]))
+        return f"{name}_{month}.csv", "\r\n".join(lines).encode("latin-1") + b"\r\n"
+
+    basic = "TP_APLIC TP_ATIVO QT_POS_FINAL VL_MERC_POS_FINAL "
+    rows_4 = [
+        (master, "Ações", "Ação preferencial", 10, 50, "ITUB4", "ITAUUNIBANCO PN  EJ  N1", ITAU_PN),
+        (
+            master,
+            "Ações e outros TVM cedidos em empréstimo",
+            "Ação preferencial",
+            2,
+            10,
+            "ITUB4",
+            "ITAUUNIBANCO PN  N1",
+            ITAU_PN,
+        ),
+        (master, "Ações", "Ação ordinária", 4, 20, "ITUB3", "ITAUUNIBANCO ON  N1", ITAU_ON),
+        (master, "Debêntures", "Debênture simples", 1, 10, "CSAN33", "DEB", "BRCSANDBS057"),
+        (master, "Opções - Posições lançadas", "Opção de compra", 1, 5, "ITUBA1", "ITUBA1", ""),
+    ]
+    funds = "CNPJ_FUNDO_CLASSE_COTA NM_FUNDO_CLASSE_SUBCLASSE_COTA"
+    files = [
+        file("cda_fi_PL", "VL_PATRIM_LIQ", (master, 100), (feeder, 200), (loop, 50)),
+        file(
+            "cda_fi_BLC_1",
+            f"{basic} TP_TITPUB CD_ISIN DT_VENC",
+            (master, "Operações Compromissadas", "x", 1, 16, "LFT", "BRSTNCLF1RK7", "2028-09-01"),
+        ),
+        file(
+            "cda_fi_BLC_2",
+            basic + funds,
+            (feeder, "Cotas de Fundos", "Fundo de Investimento e de Cotas", 1, 50, master, names[master]),
+            (feeder, "Cotas de Fundos", "Fundo de Investimento e de Cotas", 1, 25, loop, names[loop]),
+            (loop, "Cotas de Fundos", "Fundo de Investimento e de Cotas", 1, 50, feeder, names[feeder]),
+        ),
+        file("cda_fi_BLC_4", f"{basic} CD_ATIVO DS_ATIVO CD_ISIN", *rows_4),
+        file(
+            "cda_fi_BLC_8",
+            f"{basic} DS_ATIVO EMISSOR",
+            (master, "Valores a pagar", "Outros", "", 1, "", ""),
+            (feeder, "Disponibilidades", "Outros", "", 125, "", ""),
+        ),
+        file(
+            "cda_fi_CONFID",
+            "TP_APLIC VL_MERC_POS_FINAL DT_CONFID_APLIC",
+            *(
+                [(master, "Ações", hidden, "2027-02-28"), (master, "Disponibilidades", 9, "2027-02-28")]
+                if hidden
+                else []
+            ),
+        ),
+        file(
+            etf_file,
+            f"VL_PATRIM_LIQ {basic} CD_ATIVO DS_ATIVO CPF_CNPJ_EMISSOR EMISSOR",
+            (etf, 1000, "Ações", "Ação preferencial", 100, 900, "ITUB4", "", "", ""),
+            (etf, 1000, "Cotas de Fundos", "", 1, 100, "", "", "00000001000101", "MASTER"),
+        ),
+        ("cda_fie_CONFID_2026.txt", b""),
+    ]
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as z:
+        for name, body in files:
+            z.writestr(name, body)
+    return data.getvalue()
+
+
+@pytest.fixture
+def south(world):
+    """The pretend websites of FI and the SEC, and also of CNMV and CVM."""
+    row = '<tr><td>{0}</td><td><a target="_blank" href="/webservices/verdocumento/ver?e={0}%2f&amp;a=1"><img></a></td></tr>'
+    page = (
+        "<table><tr><th>Mes</th></tr>" + "".join(row.format(name) for name in ("Agosto", "June", "Marzo")) + "</table>"
+    )
+    files = "https://www.cnmv.es/webservices/verdocumento/ver?e="
+    world.client.pages.update({
+        f"{CNMV_PAGE}2026": page,
+        f"{files}June%2f&a=1": cnmv_zip("202606"),
+        f"{files}Marzo%2f&a=1": cnmv_zip("202603", 30),
+        f"{CVM_FILE}202611": cvm_zip("202611"),
+        f"{CVM_FILE}202610": cvm_zip("202610", etf_file="cda_fiim"),
+        f"{CVM_FILE}202608": cvm_zip("202608"),
+    })
+    return world
+
+
+def test_a_spanish_fund(south):
+    p = south.get("spain:bolsa")
+    assert p["scheme"] == "BOLSA, FI" and p["as_of"] == "2026-06-30" and p["amc"] == "GESTORA, S.A."
+    assert weights(p) == {INDITEX: 60, "ES0000012F76": 20}
+    assert [h["name"] for h in p["holdings"]] == ["INDITEX SA", "ESTADO ESPAÑOL 0.50% 2030-04-30"]
+    assert [(h["name"], h["kind"]) for h in p["other"]] == [
+        ("BANCO 2.14% 2026-07-01", "cash"),
+        ("CAJA 2.15% 2026-10-09", "cash"),
+        ("Otra RV", "unidentified"),
+    ]
+    assert "4.00% of the fund has no ISIN" in p["warnings"][0]
+    assert south.get("ES0000000B00")["scheme"] == "BOLSA, FI"  # The ISIN of a class.
+    facts = dict(south.about("es:bolsa")["facts"])
+    assert (
+        facts["CLASE 1, ES0000000A01"]
+        == "price EUR 12.5000; costs 1.00% in the last year; return +46.41% in the last year"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "short"),
+    [
+        ("BBVA BOLSA INDICE, FI", "BBVA BOLSA INDICE"),
+        ("ACCION IBEX 35 ETF, FI COTIZADO ARMONIZADO", "ACCION IBEX 35 ETF"),
+        ("ISHARES IBOVESPA CLASSE DE ÍNDICE - RESPONSABILIDADE LIMITADA", "ISHARES IBOVESPA"),
+        ("IT NOW IBOVESPA FUNDO DE ÍNDICE RESPONSABILIDADE LIMITADA", "IT NOW IBOVESPA"),
+        ("ABANCA GESTION / AGRESIVO", "ABANCA GESTION / AGRESIVO"),
+        ("Fidelity Fixed Income - Growth", "Fidelity Fixed Income - Growth"),
+        ("FI", "FI"),
+    ],
+)
+def test_words_of_the_law_are_not_necessary(name, short):
+    assert core.short_name(name) == short
+    funds = [sources.Scheme(name, country="Spain"), sources.Scheme(f"{short} EURO, FI", country="Spain")]
+    assert sources.SchemeRegistry(funds, False).find(short.lower()).name == name
+
+
+def test_spanish_compartments_and_months(south):
+    p = south.get("Spain:multi/uno")
+    assert (
+        p["scheme"] == "MULTI/UNO" and weights(p) == {"LU0115288721": 50} and "only 50% of the fund" in p["warnings"][0]
+    )
+    with pytest.raises(ValueError, match="does not have a public portfolio"):  # It has no money.
+        south.get("Spain:multi/dos")
+    with pytest.raises(ValueError, match="one for each quarter"):
+        south.get("Spain:bolsa", "2026-05")
+    with pytest.raises(ValueError, match="one for each quarter"):
+        south.get("Spain:bolsa", "2026-09")  # CNMV does not have it yet.
+    result = south.changes("Spain:bolsa")
+    assert (result["from"], result["to"]) == ("2026-03-31", "2026-06-30") and len(result["quantity_unknown"]) == 2
+    assert south.who("spain:inditex")["funds"][0]["weight_pct"] == 60
+    assert not south.who("spain:inditex")["warnings"]  # Six months old, but CNMV has nothing newer.
+
+
+def test_a_spanish_fund_with_the_wrong_size(f):
+    import_zip(f, "x.zip", cnmv_zip("202606", inditex=161))  # 200 euros of positions, and a size of 100 euros.
+    p = f.get("Spain:bolsa")
+    assert "are 200% of the size" in p["warnings"][0] and weights(p)[INDITEX] == 80.5
+
+
+def test_the_size_of_a_spanish_fund_is_in_euros(f):
+    saved, errors = import_zip(f, "x.zip", cnmv_zip("202606", days="120"))
+    assert not errors and len(saved) == 3
+    assert weights(f.get("Spain:bolsa"))[INDITEX] == 50  # 60 of 120 euros.
+
+
+def import_zip(f, name, data):
+    path = f.store.root.parent / name
+    path.write_bytes(data)
+    return f.import_paths([path])
+
+
+def test_a_brazilian_fund(south):
+    p = south.get("brazil:master acoes")
+    assert p["scheme"] == "MASTER AÇÕES FIF" and p["as_of"] == "2026-11-30"
+    assert weights(p) == {ITAU_PN: 60, ITAU_ON: 20, "BRCSANDBS057": 10}
+    assert p["holdings"][0]["name"] == "ITAUUNIBANCO PN (ITUB4)" and p["holdings"][0]["quantity"] == 12
+    other = {row["name"]: (row["kind"], row["weight_pct"]) for row in p["other"]}
+    assert other["ITUBA1"] == ("derivative", -5) and other["Valores a pagar"] == ("cash", -1) and not p["warnings"]
+    assert south.get("Brazil:00.000.001/0001-01")["scheme"] == south.get("br:00000001000101")["scheme"] == p["scheme"]
+    assert dict(south.about("brazil:master")["facts"])["Fund size"] == "BRL 0.0 million"
+
+
+def test_brazilian_funds_in_funds_are_opened(south):
+    p = south.get("brazil:feeder")
+    # 25% in MASTER directly. LOOP has 12.5%, and all its money is in FEEDER again: the tool stops there.
+    assert weights(p)[ITAU_PN] == 15 and p["holdings"][0]["quantity"] == 6
+    assert [row["weight_pct"] for row in p["other"] if row["name"].startswith("FEEDER")] == [12.5]
+    etf = south.get("brazil:indice etf")
+    assert weights(etf)[ITAU_PN] == 96 and weights(etf)[ITAU_ON] == 2  # The symbol gave the ISIN.
+    assert weights(south.get("brazil:indice etf", "2026-10")) == weights(etf)  # The old name of the file.
+    result = south.who("brazil:itauunibanco")
+    assert {fund["scheme"] for fund in result["funds"]} >= {"MASTER AÇÕES FIF", "ÍNDICE ETF"}
+    assert result["isins"] == [ITAU_ON, ITAU_PN] and not result["others"]
+
+
+def test_a_month_with_hidden_holdings_is_not_used(south):
+    south.client.pages[f"{CVM_FILE}202611"] = cvm_zip("202611", hidden=40)
+    assert south.get("brazil:master")["as_of"] == "2026-08-31"
+    assert "hides 40% of the portfolio of 2026-11, until 2027-02-28" in south.notes[-1]
+    assert south.get("brazil:feeder")["as_of"] == "2026-08-31"  # MASTER hides, so FEEDER is not complete.
+    with pytest.raises(ValueError, match="hides 40% .* for 2026-11, until 2027-02-28"):
+        south.get("brazil:master", "2026-11")
+    assert dict(south.about("brazil:master")["facts"])["Hidden by the manager"].startswith("40%")
+
+
+def test_a_brazilian_file_can_change_later(south):
+    south.get("brazil:master")
+    south.client.asked.clear()
+    brazil = south.countries[3]
+    brazil.funds.clear()
+    south.get("brazil:master")
+    assert not south.client.asked
+    brazil.today = brazil.today + datetime.timedelta(days=8)
+    south.client.pages[f"{CVM_FILE}202612"] = cvm_zip("202612")
+    assert south.get("brazil:master", "2026-11")["as_of"] == "2026-11-30"
+    assert len(south.client.asked) == 1  # A manager could hide a part, so the tool looks again.
+    del south.client.pages[f"{CVM_FILE}202611"]
+    brazil.today = brazil.today + datetime.timedelta(days=8)
+    assert south.get("brazil:master", "2026-11")["as_of"] == "2026-11-30"  # The website is down: use the saved file.
+
+
+def test_a_large_list_needs_the_country_one_time(south):
+    with pytest.raises(sources.NotFoundError, match="write the country first: Brazil:master acoes"):
+        south.find("master acoes")
+    assert not [url for url in south.client.asked if "cvm" in url]
+    south.get("brazil:master acoes")
+    assert south.find("master acoes").country == "Brazil"
+
+
+def test_damaged_files_of_spain_and_brazil(south):
+    assert "not a zip" in import_zip(south, "cda_fi_202611.zip", b"nothing")[1][0]
+    assert "does not have the positions" in import_zip(south, "cda_fi_202611.zip", zipped("a.csv", "x"))[1][0]
+    assert len(import_zip(south, "cda_fi_202611.zip", cvm_zip("202611"))[0]) == 4
+    south.client.pages[f"{CNMV_PAGE}2026"] = "<html>new page</html>"
+    south.client.pages[f"{CNMV_PAGE}2025"] = "<html>new page</html>"
+    with pytest.raises(sources.NotFoundError, match="CNMV changed its page"):
+        south.get("spain:bolsa")
+
+
+def test_a_site_can_ask_for_more_time():
+    c = sources.WebClient()
+    c._send = lambda *a, **k: types.SimpleNamespace(ok=True, status_code=200, text="User-agent: *\nCrawl-Delay: 10\n")
+    assert c.is_allowed("https://slow.test/a") and c.delays["slow.test"] == 10
 
 
 # -----------------------------------------------------------------------------
@@ -2113,7 +2443,7 @@ def test_mcp_over_stdio(f):
 
     tools, (got, choose, setup, both, who) = asyncio.run(asyncio.wait_for(go(), 60))
     assert who["status"] == "ok" and who["funds_total"] == 2 and len(who["funds"]) == 1 and "searched" not in who
-    assert who["not_searched"]["countries"] == ["Sweden", "USA"]
+    assert who["not_searched"]["countries"] == ["Sweden", "USA", "Spain", "Brazil"]
     assert set(tools) == {
         "get_fund",
         "who_owns",
@@ -2123,6 +2453,7 @@ def test_mcp_over_stdio(f):
         "import_file",
         "what_anveshi_can_do",
         "about_fund",
+        "make_comparison_document",
         "exchange_price",
         "read_holding_statement",
         "read_fund_document",
@@ -2138,7 +2469,7 @@ def test_mcp_over_stdio(f):
         # An assistant selects a tool by these texts, and the directory of Claude refuses a tool without them.
         hints = tool_.annotations.model_dump(by_alias=True)
         assert tool_.title and hints["destructiveHint"] is False, name
-        assert hints["readOnlyHint"] is (name != "import_file"), name
+        assert hints["readOnlyHint"] is (name not in ("import_file", "make_comparison_document")), name
         assert "Use this" in tool_.description and len(tool_.description) < 2000, name
 
 
@@ -2830,7 +3161,9 @@ def test_doctor_does_not_show_the_home_folder(monkeypatch, tmp_path):
 
 def test_requirements_come_from_pyproject_and_are_here():
     rows = {row["check"]: row for row in core.check_requirements()}
-    assert {"Python", "openpyxl", "xlrd", "defusedxml", "requests", "liteparse", "mcp", "Claude Code"} == set(rows)
+    assert {"Python", "openpyxl", "xlrd", "defusedxml", "requests", "typst", "liteparse", "mcp", "Claude Code"} == set(
+        rows
+    )
     assert rows["requests"]["required"] and rows["mcp"]["required"]
     assert core.missing_requirements() == []
 
@@ -3532,3 +3865,307 @@ def test_the_page_and_the_screen_have_the_same_words():
         assert words in page and words in screen
     for words in ("Why do they overlap? Industry %", "In both %", "shared industries", "Split or bonus?", "Quantity %"):
         assert words in page and words in screen
+
+
+# -----------------------------------------------------------------------------
+# The document that compares two funds
+# -----------------------------------------------------------------------------
+
+NAV_HEAD = "Scheme Code;Scheme Name;ISIN Div Payout/ISIN Growth;ISIN Div Reinvestment;Net Asset Value;"
+
+
+class AmfiNavs(Web):
+    """A pretend AMFI with NAVs since 2020. The Flexi Cap grows by 1% each month, and the Large Cap moves up and down."""
+
+    days = ()
+    last_year = 2026
+
+    def nav(self, isin, day):
+        months = (day.year - 2020) * 12 + day.month
+        if day.year < 2020:
+            return None
+        if isin == "INF000A01011":
+            return 10 * 1.01**months
+        return 10 * 1.01**months * (1 + 0.02 * (months % 2))
+
+    def request(self, method, url, params=None, **kw):
+        if url == sources.AMFI_SCHEMES:
+            self.asked.append(url)
+            body = (
+                "AMC,Scheme Name,Scheme Minimum Amount,Launch Date, Closure Date,ISIN Div Payout/ ISIN Growth\n"
+                'Example,Example Flexi Cap Fund - Direct,"5000",01-Jan-2020,,INF000A01011\n'
+            )
+            return type("R", (), {"text": body})
+        if url != sources.AMFI_NAV_HISTORY:
+            return super().request(method, url, **kw)
+        self.asked.append(url)
+        day = datetime.datetime.strptime(params["todt"], "%d-%b-%Y").date()
+        self.days = (*self.days, day)
+        lines = [f"{NAV_HEAD}Repurchase Price;Sale Price;Date"]
+        for isin in ("INF000A01011", "INF000B01019"):
+            nav = self.nav(isin, day)
+            if nav:
+                lines.append(f"1;Example;{isin};-;{nav};;;{day:%d-%b-%Y}")
+        return type("R", (), {"text": "\n".join(lines)})
+
+
+LARGE_FACTSHEET = [
+    "Example Large Cap Fund\nFund Manager: Ms. Asha Rao   Managing Since: April 2024   Total Experience: Over 18 years\n"
+    "Benchmark: Nifty 100 TRI\nBase Expense Ratio : Other : 1.13% p. a. Direct : 0.71% p. a.\n"
+    "Exit Load: 1% within 30 days\nBeta   0.90\nSharpe Ratio   0.56\nData as on 30/11/2026\n"
+    "Scheme Performance (%)               1 Year    3 Years    5 Years    Since Inception\n"
+    "Example Large Cap Fund - Regular     -0.16      12.12      11.51      13.94\n"
+    "Nifty 100 TRI (Benchmark)             1.97      10.73       8.97      10.92\n"
+]
+
+
+@pytest.fixture
+def amfi(f):
+    f.client = AmfiNavs({})
+    for scheme in f.fund_list.schemes:
+        scheme.plans = [{"isins": scheme.isins, "plan": "Regular", "option": "Growth", "nav": 1, "date": "2026-11-30"}]
+    f.store.write("fund-houses.json", {"Example Mutual Fund": "99"})
+    return f
+
+
+def sections(content):
+    """Returns {title: section} of a document."""
+    found = {}
+    for part in content["parts"]:
+        for section in part["sections"]:
+            found[section["title"]] = section
+    return found
+
+
+def analysis(f, *names, files=(), is_quick=False):
+    """Returns the content of a document, as plain data."""
+    kept = []
+    write = document.write
+    document.write = lambda content: kept.append(content) or b"%PDF"
+    try:
+        f.document(list(names), files=files, is_quick=is_quick)
+    finally:
+        document.write = write
+    return kept[0]
+
+
+def test_navs_in_the_two_layouts_of_amfi(f):
+    day = datetime.date(2026, 8, 31)
+    old = f"{NAV_HEAD}Repurchase Price;Sale Price;Date\n1;x;INF000A01011;-;108.66;107;109;31-Aug-2026\n"
+    new = f"{NAV_HEAD}Date\n1;x;INF000A01011;-;108.66;31-Aug-2026\n1;x;INF000A01011;-;108;28-Aug-2026\n"
+    for body in (old, new):
+        assert sources.navs_near(Web({sources.AMFI_NAV_HISTORY: body}), "", day) == {"INF000A01011": 108.66}
+
+
+def test_the_nav_history_is_asked_one_time(amfi):
+    scheme = amfi.find("example flexi")
+    days = [datetime.date(2026, month, 28) for month in range(1, 12)]
+    messages = []
+    history = sources.NavHistory(amfi.client, amfi.store, messages.append)
+    navs = history.of(scheme, days)
+    assert len(navs["INF000A01011"]) == 11 and len(amfi.client.days) == 11 and "the first time" in messages[0].lower()
+    assert history.of(scheme, days) == navs and len(amfi.client.days) == 11
+    assert history.start_of(scheme) == {"start": "2020-01-01", "minimum": "5000"}
+
+
+def test_the_nav_history_continues_after_a_gap_and_stops_before_the_fund_started(amfi):
+    days = [datetime.date(year, 3, 31) for year in range(2026, 2005, -1)]
+    navs = sources.NavHistory(amfi.client, amfi.store).of(amfi.find("example flexi"), days)
+    assert len(navs["INF000A01011"]) == 7 and len(amfi.client.days) == 10  # It stops after three days without NAVs.
+
+
+def test_the_nav_history_keeps_what_it_has_if_amfi_stops(amfi, monkeypatch):
+    scheme = amfi.find("example flexi")
+    history = sources.NavHistory(amfi.client, amfi.store)
+    first = [datetime.date(2026, 11, 30)]
+    assert history.of(scheme, first)
+    amfi.client = history.client = Web({})
+    assert list(history.of(scheme, [*first, datetime.date(2025, 11, 30)])["INF000A01011"]) == ["2026-11-30"]
+    with pytest.raises(sources.RefusedError):
+        history.of(scheme, [datetime.date(2024, 11, 30)])
+
+
+def test_the_last_digits_of_a_number_do_not_change_the_document():
+    assert document.rounded({"a": [0.1 + 0.2, (1.0000000001, "x")], "b": None}) == {"a": [0.3, [1.0, "x"]], "b": None}
+
+
+def test_growth_sip_and_fall():
+    levels = {document.before("2026-12", count): 100 * 1.01 ** (36 - count) for count in range(37)}
+    assert document.yearly_growth(levels, "2026-12", 3) == pytest.approx(100 * (1.01**12 - 1))
+    assert document.yearly_growth(levels, "2026-12", 5) is None
+    invested, value, rate = document.sip(levels, "2026-12", 1, 1000)
+    assert invested == 12000 and rate == pytest.approx(100 * (1.01**12 - 1), abs=0.001)
+    assert value == pytest.approx(sum(1000 * 1.01**age for age in range(1, 13)))
+    assert document.drawdown({"1": 100, "2": 120, "3": 90, "4": 110}, ["1", "2", "3", "4"]) == pytest.approx(-25)
+
+
+def test_a_split_does_not_look_like_a_loss():
+    levels = {"2026-01": 1000, "2026-02": 1010, "2026-03": 101.5, "2026-04": 102}
+    assert document.without_splits(levels) == {"2026-03": 101.5, "2026-04": 102}
+
+
+@pytest.mark.parametrize(
+    "value, names",
+    [
+        ("Sankaran Naren (Managing this fund since Feb 2026 & overall 36 years of experience)", ["Sankaran Naren"]),
+        ("Mr. Saurabh Pant Managing Since: April 2024 Total Experience: Over 18 years", ["Saurabh Pant"]),
+        ("", []),
+    ],
+)
+def test_names_of_managers(value, names):
+    assert [manager["name"] for manager in document.read_managers(value)] == names
+
+
+def test_a_document_has_all_parts(amfi, pdf):
+    file, _ = pdf(LARGE_FACTSHEET)
+    found = sections(analysis(amfi, "example flexi", "example large", files=[file]))
+    for title in (
+        "Annualised Performance",
+        "Growth of a Hypothetical Investment",
+        "Systematic Investment Performance",
+        "Risk Statistics and Risk-Adjusted Performance",
+        "Fees and Expenses",
+        "Portfolio Management",
+        "Portfolio Overlap Analysis",
+        "Data Sources and Verification",
+    ):
+        assert title in found, sorted(found)
+    text = json.dumps(found, ensure_ascii=False)
+    assert "12.68" in text  # 1% each month is 12.68% each year.
+    assert "Asha Rao" in text and "−0.16" in text and "1.13%" in text and "Nifty 100 TRI" in text
+
+
+def test_a_document_without_navs_says_why(f):
+    found = sections(analysis(f, "example flexi", "example large"))
+    assert "Growth of a Hypothetical Investment" not in found and "Portfolio Overlap Analysis" in found
+    assert any("the performance from NAVs is not in the document" in note for note in f.notes)
+    f.client.asked.clear()
+    analysis(f, "example flexi", "example large", is_quick=True)
+    assert sources.AMFI_NAV_HISTORY not in f.client.asked
+
+
+def test_the_document_is_a_pdf_and_always_the_same(amfi):
+    first = amfi.document(["example flexi", "example large"])
+    second = amfi.document(["example flexi", "example large"])
+    assert (
+        first["pdf"].startswith(b"%PDF") and first["pdf"] == second["pdf"] and first["code"].startswith("ANV-2026-11-")
+    )
+    assert re.fullmatch(r"[a-z0-9-]+\.pdf", first["file"])
+    text = " ".join(readers.read_pdf_pages(first["pdf"]))
+    assert "Comparative Fund Analysis" in text and "Example Flexi Cap Fund" in text and "For personal use" in text
+
+
+def test_a_document_about_funds_of_two_countries(south):
+    result = south.document(["sweden:test sverige", "USA:big"])
+    text = " ".join(readers.read_pdf_pages(result["pdf"]))
+    assert result["funds"] == ["Test Sverige", "Big 500 Index Fund"]
+    assert "Sweden" in text and "USA" in text and "Apple" in text
+    for other in ("spain:bolsa", "brazil:feeder", "example flexi"):
+        assert south.document(["USA:big", other])["pdf"].startswith(b"%PDF"), other
+
+
+@pytest.mark.parametrize("names", [["example flexi"], ["example flexi", "example flexi"], ["example flexi"] * 3])
+def test_a_document_needs_two_different_funds(f, names):
+    with pytest.raises(ValueError, match="two funds|same fund"):
+        f.document(names)
+
+
+def test_a_factsheet_of_another_fund_is_not_used(amfi, pdf):
+    file, _ = pdf(["Other Small Cap Fund\nBenchmark: BSE 250 TRI\nBeta 0.5\n"])
+    amfi.document(["example flexi", "example large"], files=[file], is_quick=True)
+    assert any("is not about these two funds" in note for note in amfi.notes)
+
+
+def test_numbers_of_the_swedish_authority(world):
+    country = world.countries[0]
+    found = country.details(world.find("sweden:test sverige"), "2026-09")
+    assert found["currency"] == "SEK" and found["size"] == 1000 and found["isin"] == "SE0000000019"
+
+
+def test_the_return_of_an_american_fund(world):
+    returns = (
+        "<returnInfo><monthlyTotReturns><monthlyTotReturn rtn1='1.0' rtn2='2.0' rtn3='-1.0' classId='C000000002'/>"
+    )
+    body = NPORT.replace("</genInfo>", f"</genInfo>{returns}</monthlyTotReturns></returnInfo>")
+    pages = world.client.pages
+    pages[f"{SEC_FILES}/000000003626000002/primary_doc.xml"] = body.encode()
+    country = next(country for country in world.countries if country.name == "USA")
+    found = country.details(world.find("USA:big"), "2026-09")
+    assert found["returns"] == {"3m": round(100 * (1.01 * 1.02 * 0.99 - 1), 2)}
+
+
+def test_numbers_of_the_spanish_authority(south):
+    country = next(country for country in south.countries if country.name == "Spain")
+    found = country.details(south.find("spain:bolsa"), "2026-06")
+    assert found["fees"] == [["Total expense ratio, last four quarters", 1.0]]
+    assert found["returns"]["1y"] == 46.41 and found["navs"]["2026-06-30"] == 12.5
+
+
+def test_the_price_of_a_brazilian_unit(south):
+    code = "00.000.001/0001-01"
+    lines = ["TP_FUNDO_CLASSE;CNPJ_FUNDO_CLASSE;ID_SUBCLASSE;DT_COMPTC;VL_TOTAL;VL_QUOTA"]
+    lines += [
+        f"CLASSES - FIF;{code};;2026-11-{day};1;{price}" for day, price in ((27, "1.5"), (30, "1.6"), (28, "1.4"))
+    ]
+    old = [lines[0], f"CLASSES - FIF;{code};;2025-11-28;1;1.28"]
+    country = next(country for country in south.countries if country.name == "Brazil")
+    for month, body in (("202611", lines), ("202511", old)):
+        address = country.prices_address.replace("{month}", month)
+        south.client.pages[address] = zipped("inf.csv", "\n".join(body))
+    assert country.details(south.find("brazil:master"), "2026-11")["navs"] == {"2026-11-30": 1.6, "2025-11-28": 1.28}
+    with pytest.raises(sources.RefusedError, match="changed its file"):
+        country.read_last_price(b"no zip", code)
+
+
+def test_the_terminal_saves_the_document(amfi, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(core, "Anveshi", lambda store: amfi)
+    monkeypatch.chdir(tmp_path)
+    data = ["--data", str(amfi.store.root)]
+    assert cli.main([*data, "compare", "example flexi", "example large", "--pdf", "--quick"]) == 0
+    assert "The document is ready" in capsys.readouterr().out and len(list(tmp_path.glob("comparative*.pdf"))) == 1
+    command = [*data, "--json", "compare", "example flexi", "example large", "--pdf", "a.pdf", "--quick"]
+    assert cli.main(command) == 0
+    assert json.loads(capsys.readouterr().out)["file"] == str(tmp_path / "a.pdf") and (tmp_path / "a.pdf").exists()
+
+
+@pytest.mark.parametrize("more, words", [(["--quick"], "Add --pdf"), (["--pdf", "a.doc"], "must end with .pdf")])
+def test_wrong_options_for_the_document(f, monkeypatch, capsys, more, words):
+    monkeypatch.setattr(core, "Anveshi", lambda store: f)
+    assert cli.main(["--data", str(f.store.root), "compare", "example flexi", "example large", *more]) == 1
+    assert words in " ".join(capsys.readouterr().err.split())
+
+
+def test_the_page_makes_the_document(amfi, pdf):
+    app = web.WebApp(amfi)
+    file, _ = pdf(LARGE_FACTSHEET)
+    status, answer = app.add_factsheet("large.pdf", file.read_bytes())
+    assert status == 200 and answer["fund"] == "Example Large Cap Fund"
+    assert not list(amfi.store.root.rglob("large.pdf"))  # A factsheet is never saved.
+    status, answer = app.answer("document", {"names": ["Example Flexi Cap Fund", "Example Large Cap Fund"]})
+    assert status == 200 and base64.b64decode(answer["pdf"]).startswith(b"%PDF") and answer["file"].endswith(".pdf")
+    assert app.answer("document", {"names": ["Example Flexi Cap Fund"]})[0] == 400
+
+
+def test_an_assistant_makes_the_document(amfi, monkeypatch, tmp_path):
+    from anveshi import mcp_server
+
+    monkeypatch.setattr(mcp_server, "new_tool", lambda: amfi)
+    answer = mcp_server.make_comparison_document(["example flexi", "example large"], folder=str(tmp_path), quick=True)
+    assert answer["status"] == "ok" and pathlib.Path(answer["file"]).read_bytes().startswith(b"%PDF")
+    assert len(answer["also_possible"]) == 2 and "pdf" not in answer
+
+
+def test_the_key_p_saves_the_document(amfi, monkeypatch, tmp_path):
+    monkeypatch.setattr(core, "downloads_folder", lambda: tmp_path / "files")
+    told = []
+    screen = ui.Screen(ui.UI())
+    monkeypatch.setattr(screen, "draw", lambda *_: None)
+    monkeypatch.setattr(screen, "wait", lambda lines: told.append("\n".join(lines)))
+    full = cli.FullScreen(amfi, screen)
+    full.press("p")  # No funds: nothing happens.
+    full.add("example flexi")
+    full.press("p")
+    assert "one more" in told[-1]
+    full.add("example large")
+    full.press("p")
+    assert len(list((tmp_path / "files").glob("*.pdf"))) == 1 and "ready" in told[-1]
