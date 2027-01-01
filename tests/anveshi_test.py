@@ -3161,7 +3161,9 @@ def test_doctor_does_not_show_the_home_folder(monkeypatch, tmp_path):
 
 def test_requirements_come_from_pyproject_and_are_here():
     rows = {row["check"]: row for row in core.check_requirements()}
-    assert {"Python", "openpyxl", "xlrd", "defusedxml", "requests", "liteparse", "mcp", "Claude Code"} == set(rows)
+    assert {"Python", "openpyxl", "xlrd", "defusedxml", "requests", "typst", "liteparse", "mcp", "Claude Code"} == set(
+        rows
+    )
     assert rows["requests"]["required"] and rows["mcp"]["required"]
     assert core.missing_requirements() == []
 
